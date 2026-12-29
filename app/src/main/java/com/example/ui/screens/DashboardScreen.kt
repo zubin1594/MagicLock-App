@@ -132,6 +132,23 @@ fun DashboardScreen(
         // Core Hero Revenue Card
         item {
             Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                if (uiState.isTempPreview) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp)
+                            .background(com.example.ui.theme.StatusWarnBg, SquareShape2)
+                            .border(2.dp, com.example.ui.theme.StatusWarnFg, SquareShape2)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            "TEMP LOGIN ACTIVE • LOCAL TEST SESSION (SIGN OUT FOR LIVE API)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = com.example.ui.theme.StatusWarnFg,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
                 if (!uiState.dataError.isNullOrBlank()) {
                     Box(
                         modifier = Modifier

@@ -75,6 +75,7 @@ fun AuthScreen(
     isLoading: Boolean,
     errorMessage: String?,
     onLogin: (String, String) -> Unit,
+    onTempLogin: (String) -> Unit,
     onEnterGuestMode: () -> Unit
 ) {
     var email by remember { mutableStateOf("") }
@@ -239,6 +240,70 @@ fun AuthScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 testTag = "login_submit_button"
                             )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+
+                // Temporary Local Test Login Block (clearly marked)
+                BentoCard(borderColor = com.example.ui.theme.StatusWarnFg) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Column {
+                            Text(
+                                "TEMPORARY TEST LOGIN",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = com.example.ui.theme.StatusWarnFg,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.8.sp
+                            )
+                            Text(
+                                "Bypass Hostinger auth temporarily to preview every screen",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = CoolGrey
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .background(CharcoalHigh, SquareShape2)
+                                    .border(2.dp, NeonAqua, SquareShape2)
+                                    .clickable { onTempLogin("Dealer") }
+                                    .testTag("temp_login_dealer_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "DEALER LOGIN",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NeonAqua,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .background(BrandTeal, SquareShape2)
+                                    .border(2.dp, com.example.ui.theme.StatusWarnFg, SquareShape2)
+                                    .clickable { onTempLogin("Distributor") }
+                                    .testTag("temp_login_distributor_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "DISTRIBUTOR LOGIN",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = PureWhite,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
                         }
                     }
                 }

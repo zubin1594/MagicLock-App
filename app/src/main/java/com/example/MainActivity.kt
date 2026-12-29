@@ -239,6 +239,7 @@ private fun MagicLockRootApp(viewModel: MainViewModel = viewModel()) {
                     isLoading = uiState.isLoading,
                     errorMessage = uiState.authError,
                     onLogin = { email, pass -> viewModel.login(email, pass) },
+                    onTempLogin = { role -> viewModel.loginTemporary(role) },
                     onEnterGuestMode = { viewModel.enterGuestMode() }
                 )
             }

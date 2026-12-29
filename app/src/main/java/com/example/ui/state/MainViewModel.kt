@@ -28,6 +28,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+const val TEMP_PREVIEW_TOKEN = "TEMP_LOCAL_PREVIEW_TOKEN"
+
 data class AiLanguageOption(val code: String, val label: String, val nativeName: String)
 
 val SUPPORTED_AI_LANGUAGES = listOf(
@@ -77,6 +79,7 @@ data class MainUiState(
     )
 ) {
     val user: UserProfile? get() = session.user
+    val isTempPreview: Boolean get() = session.token == TEMP_PREVIEW_TOKEN
     val isAuthenticated: Boolean get() = !session.token.isNullOrBlank() && session.user != null
     val isDistributorOrAdmin: Boolean
         get() = user?.role.equals("Distributor", true) || user?.role.equals("Admin", true)
@@ -115,8 +118,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
     private val apiClient = ApiClient(
-        tokenProvider = { _uiState.value.session.token },
+        tokenProvider = { _uiState.value.session.token?.takeUnless { it == TEMP_PREVIEW_TOKEN } },
         onUnauthorized = {
+            if (_uiState.value.isTempPreview) return@ApiClient
             viewModelScope.launch {
                 sessionStore.clearSession()
                 _uiState.update {
@@ -146,16 +150,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val wasAuth = _uiState.value.isAuthenticated
                 _uiState.update { it.copy(session = stored, isBootstrapped = true) }
                 val nowAuth = !stored.token.isNullOrBlank() && stored.user != null
+                val isTemp = stored.token == TEMP_PREVIEW_TOKEN
                 if (nowAuth && !wasAuth && stored.user != null) {
-                    val (igDone, ytDone) = sessionStore.getSocialGateState(stored.user.id)
-                    _uiState.update {
-                        it.copy(
-                            igStepDone = igDone,
-                            ytStepDone = ytDone,
-                            showSocialGate = !(igDone && ytDone)
-                        )
+                    if (isTemp) {
+                        _uiState.update {
+                            it.copy(
+                                igStepDone = true,
+                                ytStepDone = true,
+                                showSocialGate = false
+                            )
+                        }
+                        refreshAllData()
+                    } else {
+                        val (igDone, ytDone) = sessionStore.getSocialGateState(stored.user.id)
+                        _uiState.update {
+                            it.copy(
+                                igStepDone = igDone,
+                                ytStepDone = ytDone,
+                                showSocialGate = !(igDone && ytDone)
+                            )
+                        }
+                        refreshAllData()
                     }
-                    refreshAllData()
                 }
             }
         }
@@ -216,6 +232,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Explicit temporary local test login requested by user so all screens can be previewed
+     * without waiting for live Hostinger credentials. Marked clearly in UI.
+     */
+    fun loginTemporary(role: String) {
+        val isDistributor = role.equals("Distributor", ignoreCase = true)
+        val tempUser = UserProfile(
+            id = if (isDistributor) 9001 else 9002,
+            fullName = if (isDistributor) "Temp Distributor" else "Temp Dealer",
+            email = if (isDistributor) "distributor.temp@magiclockdc.com" else "dealer.temp@magiclockdc.com",
+            phone = "9999999999",
+            role = if (isDistributor) "Distributor" else "Dealer",
+            state = "Maharashtra",
+            city = "Mumbai",
+            address = "Temporary Preview Account",
+            dob = "1995-01-01",
+            bloodGroup = "O+",
+            parentName = if (isDistributor) "" else "Magic Lock HQ"
+        )
+        viewModelScope.launch {
+            sessionStore.saveSession(
+                token = TEMP_PREVIEW_TOKEN,
+                expiresAt = "TEMP_SESSION",
+                user = tempUser
+            )
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    isGuestMode = false,
+                    authError = null,
+                    dataError = null,
+                    igStepDone = true,
+                    ytStepDone = true,
+                    showSocialGate = false,
+                    toastMessage = "TEMP ${tempUser.role.uppercase(Locale.US)} LOGIN ACTIVE"
+                )
+            }
+            refreshAllData()
+            syncPreciseGpsAutomatically("TempLogin")
+        }
+    }
+
     fun markInstagramDone() {
         val uid = _uiState.value.user?.id ?: return
         viewModelScope.launch {
@@ -244,6 +302,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshAllData(syncGps: Boolean = true) {
         viewModelScope.launch {
+            if (_uiState.value.isTempPreview) {
+                // Keep temp session free of 401 notices; still try public products catalog.
+                val productsRes = repository.getProducts()
+                _uiState.update { state ->
+                    state.copy(
+                        isRefreshing = false,
+                        dataError = null,
+                        products = productsRes.getOrDefault(state.products).ifEmpty {
+                            listOf(
+                                ProductItem(
+                                    id = 1,
+                                    sku = "ML-BIO-X9",
+                                    name = "Magic Lock Biometric Pro X9",
+                                    category = "Smart Door Locks",
+                                    description = "Preview catalog item for temporary test login.",
+                                    price = 12999.0,
+                                    mrp = 15999.0,
+                                    warrantyMonths = 24,
+                                    insuranceCoverAmount = 100000.0,
+                                    stockQty = 15
+                                ),
+                                ProductItem(
+                                    id = 2,
+                                    sku = "ML-SH-500",
+                                    name = "Magic Lock Shutter Guard Pro",
+                                    category = "Shutter Locks",
+                                    description = "Preview catalog item for temporary test login.",
+                                    price = 8499.0,
+                                    mrp = 10999.0,
+                                    warrantyMonths = 12,
+                                    insuranceCoverAmount = 75000.0,
+                                    stockQty = 20
+                                )
+                            )
+                        }
+                    )
+                }
+                if (syncGps) syncPreciseGpsAutomatically("HeaderRefresh")
+                return@launch
+            }
             _uiState.update { it.copy(isRefreshing = true, dataError = null) }
             val productsRes = repository.getProducts()
             val ordersRes = repository.getOrders(limit = 100)
@@ -300,6 +398,56 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         notes: String,
         onComplete: (CreateOrderResponse) -> Unit
     ) {
+        if (_uiState.value.isTempPreview) {
+            val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+            val num = (1000..9999).random()
+            val orderNo = "TEMP-$num"
+            val policyNo = "POL-TEMP-$num"
+            val created = CreateOrderResponse(
+                success = true,
+                orderId = num,
+                orderNumber = orderNo,
+                policyNumber = policyNo,
+                message = "Saved in temporary local session"
+            )
+            val localOrder = OrderItem(
+                id = num,
+                orderNumber = orderNo,
+                productName = product.name,
+                sku = product.sku,
+                amountCharged = amountCharged,
+                orderDate = today,
+                createdBy = _uiState.value.user?.id ?: 0,
+                createdByName = _uiState.value.user?.fullName ?: "Temp User",
+                createdByRole = _uiState.value.user?.role ?: "Dealer",
+                customerName = customerName.trim(),
+                customerPhone = customerPhone.trim(),
+                customerEmail = customerEmail.trim(),
+                customerAddress = customerAddress.trim(),
+                customerCity = customerCity.trim(),
+                customerPin = customerPin.trim(),
+                customerState = customerState.trim(),
+                customerAadhaarMasked = "XXXX-XXXX-${customerAadhaar.takeLast(4)}",
+                paymentMode = paymentMode,
+                paymentStatus = paymentStatus,
+                policyNumber = policyNo,
+                insuranceType = "Regular",
+                coverageAmount = product.insuranceCoverAmount,
+                startDate = today,
+                endDate = today,
+                pdfUrl = ""
+            )
+            _uiState.update { state ->
+                state.copy(
+                    isLoading = false,
+                    lastCreatedOrder = created,
+                    orders = listOf(localOrder) + state.orders,
+                    toastMessage = "TEMP ORDER $orderNo SAVED LOCALLY"
+                )
+            }
+            onComplete(created)
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             val res = repository.createOrder(
@@ -410,6 +558,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (!newPhotoUri.isNullOrBlank()) {
                 sessionStore.setAvatarUri(newPhotoUri)
             }
+            if (_uiState.value.isTempPreview) {
+                val updated = current.copy(
+                    fullName = fullName.trim().ifBlank { current.fullName },
+                    email = email.trim().ifBlank { current.email },
+                    phone = phone.trim().ifBlank { current.phone },
+                    dob = dob.trim(),
+                    bloodGroup = bloodGroup.trim(),
+                    address = address.trim(),
+                    state = state.trim().ifBlank { current.state }
+                )
+                sessionStore.updateUser(updated)
+                _uiState.update { it.copy(isLoading = false, toastMessage = "TEMP PROFILE UPDATED LOCALLY") }
+                onDone()
+                return@launch
+            }
             val photoBase64 = PlatformUtils.encodeUriToBase64(ctx, newPhotoUri ?: _uiState.value.session.avatarUri)
             val res = repository.updateProfile(
                 currentUser = current,
@@ -446,7 +609,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val nowLabel = SimpleDateFormat("hh:mm a", Locale.US).format(Date())
             val coordsLabel = "${String.format(Locale.US, "%.4f", loc.latitude)}, ${String.format(Locale.US, "%.4f", loc.longitude)}"
             sessionStore.saveLastGps(nowLabel, coordsLabel, loc.city, loc.state, loc.latitude, loc.longitude)
-            if (_uiState.value.isAuthenticated) {
+            if (_uiState.value.isAuthenticated && !_uiState.value.isTempPreview) {
                 val battery = PlatformUtils.batteryPercent(ctx)
                 repository.postLocation(
                     LocationPingRequest(
