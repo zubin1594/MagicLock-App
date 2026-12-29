@@ -25,16 +25,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Autorenew
-import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PendingActions
 import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.Storefront
@@ -71,7 +67,6 @@ import com.example.data.repo.DemoData
 import com.example.ui.components.BentoCard
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.InrText
-import com.example.ui.components.LiveGpsPill
 import com.example.ui.components.MagicLockLogoMark
 import com.example.ui.components.MonthlySalesChart
 import com.example.ui.components.ProductThumb
@@ -82,8 +77,6 @@ import com.example.ui.state.MainUiState
 import com.example.ui.theme.AccentAqua
 import com.example.ui.theme.BerryRose
 import com.example.ui.theme.BrandTeal
-import com.example.ui.theme.CanvasBg
-import com.example.ui.theme.CardBorder
 import com.example.ui.theme.ElectricViolet
 import com.example.ui.theme.EmeraldMint
 import com.example.ui.theme.InkPrimary
@@ -91,7 +84,6 @@ import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.MultiAccentPalette
 import com.example.ui.theme.MultiSoftPalette
 import com.example.ui.theme.RoyalBlue
-import com.example.ui.theme.RoyalBlueSoft
 import com.example.ui.theme.SkyCyan
 import com.example.ui.theme.SunsetCoral
 import com.example.ui.theme.SunsetCoralSoft
@@ -100,16 +92,18 @@ import com.example.ui.theme.VibrantIndigoSoft
 import com.example.ui.theme.WhatsAppGreen
 import com.example.util.PlatformUtils
 
+/**
+ * Decluttered, frosted-glass Bento Home Dashboard.
+ * Shows ONLY: Greeting + Notification Bell, Core Bento KPIs (Total Sales + Graph, Total Orders,
+ * Most Selling Product, Pending Payments), Read-Only Distributor Network Filter, and Expandable
+ * Order History List. All utility controls live in Profile / Settings.
+ */
 @Composable
 fun DashboardScreen(
     uiState: MainUiState,
-    onRefresh: () -> Unit,
     onOpenAlerts: () -> Unit,
-    onOpenCustomize: () -> Unit,
-    onOpenAddDealer: () -> Unit,
     onOpenCatalog: () -> Unit = {},
     onSelectScope: (String) -> Unit,
-    onGpsPing: () -> Unit,
     onRenewOrder: (OrderItem) -> Unit
 ) {
     val context = LocalContext.current
@@ -124,13 +118,11 @@ fun DashboardScreen(
     var expandedOrderId by remember { mutableStateOf<Int?>(null) }
 
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(CanvasBg),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 108.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 118.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Header Row
+        // Ultra-Clean Greeting + Notification Bell
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -141,10 +133,13 @@ fun DashboardScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
                 ) {
-                    MagicLockLogoMark(size = 44.dp)
+                    MagicLockLogoMark(size = 46.dp)
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             Text(
                                 text = "Hi, ${uiState.user?.fullName?.substringBefore(" ") ?: "Partner"}",
                                 style = MaterialTheme.typography.titleLarge,
@@ -161,13 +156,12 @@ fun DashboardScreen(
                         )
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onOpenCatalog, modifier = Modifier.testTag("open_catalog_button")) {
-                        Icon(Icons.Rounded.Inventory2, contentDescription = "Product Catalog", tint = RoyalBlue)
-                    }
-                    IconButton(onClick = onOpenCustomize, modifier = Modifier.testTag("customize_widgets_button")) {
-                        Icon(Icons.Rounded.DashboardCustomize, contentDescription = "Customize dashboard widgets", tint = ElectricViolet)
-                    }
+                Surface(
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.85f),
+                    border = BorderStroke(1.dp, Color.White),
+                    shadowElevation = 3.dp
+                ) {
                     IconButton(onClick = onOpenAlerts, modifier = Modifier.testTag("alerts_bell_button")) {
                         BadgedBox(
                             badge = {
@@ -185,31 +179,12 @@ fun DashboardScreen(
             }
         }
 
-        // Status Strip (Live GPS + Demo/API pill + Refresh)
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                LiveGpsPill(
-                    label = uiState.session.lastGpsTime?.let { "GPS $it" } ?: "Tap GPS Sync",
-                    onClick = onGpsPing
-                )
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatusPill(label = if (uiState.session.demoMode) "Demo Preview" else "Live API")
-                    IconButton(onClick = onRefresh, modifier = Modifier.testTag("dashboard_refresh_button")) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh dashboard", tint = BrandTeal)
-                    }
-                }
-            }
-        }
-
-        // Colorful Hero Revenue Card (Teal -> Royal Blue -> Electric Violet)
+        // Core Bento Hero Revenue Card
         item {
             Surface(
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(28.dp),
                 color = Color.Transparent,
+                shadowElevation = 8.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(
@@ -229,9 +204,9 @@ fun DashboardScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (uiState.isDistributorOrAdmin) "Network Sales Revenue" else "My Total Sales",
+                                text = if (uiState.isDistributorOrAdmin) "Total Network Sales" else "My Total Sales",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = Color.White.copy(alpha = 0.88f)
+                                color = Color.White.copy(alpha = 0.9f)
                             )
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
@@ -263,7 +238,7 @@ fun DashboardScreen(
             }
         }
 
-        // 2-Column Colorful Bento KPI Tiles
+        // Core 2-Column Bento KPIs: Total Orders & Pending Payments
         if (uiState.session.showOrdersTile || uiState.session.showPendingTile) {
             item {
                 Row(
@@ -283,7 +258,7 @@ fun DashboardScreen(
                     }
                     if (uiState.session.showPendingTile) {
                         ColorfulKpiTile(
-                            title = "Pending Dues",
+                            title = "Pending Payments",
                             value = "$pendingCount",
                             subtitle = "Action required",
                             icon = Icons.Rounded.PendingActions,
@@ -296,12 +271,12 @@ fun DashboardScreen(
             }
         }
 
-        // Top Selling Product Highlight Card (Coral / Rose accent)
+        // Most Selling Product Glass Card
         if (uiState.session.showTopProductTile) {
             item {
                 BentoCard(
-                    borderColor = BerryRose.copy(alpha = 0.2f),
-                    containerColor = Color(0xFFFFF8FA),
+                    containerColor = Color.White.copy(alpha = 0.84f),
+                    borderColor = Color.White,
                     onClick = onOpenCatalog
                 ) {
                     Row(
@@ -313,9 +288,9 @@ fun DashboardScreen(
                         ProductThumb(imageUrl = null, productName = topProductName, size = 56.dp)
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("TOP PERFORMING LOCK", style = MaterialTheme.typography.labelSmall, color = BerryRose, fontWeight = FontWeight.Bold)
+                            Text("MOST SELLING PRODUCT", style = MaterialTheme.typography.labelSmall, color = BerryRose, fontWeight = FontWeight.Bold)
                             Text(topProductName, style = MaterialTheme.typography.titleSmall, color = InkPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("Tap to browse full catalog & prices", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                            Text("Tap to browse Magic Lock catalog", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
                         }
                         Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = EmeraldMint)
                     }
@@ -323,7 +298,7 @@ fun DashboardScreen(
             }
         }
 
-        // Monthly Sales Rainbow Chart
+        // Monthly Sales Trend Graph (Glass Bento)
         if (uiState.session.showSalesGraphTile) {
             item {
                 BentoCard {
@@ -336,14 +311,12 @@ fun DashboardScreen(
             }
         }
 
-        // Distributor Scope Filter + Dealer Carousel
+        // Distributor Read-Only Network Filter (NO "+ Add Dealer" — managed strictly in cPanel)
         if (uiState.isDistributorOrAdmin) {
             item {
                 SectionHeader(
-                    title = "My Sub-Dealers (${uiState.dealers.size})",
-                    accentColor = ElectricViolet,
-                    actionLabel = "+ Add Dealer",
-                    onActionClick = onOpenAddDealer
+                    title = "Assigned Sub-Dealers (${uiState.dealers.size})",
+                    accentColor = ElectricViolet
                 )
             }
             item {
@@ -374,35 +347,14 @@ fun DashboardScreen(
                             onClick = { onSelectScope(dealer.id.toString()) }
                         )
                     }
-                    item {
-                        Surface(
-                            modifier = Modifier
-                                .width(116.dp)
-                                .height(104.dp)
-                                .clickable(onClick = onOpenAddDealer),
-                            shape = RoundedCornerShape(20.dp),
-                            color = RoyalBlueSoft,
-                            border = BorderStroke(1.dp, RoyalBlue.copy(alpha = 0.35f))
-                        ) {
-                            Column(
-                                verticalArrangement = Arrangement.Center,
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.padding(10.dp)
-                            ) {
-                                Icon(Icons.Rounded.Add, contentDescription = "Add sub-dealer", tint = RoyalBlue, modifier = Modifier.size(28.dp))
-                                Spacer(Modifier.height(4.dp))
-                                Text("Add Dealer", style = MaterialTheme.typography.labelMedium, color = RoyalBlue)
-                            }
-                        }
-                    }
                 }
             }
         }
 
-        // Order History Header
+        // Expandable Order History List
         item {
             SectionHeader(
-                title = "Orders & Insurance (${orders.size})",
+                title = "Order History (${orders.size})",
                 accentColor = BrandTeal,
                 actionLabel = "Catalog",
                 onActionClick = onOpenCatalog
@@ -467,7 +419,7 @@ private fun ColorfulKpiTile(
     softBg: Color,
     modifier: Modifier = Modifier
 ) {
-    BentoCard(modifier = modifier, borderColor = accent.copy(alpha = 0.22f)) {
+    BentoCard(modifier = modifier) {
         Column(modifier = Modifier.padding(14.dp)) {
             Box(
                 modifier = Modifier
@@ -493,8 +445,8 @@ private fun ScopeFilterChip(label: String, selected: Boolean, accent: Color, onC
             .height(48.dp)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(999.dp),
-        color = if (selected) accent else Color.White,
-        border = BorderStroke(1.dp, if (selected) accent else CardBorder)
+        color = if (selected) accent else Color.White.copy(alpha = 0.82f),
+        border = BorderStroke(1.dp, if (selected) accent else Color.White)
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp)) {
             Text(
@@ -517,12 +469,12 @@ private fun DealerMiniCard(
 ) {
     Surface(
         modifier = Modifier
-            .width(136.dp)
+            .width(138.dp)
             .height(104.dp)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(20.dp),
-        color = if (selected) softBg else Color.White,
-        border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) accent else CardBorder)
+        color = if (selected) softBg else Color.White.copy(alpha = 0.82f),
+        border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) accent else Color.White)
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Box(
@@ -594,7 +546,7 @@ fun OrderBentoRow(
                 Column(modifier = Modifier.padding(top = 12.dp)) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFFF6F9FC),
+                        color = Color(0xFFF3F8F8),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

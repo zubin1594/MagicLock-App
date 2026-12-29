@@ -15,6 +15,9 @@ interface MagicLockApi {
     @POST("auth.php?action=logout")
     suspend fun logout(): GenericResponse
 
+    @POST("auth.php?action=update_profile")
+    suspend fun updateProfile(@Body request: UpdateProfileRequest): MeResponse
+
     @GET("products.php")
     suspend fun getProducts(
         @Query("category") category: String = "",
@@ -38,9 +41,6 @@ interface MagicLockApi {
 
     @GET("users.php")
     suspend fun getUsers(): UsersResponse
-
-    @POST("users.php")
-    suspend fun createDealer(@Body request: CreateDealerRequest): CreateDealerResponse
 
     @POST("locations.php")
     suspend fun postLocation(@Body request: LocationPingRequest): GenericResponse

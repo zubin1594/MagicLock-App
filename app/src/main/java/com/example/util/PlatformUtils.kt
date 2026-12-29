@@ -4,19 +4,27 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
 import android.location.Geocoder
 import android.net.Uri
 import android.os.BatteryManager
+import android.util.Base64
 import androidx.core.content.FileProvider
 import com.example.data.api.ApiConfig
 import com.example.data.api.OrderItem
+import com.example.data.api.UserProfile
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
+import java.io.FileOutputStream
 import java.net.URLEncoder
 import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlin.coroutines.resume
 
@@ -69,43 +77,245 @@ object PlatformUtils {
         }.getOrDefault(100)
     }
 
-    fun exportOrdersCsvAndShare(context: Context, orders: List<OrderItem>): Boolean {
+    fun encodeUriToBase64(context: Context, uriString: String?): String? {
+        if (uriString.isNullOrBlank()) return null
         return runCatching {
-            val csv = buildString {
-                appendLine("OrderNumber,Date,Product,SKU,Customer,Phone,City,State,PaymentMode,PaymentStatus,AmountINR,PolicyNumber,InsuranceType,CreatedBy")
-                orders.forEach { o ->
-                    fun esc(v: String) = "\"${v.replace("\"", "\"\"")}\""
-                    appendLine(
-                        listOf(
-                            esc(o.orderNumber),
-                            esc(o.orderDate),
-                            esc(o.productName),
-                            esc(o.sku),
-                            esc(o.customerName),
-                            esc(o.customerPhone),
-                            esc(o.customerCity),
-                            esc(o.customerState),
-                            esc(o.paymentMode),
-                            esc(o.paymentStatus),
-                            o.amountCharged.toString(),
-                            esc(o.policyNumber),
-                            esc(o.insuranceType),
-                            esc(o.createdByName)
-                        ).joinToString(",")
-                    )
-                }
-            }
+            val uri = Uri.parse(uriString)
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+            // Limit encoded payload size safely (~1.5 MB raw)
+            if (bytes.size > 1_500_000) null else Base64.encodeToString(bytes, Base64.NO_WRAP)
+        }.getOrNull()
+    }
+
+    private fun escCsv(v: String) = "\"${v.replace("\"", "\"\"")}\""
+
+    private fun writeFileAndShare(context: Context, fileName: String, mimeType: String, subject: String, writer: (File) -> Unit): Boolean {
+        return runCatching {
             val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-            val file = File(dir, "magiclock_orders_${System.currentTimeMillis()}.csv")
-            file.writeText(csv)
+            val file = File(dir, fileName)
+            writer(file)
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/csv"
+                type = mimeType
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "Magic Lock Orders Report")
+                putExtra(Intent.EXTRA_SUBJECT, subject)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(shareIntent, "Share Orders CSV"))
+            context.startActivity(Intent.createChooser(shareIntent, subject))
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun buildSalesCsv(orders: List<OrderItem>): String = buildString {
+        appendLine("OrderNumber,Date,Product,SKU,Customer,Phone,City,State,PaymentMode,PaymentStatus,AmountINR,PolicyNumber,InsuranceType,CreatedBy")
+        orders.forEach { o ->
+            appendLine(
+                listOf(
+                    escCsv(o.orderNumber), escCsv(o.orderDate), escCsv(o.productName), escCsv(o.sku),
+                    escCsv(o.customerName), escCsv(o.customerPhone), escCsv(o.customerCity), escCsv(o.customerState),
+                    escCsv(o.paymentMode), escCsv(o.paymentStatus), o.amountCharged.toString(),
+                    escCsv(o.policyNumber), escCsv(o.insuranceType), escCsv(o.createdByName)
+                ).joinToString(",")
+            )
+        }
+    }
+
+    private fun buildInsuranceCsv(orders: List<OrderItem>): String = buildString {
+        appendLine("PolicyNumber,InsuranceType,OrderNumber,Customer,Phone,Product,CoverageINR,StartDate,EndDate,State,Status")
+        orders.forEach { o ->
+            appendLine(
+                listOf(
+                    escCsv(o.policyNumber), escCsv(o.insuranceType), escCsv(o.orderNumber),
+                    escCsv(o.customerName), escCsv(o.customerPhone), escCsv(o.productName),
+                    o.coverageAmount.toString(), escCsv(o.startDate), escCsv(o.endDate),
+                    escCsv(o.customerState), escCsv(o.paymentStatus)
+                ).joinToString(",")
+            )
+        }
+    }
+
+    private fun buildPendingCsv(orders: List<OrderItem>): String = buildString {
+        appendLine("OrderNumber,Date,Customer,Phone,Product,State,PaymentMode,PaymentStatus,AmountDueINR,CreatedBy")
+        orders.filter { !it.paymentStatus.equals("Paid", true) }.forEach { o ->
+            appendLine(
+                listOf(
+                    escCsv(o.orderNumber), escCsv(o.orderDate), escCsv(o.customerName),
+                    escCsv(o.customerPhone), escCsv(o.productName), escCsv(o.customerState),
+                    escCsv(o.paymentMode), escCsv(o.paymentStatus), o.amountCharged.toString(),
+                    escCsv(o.createdByName)
+                ).joinToString(",")
+            )
+        }
+    }
+
+    private fun buildDealerSummaryCsv(orders: List<OrderItem>, dealers: List<UserProfile>): String = buildString {
+        appendLine("DealerName,UserCode,City,State,OrdersCount,TotalRevenueINR,RenewedPolicies,PendingOrders")
+        val grouped = orders.groupBy { it.createdBy }
+        val allPartners = dealers.distinctBy { it.id }
+        allPartners.forEach { d ->
+            val list = grouped[d.id].orEmpty()
+            appendLine(
+                listOf(
+                    escCsv(d.fullName), escCsv(d.userCode), escCsv(d.city), escCsv(d.state),
+                    list.size.toString(), list.sumOf { it.amountCharged }.toString(),
+                    list.count { it.insuranceType.equals("Renewed", true) }.toString(),
+                    list.count { !it.paymentStatus.equals("Paid", true) }.toString()
+                ).joinToString(",")
+            )
+        }
+    }
+
+    fun exportOrdersCsvAndShare(context: Context, orders: List<OrderItem>, stateLabel: String = "State"): Boolean =
+        writeFileAndShare(
+            context,
+            "magiclock_sales_${stateLabel.replace(" ", "_")}_${System.currentTimeMillis()}.csv",
+            "text/csv",
+            "Full Sales & Orders Report ($stateLabel)"
+        ) { it.writeText(buildSalesCsv(orders)) }
+
+    fun exportInsuranceCsvAndShare(context: Context, orders: List<OrderItem>, stateLabel: String): Boolean =
+        writeFileAndShare(
+            context,
+            "magiclock_insurance_${stateLabel.replace(" ", "_")}_${System.currentTimeMillis()}.csv",
+            "text/csv",
+            "Insurance Policies Report ($stateLabel)"
+        ) { it.writeText(buildInsuranceCsv(orders)) }
+
+    fun exportPendingCsvAndShare(context: Context, orders: List<OrderItem>, stateLabel: String): Boolean =
+        writeFileAndShare(
+            context,
+            "magiclock_pending_${stateLabel.replace(" ", "_")}_${System.currentTimeMillis()}.csv",
+            "text/csv",
+            "Pending Payments Report ($stateLabel)"
+        ) { it.writeText(buildPendingCsv(orders)) }
+
+    fun exportDealerSummaryCsvAndShare(context: Context, orders: List<OrderItem>, dealers: List<UserProfile>): Boolean =
+        writeFileAndShare(
+            context,
+            "magiclock_dealer_summary_${System.currentTimeMillis()}.csv",
+            "text/csv",
+            "Dealer-wise Performance Summary"
+        ) { it.writeText(buildDealerSummaryCsv(orders, dealers)) }
+
+    fun exportTablePdfAndShare(
+        context: Context,
+        title: String,
+        subtitle: String,
+        headers: List<String>,
+        rows: List<List<String>>,
+        filePrefix: String
+    ): Boolean = writeFileAndShare(
+        context,
+        "${filePrefix}_${System.currentTimeMillis()}.pdf",
+        "application/pdf",
+        title
+    ) { file ->
+        val doc = PdfDocument()
+        val pageWidth = 595
+        val pageHeight = 842
+        val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create()
+        var page = doc.startPage(pageInfo)
+        var canvas = page.canvas
+
+        val headerBg = Paint().apply { color = 0xFF00635D.toInt() }
+        val titlePaint = Paint().apply {
+            color = 0xFFFFFFFF.toInt()
+            textSize = 18f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            isAntiAlias = true
+        }
+        val subPaint = Paint().apply {
+            color = 0xFFDCFBF8.toInt()
+            textSize = 10f
+            isAntiAlias = true
+        }
+        val colPaint = Paint().apply {
+            color = 0xFF004B46.toInt()
+            textSize = 9f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            isAntiAlias = true
+        }
+        val rowPaint = Paint().apply {
+            color = 0xFF0F1F2E.toInt()
+            textSize = 8.5f
+            isAntiAlias = true
+        }
+        val linePaint = Paint().apply {
+            color = 0xFFD9E6E5.toInt()
+            strokeWidth = 1f
+        }
+
+        fun drawPageHeader(pageNum: Int) {
+            canvas.drawRect(0f, 0f, pageWidth.toFloat(), 72f, headerBg)
+            canvas.drawText(title, 24f, 34f, titlePaint)
+            val stamp = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US).format(Date())
+            canvas.drawText("$subtitle  •  Generated $stamp  •  Page $pageNum", 24f, 54f, subPaint)
+        }
+
+        var pageNum = 1
+        drawPageHeader(pageNum)
+
+        val colW = (pageWidth - 48f) / headers.size.coerceAtLeast(1)
+        var y = 100f
+        headers.forEachIndexed { idx, h ->
+            canvas.drawText(h.take(18), 24f + idx * colW, y, colPaint)
+        }
+        y += 8f
+        canvas.drawLine(24f, y, pageWidth - 24f, y, linePaint)
+        y += 16f
+
+        rows.forEach { row ->
+            if (y > pageHeight - 48f) {
+                doc.finishPage(page)
+                pageNum++
+                page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
+                canvas = page.canvas
+                drawPageHeader(pageNum)
+                y = 100f
+                headers.forEachIndexed { idx, h ->
+                    canvas.drawText(h.take(18), 24f + idx * colW, y, colPaint)
+                }
+                y += 22f
+            }
+            row.forEachIndexed { idx, cell ->
+                canvas.drawText(cell.take(20), 24f + idx * colW, y, rowPaint)
+            }
+            y += 18f
+            canvas.drawLine(24f, y - 6f, pageWidth - 24f, y - 6f, linePaint)
+        }
+
+        doc.finishPage(page)
+        FileOutputStream(file).use { out -> doc.writeTo(out) }
+        doc.close()
+    }
+
+    fun exportAllReportsBatch(
+        context: Context,
+        orders: List<OrderItem>,
+        dealers: List<UserProfile>,
+        stateLabel: String,
+        includeDealers: Boolean
+    ): Boolean {
+        return runCatching {
+            val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+            val stamp = System.currentTimeMillis()
+            val files = mutableListOf<File>()
+
+            File(dir, "1_sales_orders_$stamp.csv").apply { writeText(buildSalesCsv(orders)) }.also { files.add(it) }
+            File(dir, "2_insurance_policies_$stamp.csv").apply { writeText(buildInsuranceCsv(orders)) }.also { files.add(it) }
+            File(dir, "3_pending_payments_$stamp.csv").apply { writeText(buildPendingCsv(orders)) }.also { files.add(it) }
+            if (includeDealers) {
+                File(dir, "4_dealer_summary_$stamp.csv").apply { writeText(buildDealerSummaryCsv(orders, dealers)) }.also { files.add(it) }
+            }
+
+            val uris = ArrayList(files.map { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it) })
+            val shareIntent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "text/csv"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                putExtra(Intent.EXTRA_SUBJECT, "Magic Lock All Reports ($stateLabel)")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(shareIntent, "Share All Reports"))
             true
         }.getOrDefault(false)
     }

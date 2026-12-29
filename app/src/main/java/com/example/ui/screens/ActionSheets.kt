@@ -12,10 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddShoppingCart
 import androidx.compose.material.icons.rounded.Autorenew
@@ -29,7 +26,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,14 +41,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.data.api.CreateDealerRequest
 import com.example.data.api.OrderItem
-import com.example.data.local.StoredSession
+import com.example.ui.components.IndianStateDropdown
 import com.example.ui.theme.BrandTeal
 import com.example.ui.theme.ElectricViolet
 import com.example.ui.theme.EmeraldMint
 import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.RoyalBlue
 import com.example.ui.theme.SunsetCoral
 
@@ -64,7 +58,11 @@ fun QuickActionSheet(
     onDismiss: () -> Unit,
     onSelect: (QuickAction) -> Unit
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White.copy(alpha = 0.96f),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -162,67 +160,22 @@ private fun ActionTile(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddDealerSheet(
-    onDismiss: () -> Unit,
-    onSubmit: (CreateDealerRequest) -> Unit
-) {
-    var name by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
-    var aadhaar by remember { mutableStateOf("") }
-    var address by remember { mutableStateOf("") }
-    var city by remember { mutableStateOf("") }
-    var state by remember { mutableStateOf("Maharashtra") }
-    var pin by remember { mutableStateOf("") }
-
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text("Add Sub-Dealer", style = MaterialTheme.typography.headlineMedium, color = ElectricViolet)
-            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Dealer Full Name") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone Number") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = aadhaar, onValueChange = { aadhaar = it }, label = { Text("Aadhaar Number") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Shop Address") }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text("City") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f))
-                OutlinedTextField(value = pin, onValueChange = { pin = it }, label = { Text("PIN") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f))
-            }
-            OutlinedTextField(value = state, onValueChange = { state = it }, label = { Text("State") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-            Button(
-                onClick = {
-                    if (name.isNotBlank() && phone.isNotBlank()) {
-                        onSubmit(CreateDealerRequest(name, email, phone, aadhaar, address, city, state, pin))
-                    }
-                },
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = ElectricViolet),
-                modifier = Modifier.fillMaxWidth().height(50.dp)
-            ) { Text("Create Sub-Dealer Account", fontWeight = FontWeight.Bold) }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
 fun RenewPolicySheet(
     orders: List<OrderItem>,
     preselected: OrderItem?,
     onDismiss: () -> Unit,
     onRenew: (orderId: Int, gateway: String, txnId: String, amount: Double) -> Unit
 ) {
-    var selectedOrder by remember { mutableStateOf(preselected ?: orders.firstOrNull()) }
+    val selectedOrder = preselected ?: orders.firstOrNull()
     var gateway by remember { mutableStateOf("Razorpay") }
     var txnId by remember { mutableStateOf("TXN_${System.currentTimeMillis() % 999999}") }
     var amount by remember { mutableStateOf("1299") }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White.copy(alpha = 0.96f),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -279,13 +232,19 @@ fun SimpleTicketSheet(
     title: String,
     accent: Color,
     buttonLabel: String,
+    defaultState: String = "Maharashtra",
     onDismiss: () -> Unit,
     onSubmit: (String) -> Unit
 ) {
     var orderRef by remember { mutableStateOf("") }
+    var state by remember { mutableStateOf(defaultState.ifBlank { "Maharashtra" }) }
     var notes by remember { mutableStateOf("") }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White.copy(alpha = 0.96f),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -295,61 +254,14 @@ fun SimpleTicketSheet(
         ) {
             Text(title, style = MaterialTheme.typography.headlineMedium, color = accent)
             OutlinedTextField(value = orderRef, onValueChange = { orderRef = it }, label = { Text("Order / Serial Number") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+            IndianStateDropdown(selectedState = state, onStateSelected = { state = it })
             OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Issue or Extension Details") }, minLines = 3, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
             Button(
-                onClick = { onSubmit(orderRef.ifBlank { "Request" }) },
+                onClick = { onSubmit("${orderRef.ifBlank { "Request" }} ($state)") },
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = accent),
                 modifier = Modifier.fillMaxWidth().height(50.dp)
             ) { Text(buttonLabel, fontWeight = FontWeight.Bold) }
         }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun WidgetCustomizeSheet(
-    session: StoredSession,
-    onDismiss: () -> Unit,
-    onSave: (Boolean, Boolean, Boolean, Boolean) -> Unit
-) {
-    var graph by remember { mutableStateOf(session.showSalesGraphTile) }
-    var orders by remember { mutableStateOf(session.showOrdersTile) }
-    var top by remember { mutableStateOf(session.showTopProductTile) }
-    var pending by remember { mutableStateOf(session.showPendingTile) }
-
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text("Customize Dashboard", style = MaterialTheme.typography.headlineMedium, color = InkPrimary)
-            ToggleRow("Monthly Sales Chart", graph) { graph = it }
-            ToggleRow("Total Orders Tile", orders) { orders = it }
-            ToggleRow("Top Performing Lock Card", top) { top = it }
-            ToggleRow("Pending Dues Tile", pending) { pending = it }
-            Spacer(Modifier.height(4.dp))
-            Button(
-                onClick = { onSave(graph, orders, top, pending) },
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = BrandTeal),
-                modifier = Modifier.fillMaxWidth().height(50.dp)
-            ) { Text("Save Layout", fontWeight = FontWeight.Bold) }
-        }
-    }
-}
-
-@Composable
-private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, color = InkPrimary)
-        Switch(checked = checked, onCheckedChange = onChange)
     }
 }

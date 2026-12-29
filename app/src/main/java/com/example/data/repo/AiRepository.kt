@@ -1,162 +1,200 @@
 package com.example.data.repo
 
 import android.util.Log
+import com.example.BuildConfig
 import com.example.data.api.KnowledgeItem
-import com.google.firebase.Firebase
-import com.google.firebase.ai.GenerativeModel
-import com.google.firebase.ai.ai
-import com.google.firebase.ai.type.QuotaExceededException
-import com.google.firebase.ai.type.RequestTimeoutException
-import com.google.firebase.ai.type.ServerException
-import com.google.firebase.ai.type.ThinkingLevel
-import com.google.firebase.ai.type.content
-import com.google.firebase.ai.type.generationConfig
-import com.google.firebase.ai.type.thinkingConfig
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
 
-private const val TAG = "MagicLockGeminiAI"
-private const val PRIMARY_TIMEOUT_MS = 25_000L
-private const val FALLBACK_TIMEOUT_MS = 35_000L
+private const val TAG = "MagicLockGeminiRest"
+private const val GEMINI_REST_URL =
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
 
-private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
-private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
-private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
-    "unavailable",
-    "overloaded",
-    "high demand",
-    "resource exhausted",
-    "resource_exhausted",
-    "quota",
-    "rate limit",
-    "too many requests",
-    "deadline exceeded",
+data class AiReplyResult(
+    val text: String,
+    val usedKnowledgeBaseFallback: Boolean,
+    val statusNote: String? = null
 )
 
 interface AiRepository {
-    suspend fun generateReplyStream(
+    suspend fun generateReply(
         query: String,
         languageCode: String,
         languageLabel: String,
-        kbMatches: List<KnowledgeItem>,
-        onChunk: (String) -> Unit
-    ): Result<String>
+        kbMatches: List<KnowledgeItem>
+    ): AiReplyResult
 }
 
-class FirebaseAiRepository : AiRepository {
-    private val systemText = """
-        You are the official multilingual AI assistant for Magic Lock (magiclockdc.com), an Indian smart security lock brand partnered with New India Assurance.
-        Rules:
-        - Answer strictly in the requested language (English, Hindi, Marathi, Gujarati, Tamil, or Hinglish).
-        - Prioritize facts from the provided Knowledge Base context when present.
-        - Be concise, accurate, friendly, and practical for Dealers, Distributors, and General Customers.
-        - For direct human support, always share WhatsApp +91 9167320962.
-        - Never invent policy numbers, prices, or legal promises not present in the context.
-    """.trimIndent()
+/**
+ * Direct Gemini 2.5 Flash REST API client using OkHttp + BuildConfig.GEMINI_API_KEY.
+ * Zero Firebase / FirebaseApp dependency. Gracefully serves verified /knowledge.php answers
+ * when no key is configured or when offline.
+ */
+class GeminiRestAiRepository : AiRepository {
 
-    private fun createModel(modelName: String, level: ThinkingLevel): GenerativeModel =
-        Firebase.ai.generativeModel(
-            modelName = modelName,
-            systemInstruction = content { text(systemText) },
-            generationConfig = generationConfig {
-                thinkingConfig = thinkingConfig {
-                    thinkingLevel = level
-                }
-            }
-        )
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS)
+        .build()
 
-    private val primaryModel by lazy {
-        // gemini-4-hydrogen defaults to HIGH and rejects MINIMAL with HTTP 400; LOW keeps latency snappy.
-        createModel(modelName = "gemini-4-hydrogen", level = ThinkingLevel.LOW)
+    private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+
+    private fun resolveApiKey(): String {
+        val raw = runCatching { BuildConfig.GEMINI_API_KEY }.getOrDefault("").trim()
+        if (raw.isBlank() || raw == "MY_GEMINI_API_KEY" || raw.startsWith("YOUR_")) return ""
+        return raw
     }
 
-    private val fallbackModel by lazy {
-        createModel(modelName = "gemini-3.5-flash-lite", level = ThinkingLevel.MINIMAL)
-    }
-
-    private fun isTransientAiFailure(e: Exception): Boolean {
-        if (e is RequestTimeoutException || e is QuotaExceededException) return true
-        if (e is ServerException) {
-            val message = e.message.orEmpty().lowercase()
-            if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
-                return false
-            }
-            return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
-                TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
-        }
-        return false
-    }
-
-    private suspend fun <T> runWithFallback(
-        block: suspend (GenerativeModel) -> T
-    ): T {
-        try {
-            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primaryModel) }
-        } catch (e: TimeoutCancellationException) {
-            currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back to gemini-3.5-flash-lite", e)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (!isTransientAiFailure(e)) throw e
-            Log.w(TAG, "Primary model transient error; falling back to gemini-3.5-flash-lite", e)
-        }
-        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
-    }
-
-    override suspend fun generateReplyStream(
+    override suspend fun generateReply(
         query: String,
         languageCode: String,
         languageLabel: String,
-        kbMatches: List<KnowledgeItem>,
-        onChunk: (String) -> Unit
-    ): Result<String> {
+        kbMatches: List<KnowledgeItem>
+    ): AiReplyResult = withContext(Dispatchers.IO) {
+        val apiKey = resolveApiKey()
+        if (apiKey.isEmpty()) {
+            return@withContext formatKnowledgeBaseFallback(
+                kbMatches = kbMatches,
+                languageLabel = languageLabel,
+                note = "Knowledge Base mode • Add GEMINI_API_KEY in Secrets for live Gemini replies"
+            )
+        }
+
         val kbContext = if (kbMatches.isEmpty()) {
-            "No direct Knowledge Base articles matched. Answer using general verified Magic Lock guidance and direct to +91 9167320962 if account-specific."
+            "No direct Knowledge Base articles matched. Provide helpful general Magic Lock guidance and share WhatsApp +91 9167320962 for human support."
         } else {
             kbMatches.joinToString("\n\n") { item ->
                 "Title: ${item.title}\nCategory: ${item.category}\nAnswer: ${item.answer}\nSource: ${item.sourceUrl}"
             }
         }
 
-        val prompt = """
-            Requested reply language: $languageLabel (code: $languageCode)
-
-            Magic Lock Knowledge Base context (/knowledge.php):
-            $kbContext
-
-            User question:
-            $query
+        val systemInstruction = """
+            You are the official multilingual AI assistant for Magic Lock (magiclockdc.com), an Indian smart security lock brand partnered with New India Assurance.
+            - Respond strictly in $languageLabel (language code: $languageCode).
+            - Ground facts strictly in the provided Magic Lock Knowledge Base (/knowledge.php).
+            - Be concise, accurate, friendly, and practical for Dealers, Distributors, and Customers.
+            - Share WhatsApp +91 9167320962 for direct human support.
+            - Do not invent policy numbers, prices, or legal guarantees not present in the context.
         """.trimIndent()
 
-        return try {
-            val fullText = runWithFallback { model ->
-                val buffer = StringBuilder()
-                model.generateContentStream(prompt).collect { chunk ->
-                    val delta = chunk.text
-                    if (!delta.isNullOrEmpty()) {
-                        buffer.append(delta)
-                        onChunk(buffer.toString())
-                    }
-                }
-                buffer.toString()
-            }
-            if (fullText.isNotBlank()) {
-                Result.success(fullText)
-            } else {
-                Result.failure(IllegalStateException("Gemini returned an empty response. Please try again."))
-            }
-        } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "Gemini streaming timed out after fallback attempt", e)
-            Result.failure(IllegalStateException("Request timed out. Please check your connection and try again."))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "Firebase AI Logic generation failed", e)
-            Result.failure(IllegalStateException(e.localizedMessage ?: "AI generation failed. Please try again."))
+        val payload = JSONObject().apply {
+            put(
+                "system_instruction",
+                JSONObject().put(
+                    "parts",
+                    JSONArray().put(JSONObject().put("text", systemInstruction))
+                )
+            )
+            put(
+                "contents",
+                JSONArray().put(
+                    JSONObject()
+                        .put("role", "user")
+                        .put(
+                            "parts",
+                            JSONArray().put(
+                                JSONObject().put(
+                                    "text",
+                                    "Knowledge Base Context:\n$kbContext\n\nUser Question:\n$query"
+                                )
+                            )
+                        )
+                )
+            )
+            put(
+                "generationConfig",
+                JSONObject()
+                    .put("temperature", 0.35)
+                    .put("maxOutputTokens", 700)
+            )
         }
+
+        return@withContext try {
+            val request = Request.Builder()
+                .url("$GEMINI_REST_URL?key=$apiKey")
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .header("Content-Type", "application/json")
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    Log.w(TAG, "Gemini REST HTTP ${response.code}: $body")
+                    return@use formatKnowledgeBaseFallback(
+                        kbMatches = kbMatches,
+                        languageLabel = languageLabel,
+                        note = "Showing verified Magic Lock Knowledge Base (HTTP ${response.code})"
+                    )
+                }
+                val parsed = JSONObject(body)
+                val replyText = parsed
+                    .optJSONArray("candidates")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("content")
+                    ?.optJSONArray("parts")
+                    ?.optJSONObject(0)
+                    ?.optString("text")
+                    ?.trim()
+                    .orEmpty()
+
+                if (replyText.isNotBlank()) {
+                    AiReplyResult(
+                        text = replyText,
+                        usedKnowledgeBaseFallback = false,
+                        statusNote = null
+                    )
+                } else {
+                    formatKnowledgeBaseFallback(
+                        kbMatches = kbMatches,
+                        languageLabel = languageLabel,
+                        note = "Showing verified Magic Lock Knowledge Base"
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Gemini REST unavailable; falling back to /knowledge.php matches", e)
+            formatKnowledgeBaseFallback(
+                kbMatches = kbMatches,
+                languageLabel = languageLabel,
+                note = "Offline mode • Showing verified Magic Lock Knowledge Base"
+            )
+        }
+    }
+
+    private fun formatKnowledgeBaseFallback(
+        kbMatches: List<KnowledgeItem>,
+        languageLabel: String,
+        note: String
+    ): AiReplyResult {
+        if (kbMatches.isEmpty()) {
+            return AiReplyResult(
+                text = "I couldn't find an exact Knowledge Base match for that query right now. For instant assistance in $languageLabel, please message Magic Lock Support on WhatsApp at +91 9167320962 (Mon–Sat, 9:30 AM – 7:00 PM IST) or visit magiclockdc.com.",
+                usedKnowledgeBaseFallback = true,
+                statusNote = note
+            )
+        }
+        val formatted = buildString {
+            kbMatches.take(3).forEachIndexed { idx, item ->
+                if (idx > 0) append("\n\n")
+                append("• ")
+                append(item.title)
+                append("\n")
+                append(item.answer)
+            }
+            append("\n\nNeed personal help? WhatsApp Magic Lock Support: +91 9167320962")
+        }
+        return AiReplyResult(
+            text = formatted,
+            usedKnowledgeBaseFallback = true,
+            statusNote = note
+        )
     }
 }

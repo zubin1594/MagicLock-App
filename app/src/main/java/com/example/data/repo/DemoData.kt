@@ -21,7 +21,9 @@ object DemoData {
         city = "Mumbai",
         aadhaar = "4821 9034 6118",
         address = "Shop 14, Lamington Road Security Hub",
-        pinCode = "400007"
+        pinCode = "400007",
+        dob = "1986-05-14",
+        bloodGroup = "O+"
     )
 
     val demoDealer = UserProfile(
@@ -37,7 +39,9 @@ object DemoData {
         city = "Pune",
         aadhaar = "7312 5509 8421",
         address = "FC Road Hardware Plaza, Shop 8",
-        pinCode = "411004"
+        pinCode = "411004",
+        dob = "1991-09-22",
+        bloodGroup = "B+"
     )
 
     val demoTelecaller = UserProfile(
@@ -53,7 +57,9 @@ object DemoData {
         city = "Navi Mumbai",
         aadhaar = "6219 4012 7734",
         address = "Sector 19 Vashi Support Desk",
-        pinCode = "400703"
+        pinCode = "400703",
+        dob = "1995-02-11",
+        bloodGroup = "A+"
     )
 
     val dealers: MutableList<UserProfile> = mutableListOf(

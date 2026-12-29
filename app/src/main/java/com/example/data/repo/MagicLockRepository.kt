@@ -3,7 +3,6 @@ package com.example.data.repo
 import android.os.Build
 import com.example.data.api.ApiClient
 import com.example.data.api.BroadcastItem
-import com.example.data.api.CreateDealerRequest
 import com.example.data.api.CreateOrderRequest
 import com.example.data.api.CreateOrderResponse
 import com.example.data.api.KnowledgeItem
@@ -14,6 +13,7 @@ import com.example.data.api.ProductItem
 import com.example.data.api.ReadBroadcastRequest
 import com.example.data.api.RenewOrderRequest
 import com.example.data.api.RenewOrderResponse
+import com.example.data.api.UpdateProfileRequest
 import com.example.data.api.UserProfile
 import com.example.data.local.SessionStore
 import kotlinx.coroutines.delay
@@ -34,7 +34,7 @@ class MagicLockRepository(
 
     suspend fun login(email: String, password: String): Result<Pair<String, UserProfile>> {
         if (demoModeProvider()) {
-            delay(450)
+            delay(420)
             val normalized = email.trim().lowercase(Locale.US)
             val matched = when {
                 normalized.contains("dealer") -> DemoData.demoDealer
@@ -62,6 +62,41 @@ class MagicLockRepository(
         }
     }
 
+    suspend fun updateProfile(
+        currentUser: UserProfile,
+        request: UpdateProfileRequest
+    ): Result<UserProfile> {
+        if (demoModeProvider()) {
+            delay(320)
+            val updated = currentUser.copy(
+                fullName = request.fullName.ifBlank { currentUser.fullName },
+                email = request.email.ifBlank { currentUser.email },
+                phone = request.phone.ifBlank { currentUser.phone },
+                dob = request.dob,
+                bloodGroup = request.bloodGroup,
+                address = request.address,
+                state = request.state.ifBlank { currentUser.state }
+            )
+            sessionStore.updateUser(updated)
+            return Result.success(updated)
+        }
+        return runCatching {
+            val res = api().updateProfile(request)
+            if (!res.success) error(res.message ?: "Failed to update profile")
+            val updated = res.user ?: currentUser.copy(
+                fullName = request.fullName,
+                email = request.email,
+                phone = request.phone,
+                dob = request.dob,
+                bloodGroup = request.bloodGroup,
+                address = request.address,
+                state = request.state
+            )
+            sessionStore.updateUser(updated)
+            updated
+        }
+    }
+
     suspend fun fetchMe(): Result<UserProfile> {
         if (demoModeProvider()) {
             return Result.success(DemoData.demoDistributor)
@@ -83,7 +118,7 @@ class MagicLockRepository(
 
     suspend fun getProducts(category: String = "", query: String = ""): Result<List<ProductItem>> {
         if (demoModeProvider()) {
-            delay(250)
+            delay(200)
             val q = query.trim().lowercase(Locale.US)
             val filtered = DemoData.products.filter { item ->
                 (category.isBlank() || item.category.equals(category, ignoreCase = true)) &&
@@ -105,7 +140,7 @@ class MagicLockRepository(
         limit: Int = 50
     ): Result<List<OrderItem>> {
         if (demoModeProvider()) {
-            delay(250)
+            delay(200)
             val list = DemoData.orders.filter { o ->
                 (insuranceType.isNullOrBlank() || insuranceType == "All" || o.insuranceType.equals(insuranceType, true)) &&
                     (state.isNullOrBlank() || state == "All" || o.customerState.equals(state, true)) &&
@@ -134,7 +169,7 @@ class MagicLockRepository(
         creator: UserProfile
     ): Result<CreateOrderResponse> {
         if (demoModeProvider()) {
-            delay(500)
+            delay(450)
             val nextId = (DemoData.orders.maxOfOrNull { it.id } ?: 5000) + 1
             val orderNo = "ML-2026-$nextId"
             val policyNo = "NIA-ML-26-${89000 + nextId % 999}"
@@ -198,7 +233,7 @@ class MagicLockRepository(
         premiumAmount: Double
     ): Result<RenewOrderResponse> {
         if (demoModeProvider()) {
-            delay(450)
+            delay(400)
             val idx = DemoData.orders.indexOfFirst { it.id == orderId }
             val newPolicy = "NIA-ML-RN-${System.currentTimeMillis() % 90000 + 10000}"
             val today = dateFmt.format(Date())
@@ -238,50 +273,25 @@ class MagicLockRepository(
         }
     }
 
+    /**
+     * Read-only sub-dealer network list for Distributors.
+     * Dealer creation happens strictly in Hostinger cPanel backend.
+     */
     suspend fun getDealers(): Result<List<UserProfile>> {
         if (demoModeProvider()) {
-            delay(200)
+            delay(180)
             return Result.success(DemoData.dealers.toList())
         }
         return runCatching {
             val res = api().getUsers()
-            if (!res.success) error(res.message ?: "Failed to load dealers")
+            if (!res.success) error(res.message ?: "Failed to load sub-dealers")
             res.data
-        }
-    }
-
-    suspend fun createDealer(request: CreateDealerRequest, parent: UserProfile): Result<UserProfile> {
-        if (demoModeProvider()) {
-            delay(400)
-            val nextId = (DemoData.dealers.maxOfOrNull { it.id } ?: 200) + 1
-            val created = UserProfile(
-                id = nextId,
-                userCode = "ML-DLR-$nextId",
-                fullName = request.fullName,
-                email = request.email,
-                phone = request.phone,
-                role = "Dealer",
-                parentId = parent.id,
-                parentName = parent.fullName,
-                state = request.state,
-                city = request.city,
-                aadhaar = request.aadhaarNumber,
-                address = request.address,
-                pinCode = request.pinCode
-            )
-            DemoData.dealers.add(0, created)
-            return Result.success(created)
-        }
-        return runCatching {
-            val res = api().createDealer(request)
-            if (!res.success || res.user == null) error(res.message ?: "Failed to create dealer")
-            res.user
         }
     }
 
     suspend fun postLocation(request: LocationPingRequest): Result<Unit> {
         if (demoModeProvider()) {
-            delay(250)
+            delay(200)
             return Result.success(Unit)
         }
         return runCatching {
@@ -292,7 +302,7 @@ class MagicLockRepository(
 
     suspend fun getBroadcasts(): Result<List<BroadcastItem>> {
         if (demoModeProvider()) {
-            delay(200)
+            delay(180)
             return Result.success(DemoData.broadcasts.toList())
         }
         return runCatching {
@@ -322,38 +332,40 @@ class MagicLockRepository(
             .filter { it.length >= 3 }
 
         if (demoModeProvider()) {
-            if (tokens.isEmpty()) return DemoData.knowledgeBase.take(3)
-            val scored = DemoData.knowledgeBase.map { item ->
-                val haystack = "${item.title} ${item.answer} ${item.category}".lowercase(Locale.US)
-                val hits = tokens.count { haystack.contains(it) }
-                item to hits
-            }.filter { it.second > 0 }
-                .sortedByDescending { it.second }
-                .map { it.first }
-            return if (scored.isNotEmpty()) scored.take(3) else DemoData.knowledgeBase.take(2)
+            return matchDemoKnowledge(tokens)
         }
 
         return runCatching {
             val res = api().searchKnowledge(query = query, lang = langCode, limit = 5)
-            if (res.success && res.data.isNotEmpty()) res.data else DemoData.knowledgeBase.take(2)
+            if (res.success && res.data.isNotEmpty()) res.data else matchDemoKnowledge(tokens)
         }.getOrElse {
-            emptyList()
+            matchDemoKnowledge(tokens)
         }
     }
 
-    suspend fun askGeminiStream(
+    private fun matchDemoKnowledge(tokens: List<String>): List<KnowledgeItem> {
+        if (tokens.isEmpty()) return DemoData.knowledgeBase.take(3)
+        val scored = DemoData.knowledgeBase.map { item ->
+            val haystack = "${item.title} ${item.answer} ${item.category}".lowercase(Locale.US)
+            val hits = tokens.count { haystack.contains(it) }
+            item to hits
+        }.filter { it.second > 0 }
+            .sortedByDescending { it.second }
+            .map { it.first }
+        return if (scored.isNotEmpty()) scored.take(3) else DemoData.knowledgeBase.take(2)
+    }
+
+    suspend fun askAssistant(
         query: String,
         langCode: String,
         langLabel: String,
-        kbMatches: List<KnowledgeItem>,
-        onChunk: (String) -> Unit
-    ): Result<String> {
-        return aiRepository.generateReplyStream(
+        kbMatches: List<KnowledgeItem>
+    ): AiReplyResult {
+        return aiRepository.generateReply(
             query = query,
             languageCode = langCode,
             languageLabel = langLabel,
-            kbMatches = kbMatches,
-            onChunk = onChunk
+            kbMatches = kbMatches
         )
     }
 }

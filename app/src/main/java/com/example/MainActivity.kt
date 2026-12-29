@@ -8,25 +8,27 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -54,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -62,9 +65,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.data.ai.configureAppCheck
 import com.example.data.api.OrderItem
-import com.example.ui.screens.AddDealerSheet
+import com.example.ui.components.GlassBackdrop
+import com.example.ui.components.MagicLockLogoMark
 import com.example.ui.screens.AiAssistantScreen
 import com.example.ui.screens.AlertsCenterScreen
 import com.example.ui.screens.AuthScreen
@@ -79,28 +82,21 @@ import com.example.ui.screens.RenewPolicySheet
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.SimpleTicketSheet
 import com.example.ui.screens.SocialOnboardingGateDialog
-import com.example.ui.screens.WidgetCustomizeSheet
 import com.example.ui.state.MainViewModel
 import com.example.ui.theme.AccentAqua
 import com.example.ui.theme.BerryRose
 import com.example.ui.theme.BrandTeal
-import com.example.ui.theme.CanvasBg
-import com.example.ui.theme.CardBorder
-import com.example.ui.theme.CardWhite
 import com.example.ui.theme.ElectricViolet
 import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.MagicLockTheme
 import com.example.ui.theme.RoyalBlue
 import com.example.ui.theme.SunsetCoral
-import com.example.ui.theme.VibrantIndigo
 
 private enum class AppTab { HOME, REPORTS, AI, PROFILE }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // MUST be called before any Firebase.ai call, ViewModel creation, or setContent.
-        configureAppCheck(this, intent)
         enableEdgeToEdge()
         setContent {
             MagicLockTheme {
@@ -121,8 +117,6 @@ private fun MagicLockRootApp(viewModel: MainViewModel = viewModel()) {
     var showCatalog by remember { mutableStateOf(false) }
     var showQuickActions by remember { mutableStateOf(false) }
     var showNewOrderWizard by remember { mutableStateOf(false) }
-    var showAddDealer by remember { mutableStateOf(false) }
-    var showCustomizeWidgets by remember { mutableStateOf(false) }
     var showServiceSheet by remember { mutableStateOf(false) }
     var showExtendWarrantySheet by remember { mutableStateOf(false) }
     var renewTargetOrder by remember { mutableStateOf<OrderItem?>(null) }
@@ -158,11 +152,17 @@ private fun MagicLockRootApp(viewModel: MainViewModel = viewModel()) {
         viewModel.clearToast()
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(CanvasBg)) {
+    GlassBackdrop {
         when {
             !uiState.isBootstrapped -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = VibrantIndigo)
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    MagicLockLogoMark(size = 96.dp)
+                    Box(modifier = Modifier.height(20.dp))
+                    CircularProgressIndicator(color = BrandTeal, strokeWidth = 3.dp)
                 }
             }
             uiState.isGuestMode -> {
@@ -171,7 +171,6 @@ private fun MagicLockRootApp(viewModel: MainViewModel = viewModel()) {
                     onBackToLogin = { viewModel.exitGuestMode() },
                     onSendAiMessage = { viewModel.sendAiMessage(it) },
                     onSelectLanguage = { viewModel.selectAiLanguage(it) },
-                    onRetryAi = { id, q -> viewModel.retryAiMessage(id, q) },
                     onToast = { viewModel.showToast(it) }
                 )
             }
@@ -208,6 +207,7 @@ private fun MagicLockRootApp(viewModel: MainViewModel = viewModel()) {
                                 onBack = { showCatalog = false },
                                 onQuickOrder = {
                                     showCatalog = false
+                                    viewModel.refreshProductsOnly()
                                     showNewOrderWizard = true
                                 }
                             )
@@ -216,13 +216,9 @@ private fun MagicLockRootApp(viewModel: MainViewModel = viewModel()) {
                             when (activeTab) {
                                 AppTab.HOME -> DashboardScreen(
                                     uiState = uiState,
-                                    onRefresh = { viewModel.refreshAllData() },
                                     onOpenAlerts = { showAlerts = true },
-                                    onOpenCustomize = { showCustomizeWidgets = true },
-                                    onOpenAddDealer = { showAddDealer = true },
                                     onOpenCatalog = { showCatalog = true },
                                     onSelectScope = { viewModel.setScopeFilter(it) },
-                                    onGpsPing = { requestGpsPing() },
                                     onRenewOrder = { order ->
                                         renewTargetOrder = order
                                         showRenewSheet = true
@@ -239,25 +235,30 @@ private fun MagicLockRootApp(viewModel: MainViewModel = viewModel()) {
                                 AppTab.AI -> AiAssistantScreen(
                                     uiState = uiState,
                                     onSendMessage = { viewModel.sendAiMessage(it) },
-                                    onSelectLanguage = { viewModel.selectAiLanguage(it) },
-                                    onRetryMessage = { id, q -> viewModel.retryAiMessage(id, q) }
+                                    onSelectLanguage = { viewModel.selectAiLanguage(it) }
                                 )
                                 AppTab.PROFILE -> ProfileScreen(
                                     uiState = uiState,
                                     onAvatarPicked = { viewModel.saveAvatarUri(it) },
-                                    onUpdateProfile = { n, p, c, s -> viewModel.updateProfileLocally(n, p, c, s) },
+                                    onUpdateProfileFull = { n, e, p, dob, bg, addr, st, uri, done ->
+                                        viewModel.updateProfileFull(n, e, p, dob, bg, addr, st, uri, done)
+                                    },
+                                    onUpdateWidgets = { g, o, t, p ->
+                                        viewModel.updateWidgetVisibility(g, o, t, p)
+                                    },
                                     onToggleDemo = { viewModel.setDemoMode(it) },
                                     onSaveBaseUrl = { viewModel.setBaseUrl(it) },
                                     onGpsPing = { requestGpsPing() },
+                                    onToast = { viewModel.showToast(it) },
                                     onLogout = { viewModel.logout() }
                                 )
                             }
                         }
                     }
 
-                    // Bottom Navigation Bar with floating centered colorful + FAB
+                    // Instagram-Style Floating Glass Pill Bottom Navigation
                     if (!showAlerts && !showCatalog) {
-                        ColorfulBottomBar(
+                        FloatingGlassPillNav(
                             activeTab = activeTab,
                             onSelectTab = { activeTab = it },
                             onCenterFabClick = { showQuickActions = true },
@@ -266,7 +267,6 @@ private fun MagicLockRootApp(viewModel: MainViewModel = viewModel()) {
                     }
                 }
 
-                // Compulsory 2-step Social Onboarding Gate
                 if (uiState.showSocialGate && uiState.user != null) {
                     SocialOnboardingGateDialog(
                         userName = uiState.user!!.fullName,
@@ -283,7 +283,10 @@ private fun MagicLockRootApp(viewModel: MainViewModel = viewModel()) {
                         onSelect = { action ->
                             showQuickActions = false
                             when (action) {
-                                QuickAction.NEW_ORDER -> showNewOrderWizard = true
+                                QuickAction.NEW_ORDER -> {
+                                    viewModel.refreshProductsOnly()
+                                    showNewOrderWizard = true
+                                }
                                 QuickAction.SERVICE_REQUEST -> showServiceSheet = true
                                 QuickAction.RENEW_INSURANCE -> {
                                     renewTargetOrder = uiState.orders.firstOrNull()
@@ -298,21 +301,13 @@ private fun MagicLockRootApp(viewModel: MainViewModel = viewModel()) {
                 if (showNewOrderWizard) {
                     NewOrderWizardSheet(
                         products = uiState.products,
+                        defaultState = uiState.user?.state ?: "Maharashtra",
                         onDismiss = { showNewOrderWizard = false },
                         onCreateOrder = { prod, qty, name, phone, email, addr, city, pin, state, aadhaar, mode, status, ref, serial, notes, done ->
                             viewModel.submitOrder(
                                 prod, qty, name, phone, email, addr, city, pin, state, aadhaar,
                                 mode, status, ref, serial, notes, done
                             )
-                        }
-                    )
-                }
-
-                if (showAddDealer) {
-                    AddDealerSheet(
-                        onDismiss = { showAddDealer = false },
-                        onSubmit = { req ->
-                            viewModel.addSubDealer(req) { showAddDealer = false }
                         }
                     )
                 }
@@ -333,6 +328,7 @@ private fun MagicLockRootApp(viewModel: MainViewModel = viewModel()) {
                         title = "New Service Request",
                         accent = SunsetCoral,
                         buttonLabel = "Submit Service Ticket",
+                        defaultState = uiState.user?.state ?: "Maharashtra",
                         onDismiss = { showServiceSheet = false },
                         onSubmit = { ref ->
                             showServiceSheet = false
@@ -346,21 +342,11 @@ private fun MagicLockRootApp(viewModel: MainViewModel = viewModel()) {
                         title = "Extend Warranty Cover",
                         accent = ElectricViolet,
                         buttonLabel = "Activate Extension",
+                        defaultState = uiState.user?.state ?: "Maharashtra",
                         onDismiss = { showExtendWarrantySheet = false },
                         onSubmit = { ref ->
                             showExtendWarrantySheet = false
                             viewModel.showToast("Warranty extension requested for $ref")
-                        }
-                    )
-                }
-
-                if (showCustomizeWidgets) {
-                    WidgetCustomizeSheet(
-                        session = uiState.session,
-                        onDismiss = { showCustomizeWidgets = false },
-                        onSave = { g, o, t, p ->
-                            viewModel.updateWidgetVisibility(g, o, t, p)
-                            showCustomizeWidgets = false
                         }
                     )
                 }
@@ -371,42 +357,62 @@ private fun MagicLockRootApp(viewModel: MainViewModel = viewModel()) {
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 96.dp, start = 16.dp, end = 16.dp)
+                .padding(bottom = 104.dp, start = 16.dp, end = 16.dp)
         )
     }
 }
 
+/**
+ * Instagram-style floating glass pill navigation bar with exact 5 items:
+ * Home, Reports, (+) Center teal-to-aqua glowing circle, AI, Profile.
+ */
 @Composable
-private fun ColorfulBottomBar(
+private fun FloatingGlassPillNav(
     activeTab: AppTab,
     onSelectTab: (AppTab) -> Unit,
     onCenterFabClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val navInsets = WindowInsets.navigationBars.asPaddingValues()
+    val fabInteraction = remember { MutableInteractionSource() }
+    val fabPressed by fabInteraction.collectIsPressedAsState()
+    val fabScale by animateFloatAsState(
+        targetValue = if (fabPressed) 0.91f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "fabScale"
+    )
+
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(bottom = navInsets.calculateBottomPadding())
+            .padding(
+                start = 16.dp,
+                end = 16.dp,
+                bottom = navInsets.calculateBottomPadding() + 14.dp
+            )
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(70.dp)
-                .align(Alignment.BottomCenter)
-                .shadow(10.dp, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)),
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            color = CardWhite,
-            border = BorderStroke(1.dp, CardBorder)
+                .height(66.dp)
+                .shadow(
+                    elevation = 16.dp,
+                    shape = RoundedCornerShape(999.dp),
+                    ambientColor = BrandTeal.copy(alpha = 0.22f),
+                    spotColor = Color.Black.copy(alpha = 0.16f)
+                ),
+            shape = RoundedCornerShape(999.dp),
+            color = Color.White.copy(alpha = 0.86f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.92f))
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceAround
+                horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                BottomNavItem(
+                GlassNavItem(
                     label = "Home",
                     icon = Icons.Rounded.Home,
                     selected = activeTab == AppTab.HOME,
@@ -415,7 +421,7 @@ private fun ColorfulBottomBar(
                     onClick = { onSelectTab(AppTab.HOME) },
                     modifier = Modifier.weight(1f)
                 )
-                BottomNavItem(
+                GlassNavItem(
                     label = "Reports",
                     icon = Icons.Rounded.Assessment,
                     selected = activeTab == AppTab.REPORTS,
@@ -424,8 +430,39 @@ private fun ColorfulBottomBar(
                     onClick = { onSelectTab(AppTab.REPORTS) },
                     modifier = Modifier.weight(1f)
                 )
-                Spacer(Modifier.width(68.dp))
-                BottomNavItem(
+
+                // Center (+) Teal-to-Aqua Gradient Quick-Action Button
+                Box(
+                    modifier = Modifier
+                        .size(50.dp)
+                        .graphicsLayer {
+                            scaleX = fabScale
+                            scaleY = fabScale
+                        }
+                        .shadow(10.dp, CircleShape, ambientColor = AccentAqua.copy(alpha = 0.45f), spotColor = BrandTeal.copy(alpha = 0.45f))
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(BrandTeal, AccentAqua)
+                            )
+                        )
+                        .clickable(
+                            interactionSource = fabInteraction,
+                            indication = null,
+                            onClick = onCenterFabClick
+                        )
+                        .testTag("center_plus_fab"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Open quick actions",
+                        tint = Color.White,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+
+                GlassNavItem(
                     label = "AI",
                     icon = Icons.Rounded.AutoAwesome,
                     selected = activeTab == AppTab.AI,
@@ -434,7 +471,7 @@ private fun ColorfulBottomBar(
                     onClick = { onSelectTab(AppTab.AI) },
                     modifier = Modifier.weight(1f)
                 )
-                BottomNavItem(
+                GlassNavItem(
                     label = "Profile",
                     icon = Icons.Rounded.Person,
                     selected = activeTab == AppTab.PROFILE,
@@ -445,36 +482,11 @@ private fun ColorfulBottomBar(
                 )
             }
         }
-
-        // Floating Centered Rainbow + FAB
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .offset(y = (-22).dp)
-                .size(60.dp)
-                .shadow(10.dp, CircleShape, ambientColor = VibrantIndigo.copy(alpha = 0.4f), spotColor = BrandTeal.copy(alpha = 0.4f))
-                .clip(CircleShape)
-                .background(
-                    Brush.linearGradient(
-                        listOf(VibrantIndigo, ElectricViolet, BrandTeal, AccentAqua)
-                    )
-                )
-                .clickable(onClick = onCenterFabClick)
-                .testTag("center_plus_fab"),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Add,
-                contentDescription = "Open quick actions",
-                tint = Color.White,
-                modifier = Modifier.size(30.dp)
-            )
-        }
     }
 }
 
 @Composable
-private fun BottomNavItem(
+private fun GlassNavItem(
     label: String,
     icon: ImageVector,
     selected: Boolean,
@@ -483,29 +495,38 @@ private fun BottomNavItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.90f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "navScale"
+    )
+
     Column(
         modifier = modifier
-            .height(56.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
+            .height(52.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (selected) activeColor.copy(alpha = 0.12f) else Color.Transparent)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick
+            )
             .testTag(tag),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (selected) activeColor.copy(alpha = 0.14f) else Color.Transparent)
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = if (selected) activeColor else InkSecondary,
-                modifier = Modifier.size(22.dp)
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (selected) activeColor else InkSecondary,
+            modifier = Modifier.size(21.dp)
+        )
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,

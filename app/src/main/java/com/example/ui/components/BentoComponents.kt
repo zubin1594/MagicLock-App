@@ -14,6 +14,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,13 +30,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.GpsFixed
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -61,7 +73,6 @@ import com.example.ui.theme.AccentAqua
 import com.example.ui.theme.BerryRose
 import com.example.ui.theme.BrandTeal
 import com.example.ui.theme.CardBorder
-import com.example.ui.theme.CardWhite
 import com.example.ui.theme.ElectricViolet
 import com.example.ui.theme.EmeraldMint
 import com.example.ui.theme.EmeraldMintSoft
@@ -85,28 +96,142 @@ import com.example.ui.theme.SunsetCoral
 import com.example.ui.theme.SurfaceMuted
 import com.example.ui.theme.TabularStyle
 import com.example.ui.theme.VibrantIndigo
+import com.example.util.INDIAN_STATES_AND_UTS
 import com.example.util.PlatformUtils
+
+/**
+ * Subtle #f4f8f8 frosted-glass canvas with soft ambient glow spheres so translucent
+ * Bento cards and the floating glass pill navigation visibly pop.
+ */
+@Composable
+fun GlassBackdrop(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFFEEF7F7),
+                        Color(0xFFF4F8F8),
+                        Color(0xFFF0F4FA)
+                    )
+                )
+            )
+    ) {
+        Box(
+            modifier = Modifier
+                .size(260.dp)
+                .offset(x = 180.dp, y = (-60).dp)
+                .clip(CircleShape)
+                .background(Brush.radialGradient(listOf(AccentAqua.copy(alpha = 0.22f), Color.Transparent)))
+        )
+        Box(
+            modifier = Modifier
+                .size(240.dp)
+                .align(Alignment.BottomStart)
+                .offset(x = (-80).dp, y = 40.dp)
+                .clip(CircleShape)
+                .background(Brush.radialGradient(listOf(ElectricViolet.copy(alpha = 0.14f), Color.Transparent)))
+        )
+        Box(
+            modifier = Modifier
+                .size(200.dp)
+                .align(Alignment.CenterEnd)
+                .offset(x = 70.dp, y = 80.dp)
+                .clip(CircleShape)
+                .background(Brush.radialGradient(listOf(SunsetCoral.copy(alpha = 0.10f), Color.Transparent)))
+        )
+        content()
+    }
+}
 
 @Composable
 fun BentoCard(
     modifier: Modifier = Modifier,
-    containerColor: Color = CardWhite,
-    borderColor: Color = CardBorder,
+    containerColor: Color = Color.White.copy(alpha = 0.80f),
+    borderColor: Color = Color.White.copy(alpha = 0.72f),
     cornerRadius: Dp = 24.dp,
-    elevation: Dp = 2.dp,
+    elevation: Dp = 4.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     Surface(
         modifier = modifier
-            .shadow(elevation, shape, clip = false, ambientColor = VibrantIndigo.copy(alpha = 0.08f), spotColor = BrandTeal.copy(alpha = 0.08f))
+            .shadow(
+                elevation = elevation,
+                shape = shape,
+                clip = false,
+                ambientColor = BrandTeal.copy(alpha = 0.10f),
+                spotColor = VibrantIndigo.copy(alpha = 0.10f)
+            )
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = shape,
         color = containerColor,
         border = BorderStroke(1.dp, borderColor)
     ) {
         Column(content = content)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun IndianStateDropdown(
+    selectedState: String,
+    onStateSelected: (String) -> Unit,
+    label: String = "State / Union Territory",
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    ExposedDropdownMenuBox(
+        expanded = expanded && enabled,
+        onExpandedChange = { if (enabled) expanded = !expanded },
+        modifier = modifier
+    ) {
+        OutlinedTextField(
+            value = selectedState,
+            onValueChange = {},
+            readOnly = true,
+            enabled = enabled,
+            label = { Text(label) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded && enabled) },
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = BrandTeal,
+                unfocusedBorderColor = CardBorder,
+                focusedContainerColor = Color.White.copy(alpha = 0.85f),
+                unfocusedContainerColor = Color.White.copy(alpha = 0.72f)
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+        )
+        ExposedDropdownMenu(
+            expanded = expanded && enabled,
+            onDismissRequest = { expanded = false },
+            containerColor = Color.White
+        ) {
+            INDIAN_STATES_AND_UTS.forEach { stateName ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stateName,
+                            fontWeight = if (stateName == selectedState) FontWeight.Bold else FontWeight.Normal,
+                            color = if (stateName == selectedState) BrandTeal else InkPrimary
+                        )
+                    },
+                    onClick = {
+                        onStateSelected(stateName)
+                        expanded = false
+                    }
+                )
+            }
+        }
     }
 }
 
@@ -128,8 +253,8 @@ fun StatusPill(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(999.dp),
-        color = bg,
-        border = BorderStroke(0.5.dp, fg.copy(alpha = 0.18f))
+        color = bg.copy(alpha = 0.92f),
+        border = BorderStroke(0.5.dp, fg.copy(alpha = 0.2f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
@@ -171,7 +296,7 @@ fun LiveGpsPill(
             .minimumInteractiveComponentSize()
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(999.dp),
-        color = EmeraldMintSoft,
+        color = EmeraldMintSoft.copy(alpha = 0.9f),
         border = BorderStroke(1.dp, EmeraldMint.copy(alpha = 0.35f))
     ) {
         Row(
@@ -204,21 +329,33 @@ fun LiveGpsPill(
 }
 
 @Composable
-fun MagicLockLogoMark(size: Dp = 44.dp, modifier: Modifier = Modifier) {
+fun MagicLockLogoMark(size: Dp = 48.dp, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier
             .size(size)
-            .shadow(4.dp, RoundedCornerShape(size * 0.28f), ambientColor = VibrantIndigo.copy(alpha = 0.22f)),
+            .shadow(
+                elevation = 5.dp,
+                shape = RoundedCornerShape(size * 0.28f),
+                ambientColor = SunsetCoral.copy(alpha = 0.18f),
+                spotColor = BrandTeal.copy(alpha = 0.18f)
+            ),
         shape = RoundedCornerShape(size * 0.28f),
-        color = BrandTeal,
-        border = BorderStroke(1.5.dp, AccentAqua.copy(alpha = 0.5f))
+        color = Color.White,
+        border = BorderStroke(1.dp, Color(0xFFEAEFF2))
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.img_magic_lock_icon_1798565650550),
-            contentDescription = "Magic Lock logo",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(size * 0.06f),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.magic_lock_flame_logo_1798569596682),
+                contentDescription = "Magic Lock logo",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
     }
 }
 
@@ -240,7 +377,7 @@ fun ProductThumb(
             .size(size)
             .clip(RoundedCornerShape(16.dp))
             .background(SurfaceMuted)
-            .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
     ) {
         if (!imageUrl.isNullOrBlank()) {
             AsyncImage(
@@ -296,9 +433,9 @@ fun MonthlySalesChart(
         listOf(ElectricViolet, VibrantIndigo),
         listOf(SunsetCoral, Color(0xFFFBBF24)),
         listOf(BerryRose, SunsetCoral),
-        listOf(BrandTeal, EmeraldMint)
+        listOf(BrandTeal, AccentAqua)
     )
-    val dotColors = listOf(SkyCyan, VibrantIndigo, ElectricViolet, SunsetCoral, BerryRose, EmeraldMint)
+    val dotColors = listOf(SkyCyan, VibrantIndigo, ElectricViolet, SunsetCoral, BerryRose, BrandTeal)
 
     Column(modifier = modifier) {
         Canvas(
@@ -313,11 +450,10 @@ fun MonthlySalesChart(
             val slot = w / count
             val barWidth = (slot * 0.44f).coerceAtMost(38f)
 
-            // Subtle dashed-like horizontal guide lines
             for (step in 1..3) {
                 val y = h - (h * (step / 3.4f))
                 drawLine(
-                    color = Color(0xFFE6EDF5),
+                    color = Color(0xFFE1ECEC),
                     start = Offset(0f, y),
                     end = Offset(w, y),
                     strokeWidth = 1.5f
@@ -353,7 +489,7 @@ fun MonthlySalesChart(
 
             drawPath(
                 path = linePath,
-                brush = Brush.horizontalGradient(listOf(SkyCyan, VibrantIndigo, ElectricViolet, SunsetCoral, BerryRose, EmeraldMint)),
+                brush = Brush.horizontalGradient(listOf(SkyCyan, VibrantIndigo, ElectricViolet, SunsetCoral, BerryRose, BrandTeal)),
                 style = Stroke(width = 4.5f, cap = StrokeCap.Round)
             )
 
@@ -383,7 +519,7 @@ fun MonthlySalesChart(
 @Composable
 fun SectionHeader(
     title: String,
-    accentColor: Color = VibrantIndigo,
+    accentColor: Color = BrandTeal,
     actionLabel: String? = null,
     onActionClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier

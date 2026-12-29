@@ -32,7 +32,21 @@ data class UserProfile(
     val aadhaar: String = "",
     val address: String = "",
     @Json(name = "pin_code") val pinCode: String = "",
+    @Json(name = "dob") val dob: String = "",
+    @Json(name = "blood_group") val bloodGroup: String = "",
     @Json(name = "avatar_url") val avatarUrl: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class UpdateProfileRequest(
+    @Json(name = "full_name") val fullName: String,
+    val email: String,
+    val phone: String,
+    val dob: String,
+    @Json(name = "blood_group") val bloodGroup: String,
+    val address: String,
+    val state: String,
+    @Json(name = "profile_photo_base64") val profilePhotoBase64: String? = null
 )
 
 @JsonClass(generateAdapter = true)

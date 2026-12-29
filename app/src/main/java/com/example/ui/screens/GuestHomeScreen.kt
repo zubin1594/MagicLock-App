@@ -62,18 +62,19 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.api.ApiConfig
 import com.example.ui.components.BentoCard
+import com.example.ui.components.GlassBackdrop
+import com.example.ui.components.IndianStateDropdown
 import com.example.ui.components.MagicLockLogoMark
+import com.example.ui.state.AiLanguageOption
 import com.example.ui.state.MainUiState
 import com.example.ui.theme.BerryRose
 import com.example.ui.theme.BrandTeal
-import com.example.ui.theme.CanvasBg
 import com.example.ui.theme.ElectricViolet
 import com.example.ui.theme.EmeraldMint
 import com.example.ui.theme.EmeraldMintSoft
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.RoyalBlue
-import com.example.ui.theme.SunsetCoral
 import com.example.ui.theme.WhatsAppGreen
 import com.example.util.PlatformUtils
 
@@ -83,8 +84,7 @@ fun GuestHomeScreen(
     uiState: MainUiState,
     onBackToLogin: () -> Unit,
     onSendAiMessage: (String) -> Unit,
-    onSelectLanguage: (com.example.ui.state.AiLanguageOption) -> Unit,
-    onRetryAi: (String, String) -> Unit,
+    onSelectLanguage: (AiLanguageOption) -> Unit,
     onToast: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -101,7 +101,6 @@ fun GuestHomeScreen(
             uiState = uiState,
             onSendMessage = onSendAiMessage,
             onSelectLanguage = onSelectLanguage,
-            onRetryMessage = onRetryAi,
             onBackClick = { showAiChat = false }
         )
         return
@@ -109,107 +108,100 @@ fun GuestHomeScreen(
 
     val safePadding = WindowInsets.safeDrawing.asPaddingValues()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(CanvasBg)
-            .padding(safePadding)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+    GlassBackdrop {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(safePadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 IconButton(onClick = onBackToLogin) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to login", tint = InkPrimary)
                 }
-                MagicLockLogoMark(size = 38.dp)
+                MagicLockLogoMark(size = 42.dp)
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text("Guest Customer Hub", style = MaterialTheme.typography.titleMedium, color = InkPrimary, fontWeight = FontWeight.Bold)
                     Text("No login required", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
                 }
             }
-        }
 
-        // Colorful hero banner
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = Color.Transparent,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Box(
-                modifier = Modifier
-                    .background(Brush.linearGradient(listOf(BrandTeal, RoyalBlue, ElectricViolet)))
-                    .padding(20.dp)
-            ) {
-                Column {
-                    Text("Protect Your Home & Shop", style = MaterialTheme.typography.headlineMedium, color = Color.White)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Register lock warranties with invoice photos, renew theft insurance instantly, or chat with our Gemini AI.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.92f)
-                    )
-                }
-            }
-        }
-
-        // 1. Register Warranty (Emerald Mint)
-        GuestActionCard(
-            title = "Register Product Warranty",
-            subtitle = "Upload invoice photo using secure Photo Picker & lock in up to 36 months cover",
-            icon = Icons.Rounded.GppGood,
-            gradient = listOf(EmeraldMint, BrandTeal),
-            tag = "guest_warranty_card",
-            onClick = { showWarrantySheet = true }
-        )
-
-        // 2. Renew Insurance (Royal Blue)
-        GuestActionCard(
-            title = "Renew Theft Insurance",
-            subtitle = "Extend New India Assurance protection via Razorpay or PayU with instant PDF",
-            icon = Icons.Rounded.Shield,
-            gradient = listOf(RoyalBlue, Color(0xFF0284C7)),
-            tag = "guest_renew_card",
-            onClick = { showRenewSheet = true }
-        )
-
-        // 3. Ask Gemini AI (Electric Violet)
-        GuestActionCard(
-            title = "Ask Magic Lock Gemini AI",
-            subtitle = "Instant answers in English, Hindi, Marathi, Gujarati, Tamil & Hinglish",
-            icon = Icons.Rounded.AutoAwesome,
-            gradient = listOf(ElectricViolet, BerryRose),
-            tag = "guest_ai_card",
-            onClick = { showAiChat = true }
-        )
-
-        // WhatsApp Support Bento Card
-        BentoCard(onClick = { PlatformUtils.openWhatsApp(context, ApiConfig.COMPANY_WHATSAPP, "Hi Magic Lock team, I need customer assistance.") }) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                shape = RoundedCornerShape(26.dp),
+                color = Color.Transparent,
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Box(
                     modifier = Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(WhatsAppGreen.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
+                        .background(Brush.linearGradient(listOf(BrandTeal, RoyalBlue, ElectricViolet)))
+                        .padding(20.dp)
                 ) {
-                    Icon(Icons.Rounded.SupportAgent, contentDescription = null, tint = WhatsAppGreen)
+                    Column {
+                        Text("Protect Your Home & Shop", style = MaterialTheme.typography.headlineMedium, color = Color.White)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Register lock warranties with invoice photos, renew theft insurance instantly, or ask Magic Lock AI.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.92f)
+                        )
+                    }
                 }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("WhatsApp Helpline", style = MaterialTheme.typography.titleSmall, color = InkPrimary)
-                    Text("+91 9167320962 • Mon–Sat 9:30 AM–7 PM", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+            }
+
+            GuestActionCard(
+                title = "Register Product Warranty",
+                subtitle = "Upload invoice photo via secure Photo Picker & lock in up to 36 months cover",
+                icon = Icons.Rounded.GppGood,
+                gradient = listOf(EmeraldMint, BrandTeal),
+                tag = "guest_warranty_card",
+                onClick = { showWarrantySheet = true }
+            )
+
+            GuestActionCard(
+                title = "Renew Theft Insurance",
+                subtitle = "Extend New India Assurance protection via Razorpay or PayU with instant PDF",
+                icon = Icons.Rounded.Shield,
+                gradient = listOf(RoyalBlue, Color(0xFF0284C7)),
+                tag = "guest_renew_card",
+                onClick = { showRenewSheet = true }
+            )
+
+            GuestActionCard(
+                title = "Ask Magic Lock AI",
+                subtitle = "Instant answers in English, Hindi, Marathi, Gujarati, Tamil & Hinglish",
+                icon = Icons.Rounded.AutoAwesome,
+                gradient = listOf(ElectricViolet, BerryRose),
+                tag = "guest_ai_card",
+                onClick = { showAiChat = true }
+            )
+
+            BentoCard(onClick = { PlatformUtils.openWhatsApp(context, ApiConfig.COMPANY_WHATSAPP, "Hi Magic Lock team, I need customer assistance.") }) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(WhatsAppGreen.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.SupportAgent, contentDescription = null, tint = WhatsAppGreen)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("WhatsApp Helpline", style = MaterialTheme.typography.titleSmall, color = InkPrimary)
+                        Text("+91 9167320962 • Mon–Sat 9:30 AM–7 PM", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                    }
+                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Open WhatsApp", tint = WhatsAppGreen)
                 }
-                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Open WhatsApp", tint = WhatsAppGreen)
             }
         }
     }
@@ -218,16 +210,22 @@ fun GuestHomeScreen(
         var name by remember { mutableStateOf("") }
         var phone by remember { mutableStateOf("") }
         var serial by remember { mutableStateOf("") }
+        var state by remember { mutableStateOf("Maharashtra") }
         var invoiceUri by remember { mutableStateOf<Uri?>(null) }
 
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             invoiceUri = uri
         }
 
-        ModalBottomSheet(onDismissRequest = { showWarrantySheet = false }) {
+        ModalBottomSheet(
+            onDismissRequest = { showWarrantySheet = false },
+            containerColor = Color.White.copy(alpha = 0.96f),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -236,6 +234,7 @@ fun GuestHomeScreen(
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full Name") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Mobile Number") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = serial, onValueChange = { serial = it }, label = { Text("Lock Serial / SKU") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                IndianStateDropdown(selectedState = state, onStateSelected = { state = it })
 
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -266,7 +265,7 @@ fun GuestHomeScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(if (invoiceUri != null) "Invoice Photo Attached" else "Upload Invoice Photo", style = MaterialTheme.typography.titleSmall, color = EmeraldMint)
-                            Text("Uses Android zero-permission Photo Picker", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                            Text("Zero-permission Android Photo Picker", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
                         }
                         if (invoiceUri != null) {
                             Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = EmeraldMint)
@@ -277,13 +276,11 @@ fun GuestHomeScreen(
                 Button(
                     onClick = {
                         showWarrantySheet = false
-                        onToast("Warranty request submitted for ${name.ifBlank { "your Magic Lock" }}!")
+                        onToast("Warranty request submitted for ${name.ifBlank { "your Magic Lock" }} ($state)!")
                     },
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldMint),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
+                    modifier = Modifier.fillMaxWidth().height(50.dp)
                 ) { Text("Submit Warranty Registration", fontWeight = FontWeight.Bold) }
             }
         }
@@ -291,19 +288,26 @@ fun GuestHomeScreen(
 
     if (showRenewSheet) {
         var policyNo by remember { mutableStateOf("NIA-ML-26-") }
+        var state by remember { mutableStateOf("Maharashtra") }
         var gateway by remember { mutableStateOf("Razorpay") }
         var txnId by remember { mutableStateOf("") }
 
-        ModalBottomSheet(onDismissRequest = { showRenewSheet = false }) {
+        ModalBottomSheet(
+            onDismissRequest = { showRenewSheet = false },
+            containerColor = Color.White.copy(alpha = 0.96f),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("Renew Theft Insurance", style = MaterialTheme.typography.headlineMedium, color = RoyalBlue)
                 OutlinedTextField(value = policyNo, onValueChange = { policyNo = it }, label = { Text("Policy / Order Number") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                IndianStateDropdown(selectedState = state, onStateSelected = { state = it })
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf("Razorpay", "PayU").forEach { gw ->
                         Surface(
@@ -325,13 +329,11 @@ fun GuestHomeScreen(
                 Button(
                     onClick = {
                         showRenewSheet = false
-                        onToast("Renewal verified via $gateway for $policyNo!")
+                        onToast("Renewal verified via $gateway for $policyNo ($state)!")
                     },
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
+                    modifier = Modifier.fillMaxWidth().height(50.dp)
                 ) { Text("Verify & Download PDF", fontWeight = FontWeight.Bold) }
             }
         }

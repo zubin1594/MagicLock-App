@@ -28,9 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,7 +37,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,17 +57,13 @@ import com.example.ui.state.ChatMessage
 import com.example.ui.state.MainUiState
 import com.example.ui.state.SUPPORTED_AI_LANGUAGES
 import com.example.ui.theme.AccentAqua
-import com.example.ui.theme.BerryRose
-import com.example.ui.theme.CanvasBg
+import com.example.ui.theme.BrandTeal
 import com.example.ui.theme.CardBorder
-import com.example.ui.theme.CardWhite
 import com.example.ui.theme.ElectricViolet
 import com.example.ui.theme.ElectricVioletSoft
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.RoyalBlue
-import com.example.ui.theme.StatusUrgentBg
-import com.example.ui.theme.StatusUrgentFg
 import com.example.ui.theme.VibrantIndigo
 import com.example.util.PlatformUtils
 
@@ -79,7 +72,6 @@ fun AiAssistantScreen(
     uiState: MainUiState,
     onSendMessage: (String) -> Unit,
     onSelectLanguage: (AiLanguageOption) -> Unit,
-    onRetryMessage: (String, String) -> Unit,
     onBackClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -102,14 +94,13 @@ fun AiAssistantScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(CanvasBg)
             .imePadding()
     ) {
-        // Vibrant Electric Violet -> Royal Blue Header
+        // Frosted Gradient Header (zero Firebase references)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Brush.linearGradient(listOf(ElectricViolet, VibrantIndigo, RoyalBlue)))
+                .background(Brush.linearGradient(listOf(BrandTeal, RoyalBlue, ElectricViolet)))
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             Column {
@@ -136,7 +127,7 @@ fun AiAssistantScreen(
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text("Magic Lock AI", style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.ExtraBold)
-                            Text("Grounded in /knowledge.php", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
+                            Text("Gemini 2.5 Flash • /knowledge.php", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
                         }
                     }
                     Surface(
@@ -155,14 +146,13 @@ fun AiAssistantScreen(
                                     .clip(CircleShape)
                                     .background(AccentAqua)
                             )
-                            Text("Gemini Live", style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("KB Ready", style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
 
                 Spacer(Modifier.height(12.dp))
 
-                // 6-language pill selector
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -184,7 +174,7 @@ fun AiAssistantScreen(
                                 Text(
                                     lang.nativeName,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) ElectricViolet else Color.White,
+                                    color = if (selected) BrandTeal else Color.White,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -194,7 +184,6 @@ fun AiAssistantScreen(
             }
         }
 
-        // Messages list
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -217,11 +206,11 @@ fun AiAssistantScreen(
                                         .height(48.dp)
                                         .clickable { onSendMessage(prompt) },
                                     shape = RoundedCornerShape(16.dp),
-                                    color = ElectricVioletSoft,
-                                    border = BorderStroke(1.dp, ElectricViolet.copy(alpha = 0.25f))
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    border = BorderStroke(1.dp, BrandTeal.copy(alpha = 0.25f))
                                 ) {
                                     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
-                                        Text(prompt, style = MaterialTheme.typography.labelMedium, color = ElectricViolet)
+                                        Text(prompt, style = MaterialTheme.typography.labelMedium, color = BrandTeal)
                                     }
                                 }
                             }
@@ -233,25 +222,26 @@ fun AiAssistantScreen(
             items(uiState.chatMessages, key = { it.id }) { msg ->
                 ChatBubbleRow(
                     msg = msg,
-                    onOpenSource = { url -> PlatformUtils.openUrl(context, url) },
-                    onRetry = { q -> onRetryMessage(msg.id, q) }
+                    onOpenSource = { url -> PlatformUtils.openUrl(context, url) }
                 )
             }
         }
 
-        // Bottom input bar
+        // Translucent input bar hovering cleanly above the floating glass pill nav
         Surface(
-            color = CardWhite,
+            color = Color.White.copy(alpha = 0.88f),
             shadowElevation = 6.dp,
-            border = BorderStroke(1.dp, CardBorder),
+            shape = RoundedCornerShape(26.dp),
+            border = BorderStroke(1.dp, Color.White),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = if (onBackClick != null) 0.dp else 78.dp)
+                .padding(horizontal = 12.dp)
+                .padding(bottom = if (onBackClick != null) 12.dp else 104.dp)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -262,8 +252,10 @@ fun AiAssistantScreen(
                     maxLines = 3,
                     shape = RoundedCornerShape(20.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ElectricViolet,
-                        unfocusedBorderColor = CardBorder
+                        focusedBorderColor = BrandTeal,
+                        unfocusedBorderColor = CardBorder,
+                        focusedContainerColor = Color.White,
+                        unfocusedContainerColor = Color.White.copy(alpha = 0.8f)
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -271,9 +263,9 @@ fun AiAssistantScreen(
                 )
                 Surface(
                     modifier = Modifier
-                        .size(50.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(ElectricViolet, BerryRose)))
+                        .background(Brush.linearGradient(listOf(BrandTeal, AccentAqua)))
                         .clickable(enabled = !uiState.isAiThinking && input.isNotBlank()) {
                             val toSend = input.trim()
                             input = ""
@@ -298,64 +290,47 @@ fun AiAssistantScreen(
 @Composable
 private fun ChatBubbleRow(
     msg: ChatMessage,
-    onOpenSource: (String) -> Unit,
-    onRetry: (String) -> Unit
+    onOpenSource: (String) -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (msg.isUser) Arrangement.End else Arrangement.Start
     ) {
         Surface(
-            modifier = Modifier.widthIn(max = 310.dp),
+            modifier = Modifier.widthIn(max = 315.dp),
             shape = RoundedCornerShape(
                 topStart = 20.dp,
                 topEnd = 20.dp,
                 bottomStart = if (msg.isUser) 20.dp else 6.dp,
                 bottomEnd = if (msg.isUser) 6.dp else 20.dp
             ),
-            color = when {
-                msg.isUser -> VibrantIndigo
-                msg.isError -> StatusUrgentBg
-                else -> CardWhite
-            },
-            border = if (msg.isUser) null else BorderStroke(
-                1.dp,
-                if (msg.isError) StatusUrgentFg.copy(alpha = 0.35f) else CardBorder
-            )
+            color = if (msg.isUser) VibrantIndigo else Color.White.copy(alpha = 0.88f),
+            border = if (msg.isUser) null else BorderStroke(1.dp, Color.White),
+            shadowElevation = 2.dp
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (msg.isError) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = StatusUrgentFg, modifier = Modifier.size(18.dp))
-                        Text("AI Error", style = MaterialTheme.typography.labelMedium, color = StatusUrgentFg, fontWeight = FontWeight.Bold)
-                    }
-                }
-                if (msg.isStreaming && msg.text.isBlank()) {
+                if (msg.isLoading) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CircularProgressIndicator(strokeWidth = 2.dp, color = ElectricViolet, modifier = Modifier.size(16.dp))
-                        Text("Gemini is thinking...", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                        CircularProgressIndicator(strokeWidth = 2.dp, color = BrandTeal, modifier = Modifier.size(16.dp))
+                        Text("Searching Magic Lock knowledge...", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
                     }
                 } else {
                     Text(
                         text = msg.text,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = when {
-                            msg.isUser -> Color.White
-                            msg.isError -> StatusUrgentFg
-                            else -> InkPrimary
-                        }
+                        color = if (msg.isUser) Color.White else InkPrimary
                     )
                 }
 
-                if (msg.isError && msg.retryQuery != null) {
-                    TextButton(onClick = { onRetry(msg.retryQuery) }) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, tint = StatusUrgentFg, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Retry", color = StatusUrgentFg, fontWeight = FontWeight.Bold)
-                    }
+                if (!msg.statusNote.isNullOrBlank()) {
+                    Text(
+                        text = msg.statusNote,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = InkSecondary
+                    )
                 }
 
-                if (!msg.isUser && !msg.isError && msg.sources.isNotEmpty() && !msg.isStreaming) {
+                if (!msg.isUser && msg.sources.isNotEmpty() && !msg.isLoading) {
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)

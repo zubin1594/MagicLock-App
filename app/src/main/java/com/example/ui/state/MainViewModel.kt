@@ -6,17 +6,17 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.api.ApiClient
 import com.example.data.api.BroadcastItem
-import com.example.data.api.CreateDealerRequest
 import com.example.data.api.CreateOrderRequest
 import com.example.data.api.CreateOrderResponse
 import com.example.data.api.KnowledgeItem
 import com.example.data.api.LocationPingRequest
 import com.example.data.api.OrderItem
 import com.example.data.api.ProductItem
+import com.example.data.api.UpdateProfileRequest
 import com.example.data.api.UserProfile
 import com.example.data.local.SessionStore
 import com.example.data.local.StoredSession
-import com.example.data.repo.FirebaseAiRepository
+import com.example.data.repo.GeminiRestAiRepository
 import com.example.data.repo.MagicLockRepository
 import com.example.util.PlatformUtils
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,8 +44,8 @@ data class ChatMessage(
     val isUser: Boolean,
     val text: String,
     val sources: List<KnowledgeItem> = emptyList(),
-    val isStreaming: Boolean = false,
-    val isError: Boolean = false,
+    val isLoading: Boolean = false,
+    val statusNote: String? = null,
     val retryQuery: String? = null
 )
 
@@ -72,7 +72,7 @@ data class MainUiState(
         ChatMessage(
             id = "welcome",
             isUser = false,
-            text = "Namaste! I'm the Magic Lock Gemini AI assistant. Ask me about New India Assurance policies, warranty claims, product installation, or partner orders in English, Hindi, Marathi, Gujarati, Tamil, or Hinglish."
+            text = "Namaste! I'm the Magic Lock AI assistant. Ask me about New India Assurance policies, warranty claims, product installation, or partner orders in English, Hindi, Marathi, Gujarati, Tamil, or Hinglish."
         )
     )
 ) {
@@ -113,7 +113,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = MagicLockRepository(
         apiClient = apiClient,
         sessionStore = sessionStore,
-        aiRepository = FirebaseAiRepository(),
+        aiRepository = GeminiRestAiRepository(),
         demoModeProvider = { _uiState.value.session.demoMode },
         baseUrlProvider = { _uiState.value.session.baseUrl }
     )
@@ -145,10 +145,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun showToast(message: String) {
         _uiState.update { it.copy(toastMessage = message) }
-    }
-
-    fun clearAuthError() {
-        _uiState.update { it.copy(authError = null) }
     }
 
     fun setDemoMode(enabled: Boolean) {
@@ -262,12 +258,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun setScopeFilter(filter: String) {
-        _uiState.update { it.copy(scopeFilter = filter) }
+    fun refreshProductsOnly() {
+        viewModelScope.launch {
+            repository.getProducts().onSuccess { list ->
+                _uiState.update { it.copy(products = list) }
+            }
+        }
     }
 
-    fun clearLastCreatedOrder() {
-        _uiState.update { it.copy(lastCreatedOrder = null) }
+    fun setScopeFilter(filter: String) {
+        _uiState.update { it.copy(scopeFilter = filter) }
     }
 
     fun submitOrder(
@@ -366,28 +366,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun addSubDealer(request: CreateDealerRequest, onDone: () -> Unit) {
-        val parent = _uiState.value.user ?: return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
-            val res = repository.createDealer(request, parent)
-            res.onSuccess { dealer ->
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        toastMessage = "Sub-dealer ${dealer.fullName} added!"
-                    )
-                }
-                refreshAllData()
-                onDone()
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(isLoading = false, toastMessage = err.message ?: "Could not add dealer")
-                }
-            }
-        }
-    }
-
     fun markBroadcastRead(id: Int) {
         viewModelScope.launch {
             repository.markBroadcastRead(id)
@@ -413,17 +391,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun updateProfileLocally(name: String, phone: String, city: String, state: String) {
+    fun updateProfileFull(
+        fullName: String,
+        email: String,
+        phone: String,
+        dob: String,
+        bloodGroup: String,
+        address: String,
+        state: String,
+        newPhotoUri: String?,
+        onDone: () -> Unit
+    ) {
         val current = _uiState.value.user ?: return
+        val ctx = getApplication<Application>()
         viewModelScope.launch {
-            val updated = current.copy(
-                fullName = name.ifBlank { current.fullName },
-                phone = phone.ifBlank { current.phone },
-                city = city.ifBlank { current.city },
-                state = state.ifBlank { current.state }
+            _uiState.update { it.copy(isLoading = true) }
+            if (!newPhotoUri.isNullOrBlank()) {
+                sessionStore.setAvatarUri(newPhotoUri)
+            }
+            val photoBase64 = PlatformUtils.encodeUriToBase64(ctx, newPhotoUri ?: _uiState.value.session.avatarUri)
+            val res = repository.updateProfile(
+                currentUser = current,
+                request = UpdateProfileRequest(
+                    fullName = fullName.trim().ifBlank { current.fullName },
+                    email = email.trim().ifBlank { current.email },
+                    phone = phone.trim().ifBlank { current.phone },
+                    dob = dob.trim(),
+                    bloodGroup = bloodGroup.trim(),
+                    address = address.trim(),
+                    state = state.trim().ifBlank { current.state },
+                    profilePhotoBase64 = photoBase64
+                )
             )
-            sessionStore.updateUser(updated)
-            _uiState.update { it.copy(toastMessage = "Profile updated") }
+            res.onSuccess {
+                _uiState.update { it.copy(isLoading = false, toastMessage = "Profile updated successfully") }
+                onDone()
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(isLoading = false, toastMessage = err.message ?: "Failed to save profile")
+                }
+            }
         }
     }
 
@@ -468,75 +475,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val lang = _uiState.value.selectedAiLanguage
         val userMsg = ChatMessage(id = "u_${System.currentTimeMillis()}", isUser = true, text = query)
         val aiMsgId = "a_${System.currentTimeMillis() + 1}"
-        val streamingPlaceholder = ChatMessage(
+        val loadingPlaceholder = ChatMessage(
             id = aiMsgId,
             isUser = false,
             text = "",
-            isStreaming = true
+            isLoading = true
         )
         _uiState.update {
             it.copy(
                 isAiThinking = true,
-                chatMessages = it.chatMessages + userMsg + streamingPlaceholder
+                chatMessages = it.chatMessages + userMsg + loadingPlaceholder
             )
         }
         viewModelScope.launch {
             val kbMatches = repository.searchKnowledge(query, lang.code)
-            val result = repository.askGeminiStream(
+            val reply = repository.askAssistant(
                 query = query,
                 langCode = lang.code,
                 langLabel = lang.label,
-                kbMatches = kbMatches,
-                onChunk = { accumulated ->
-                    _uiState.update { state ->
-                        state.copy(
-                            chatMessages = state.chatMessages.map { msg ->
-                                if (msg.id == aiMsgId) {
-                                    msg.copy(text = accumulated, sources = kbMatches, isStreaming = true)
-                                } else msg
-                            }
-                        )
-                    }
-                }
+                kbMatches = kbMatches
             )
-            result.onSuccess { finalText ->
-                _uiState.update { state ->
-                    state.copy(
-                        isAiThinking = false,
-                        chatMessages = state.chatMessages.map { msg ->
-                            if (msg.id == aiMsgId) {
-                                msg.copy(text = finalText, sources = kbMatches, isStreaming = false, isError = false)
-                            } else msg
-                        }
-                    )
-                }
-            }.onFailure { err ->
-                val errorText = err.message?.takeIf { it.isNotBlank() }
-                    ?: "Gemini could not respond right now. Please check your connection and try again."
-                _uiState.update { state ->
-                    state.copy(
-                        isAiThinking = false,
-                        chatMessages = state.chatMessages.map { msg ->
-                            if (msg.id == aiMsgId) {
-                                msg.copy(
-                                    text = errorText,
-                                    isStreaming = false,
-                                    isError = true,
-                                    retryQuery = query
-                                )
-                            } else msg
-                        }
-                    )
-                }
+            _uiState.update { state ->
+                state.copy(
+                    isAiThinking = false,
+                    chatMessages = state.chatMessages.map { msg ->
+                        if (msg.id == aiMsgId) {
+                            msg.copy(
+                                text = reply.text,
+                                sources = kbMatches,
+                                isLoading = false,
+                                statusNote = reply.statusNote
+                            )
+                        } else msg
+                    }
+                )
             }
         }
-    }
-
-    fun retryAiMessage(errorMsgId: String, query: String) {
-        _uiState.update { state ->
-            state.copy(chatMessages = state.chatMessages.filterNot { it.id == errorMsgId })
-        }
-        sendAiMessage(query)
     }
 
     fun logout() {
