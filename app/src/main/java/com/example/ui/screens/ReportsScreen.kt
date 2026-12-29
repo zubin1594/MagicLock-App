@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,15 +10,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.Download
@@ -28,13 +31,10 @@ import androidx.compose.material.icons.rounded.PendingActions
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,28 +44,44 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.api.OrderItem
 import com.example.ui.components.BentoCard
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.GlossyRedButton
 import com.example.ui.components.InrText
+import com.example.ui.components.SectionHeader
+import com.example.ui.components.SquareShape0
+import com.example.ui.components.SquareShape2
 import com.example.ui.components.StatusPill
+import com.example.ui.components.neoBrutalShadow
 import com.example.ui.state.MainUiState
 import com.example.ui.theme.BrandTeal
-import com.example.ui.theme.ElectricViolet
-import com.example.ui.theme.EmeraldMint
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
-import com.example.ui.theme.RoyalBlue
-import com.example.ui.theme.SunsetCoral
+import com.example.ui.theme.BrutalBackdropScrim
+import com.example.ui.theme.BrutalBorder
+import com.example.ui.theme.BrutalBorderStrong
+import com.example.ui.theme.CharcoalHigh
+import com.example.ui.theme.CharcoalSurface
+import com.example.ui.theme.CoolGrey
+import com.example.ui.theme.GlossyRed
+import com.example.ui.theme.GlossyRedSoft
+import com.example.ui.theme.ModalOpaqueBg
+import com.example.ui.theme.NeonAqua
+import com.example.ui.theme.NeonAquaBright
+import com.example.ui.theme.NeonAquaSoft
+import com.example.ui.theme.PureWhite
+import com.example.ui.theme.StatusInfoFg
+import com.example.ui.theme.StatusWarnFg
+import com.example.ui.theme.TabularStyle
 import com.example.util.PlatformUtils
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,14 +91,16 @@ fun ReportsScreen(
     onToast: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val lockedState = uiState.user?.state?.takeIf { it.isNotBlank() } ?: "Maharashtra"
+    val navPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val lockedState = uiState.user?.state?.takeIf { it.isNotBlank() } ?: "UNASSIGNED"
     var insuranceFilter by remember { mutableStateOf("All") }
     var paymentFilter by remember { mutableStateOf("All") }
     var showDownloadSheet by remember { mutableStateOf(false) }
 
-    // Locked strictly to the logged-in user's default state (user.state from /api/v1/auth.php)
+    // Locked strictly to the logged-in user's assigned state from live /api/v1/auth.php
     val stateLockedOrders = remember(uiState.scopedOrders, lockedState) {
-        uiState.scopedOrders.filter { it.customerState.equals(lockedState, ignoreCase = true) }
+        if (lockedState == "UNASSIGNED") uiState.scopedOrders
+        else uiState.scopedOrders.filter { it.customerState.equals(lockedState, ignoreCase = true) }
     }
     val filtered = remember(stateLockedOrders, insuranceFilter, paymentFilter) {
         stateLockedOrders.filter { o ->
@@ -95,7 +113,7 @@ fun ReportsScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 118.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -105,112 +123,212 @@ fun ReportsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Reports & Export", style = MaterialTheme.typography.headlineMedium, color = InkPrimary)
-                    Text("Scoped to your assigned state", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                    Text(
+                        "REPORTS & EXPORT",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = PureWhite,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.6.sp
+                    )
+                    Text(
+                        "SCOPED TO ASSIGNED STATE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CoolGrey
+                    )
                 }
-                Button(
+                Spacer(Modifier.width(10.dp))
+                GlossyRedButton(
+                    text = "EXPORT",
+                    icon = Icons.Rounded.Download,
                     onClick = { showDownloadSheet = true },
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = BrandTeal),
-                    modifier = Modifier.height(48.dp).testTag("download_reports_button")
-                ) {
-                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Download")
-                }
+                    testTag = "download_reports_button"
+                )
             }
         }
 
-        // Locked State Badge (non-editable)
+        // Locked State Block (non-editable)
         item {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Color.White.copy(alpha = 0.85f),
-                border = BorderStroke(1.dp, BrandTeal.copy(alpha = 0.35f)),
-                modifier = Modifier.fillMaxWidth()
+            BentoCard(
+                containerColor = NeonAquaSoft,
+                borderColor = NeonAqua,
+                shadowOffset = 3.dp
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(BrandTeal.copy(alpha = 0.12f)),
+                            .size(40.dp)
+                            .background(BrandTeal, SquareShape2)
+                            .border(2.dp, NeonAqua, SquareShape2),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.Lock, contentDescription = "State locked", tint = BrandTeal, modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Rounded.Lock,
+                            contentDescription = "State locked",
+                            tint = PureWhite,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Assigned State: $lockedState", style = MaterialTheme.typography.titleSmall, color = BrandTeal, fontWeight = FontWeight.Bold)
-                        Text("Locked to your account profile — cannot switch states", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                        Text(
+                            "ASSIGNED STATE: ${lockedState.uppercase(Locale.US)}",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = NeonAquaBright,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            "Locked to your account profile — cannot switch states",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CoolGrey
+                        )
                     }
                 }
             }
         }
 
-        // Colorful Trio Summary Strip
+        // Brutalist Trio Summary Strip
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                SummaryColorCard("Revenue", PlatformUtils.formatInr(revenue), RoyalBlue, Modifier.weight(1.3f))
-                SummaryColorCard("Records", "${filtered.size}", ElectricViolet, Modifier.weight(0.9f))
-                SummaryColorCard("Renewed", "$renewedCount", EmeraldMint, Modifier.weight(0.9f))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                SummaryBrutalCard(
+                    label = "REVENUE",
+                    value = PlatformUtils.formatInr(revenue),
+                    accent = NeonAqua,
+                    modifier = Modifier.weight(1.35f)
+                )
+                SummaryBrutalCard(
+                    label = "RECORDS",
+                    value = "${filtered.size}",
+                    accent = StatusInfoFg,
+                    modifier = Modifier.weight(0.85f)
+                )
+                SummaryBrutalCard(
+                    label = "RENEWED",
+                    value = "$renewedCount",
+                    accent = GlossyRed,
+                    modifier = Modifier.weight(0.85f)
+                )
             }
         }
 
-        // Filter Rows (Insurance Type & Payment Status only)
+        // Square Filter Controls (Insurance Type & Payment Status)
         item {
-            BentoCard {
+            BentoCard(borderColor = BrutalBorderStrong, shadowOffset = 3.dp) {
                 Column(
                     modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("Insurance Type", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "INSURANCE TYPE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CoolGrey,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         listOf("All", "Regular", "Renewed").forEach { item ->
-                            FilterPill(item, insuranceFilter == item, RoyalBlue) { insuranceFilter = item }
+                            BrutalFilterButton(
+                                label = item,
+                                selected = insuranceFilter == item,
+                                accent = StatusInfoFg,
+                                modifier = Modifier.weight(1f),
+                                onClick = { insuranceFilter = item }
+                            )
                         }
                     }
-                    Spacer(Modifier.height(2.dp))
-                    Text("Payment Status", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "PAYMENT STATUS",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CoolGrey,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         listOf("All", "Paid", "Pending", "Partial").forEach { item ->
-                            FilterPill(item, paymentFilter == item, EmeraldMint) { paymentFilter = item }
+                            BrutalFilterButton(
+                                label = item,
+                                selected = paymentFilter == item,
+                                accent = NeonAquaBright,
+                                modifier = Modifier.weight(1f),
+                                onClick = { paymentFilter = item }
+                            )
                         }
                     }
                 }
             }
+        }
+
+        item {
+            SectionHeader(
+                title = "State Ledger (${filtered.size})",
+                accentColor = NeonAqua
+            )
         }
 
         if (filtered.isEmpty()) {
             item {
                 EmptyStateCard(
-                    title = "No matching records in $lockedState",
-                    subtitle = "Adjust the insurance or payment filter above.",
+                    title = "NO MATCHING RECORDS",
+                    subtitle = if (stateLockedOrders.isEmpty()) {
+                        "No live orders recorded in $lockedState yet."
+                    } else {
+                        "Adjust the insurance or payment filters above."
+                    },
                     icon = Icons.Rounded.Assessment,
-                    accentColor = RoyalBlue
+                    accentColor = NeonAqua
                 )
             }
         } else {
             items(filtered, key = { it.id }) { order ->
-                BentoCard(onClick = { onRenewOrder(order) }) {
+                BentoCard(
+                    borderColor = BrutalBorderStrong,
+                    shadowOffset = 3.dp,
+                    onClick = { onRenewOrder(order) }
+                ) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("${order.orderNumber} • ${order.customerName}", style = MaterialTheme.typography.titleSmall, color = InkPrimary)
-                            Text("${order.productName} (${order.customerCity})", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
-                            Spacer(Modifier.height(5.dp))
+                            Text(
+                                "${order.orderNumber} • ${order.customerName.uppercase(Locale.US)}",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = PureWhite,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                "${order.productName} (${order.customerCity})",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = CoolGrey,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(6.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 StatusPill(order.paymentStatus)
                                 StatusPill(order.insuranceType)
                             }
                         }
-                        InrText(order.amountCharged, fontSize = 16, color = BrandTeal)
+                        Spacer(Modifier.width(10.dp))
+                        InrText(order.amountCharged, fontSize = 16, color = NeonAquaBright)
                     }
                 }
             }
@@ -220,28 +338,51 @@ fun ReportsScreen(
     if (showDownloadSheet) {
         ModalBottomSheet(
             onDismissRequest = { showDownloadSheet = false },
-            containerColor = Color.White.copy(alpha = 0.96f),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            containerColor = ModalOpaqueBg,
+            scrimColor = BrutalBackdropScrim,
+            shape = SquareShape0,
+            dragHandle = {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 12.dp, bottom = 6.dp)
+                        .width(48.dp)
+                        .height(4.dp)
+                        .background(NeonAqua)
+                )
+            }
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 32.dp),
+                    .background(ModalOpaqueBg)
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = navPad + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("Download Reports", style = MaterialTheme.typography.headlineMedium, color = InkPrimary)
-                Text("Export $lockedState data in CSV or PDF format.", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "DOWNLOAD REPORTS",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = PureWhite,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.6.sp
+                    )
+                    Text(
+                        "Export $lockedState live records in CSV or PDF format.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CoolGrey
+                    )
+                }
 
                 // 1. Full Sales & Orders Report (CSV / PDF)
                 ReportDownloadOptionCard(
                     title = "Full Sales & Orders Report",
                     subtitle = "${filtered.size} orders • ${PlatformUtils.formatInr(revenue)}",
                     icon = Icons.Rounded.ReceiptLong,
-                    accent = BrandTeal,
+                    accent = NeonAqua,
                     onCsv = {
                         val ok = PlatformUtils.exportOrdersCsvAndShare(context, filtered, lockedState)
-                        onToast(if (ok) "Sales CSV exported" else "Export failed")
+                        onToast(if (ok) "SALES CSV EXPORTED" else "EXPORT FAILED")
                         showDownloadSheet = false
                     },
                     onPdf = {
@@ -250,10 +391,18 @@ fun ReportsScreen(
                             title = "Magic Lock Sales Report",
                             subtitle = "State: $lockedState (${filtered.size} orders)",
                             headers = listOf("Order", "Customer", "Product", "Status", "Amount"),
-                            rows = filtered.map { listOf(it.orderNumber, it.customerName, it.productName, it.paymentStatus, PlatformUtils.formatInr(it.amountCharged)) },
+                            rows = filtered.map {
+                                listOf(
+                                    it.orderNumber,
+                                    it.customerName,
+                                    it.productName,
+                                    it.paymentStatus,
+                                    PlatformUtils.formatInr(it.amountCharged)
+                                )
+                            },
                             filePrefix = "magiclock_sales"
                         )
-                        onToast(if (ok) "Sales PDF exported" else "Export failed")
+                        onToast(if (ok) "SALES PDF EXPORTED" else "EXPORT FAILED")
                         showDownloadSheet = false
                     }
                 )
@@ -263,10 +412,10 @@ fun ReportsScreen(
                     title = "Insurance Policies Report",
                     subtitle = "Regular vs. Renewed ($renewedCount renewed)",
                     icon = Icons.Rounded.Shield,
-                    accent = RoyalBlue,
+                    accent = StatusInfoFg,
                     onCsv = {
                         val ok = PlatformUtils.exportInsuranceCsvAndShare(context, filtered, lockedState)
-                        onToast(if (ok) "Insurance CSV exported" else "Export failed")
+                        onToast(if (ok) "INSURANCE CSV EXPORTED" else "EXPORT FAILED")
                         showDownloadSheet = false
                     },
                     onPdf = {
@@ -275,10 +424,18 @@ fun ReportsScreen(
                             title = "Magic Lock Insurance Policies",
                             subtitle = "Regular vs Renewed • $lockedState",
                             headers = listOf("Policy", "Type", "Customer", "Cover", "Valid Till"),
-                            rows = filtered.map { listOf(it.policyNumber, it.insuranceType, it.customerName, PlatformUtils.formatInr(it.coverageAmount), it.endDate) },
+                            rows = filtered.map {
+                                listOf(
+                                    it.policyNumber,
+                                    it.insuranceType,
+                                    it.customerName,
+                                    PlatformUtils.formatInr(it.coverageAmount),
+                                    it.endDate
+                                )
+                            },
                             filePrefix = "magiclock_insurance"
                         )
-                        onToast(if (ok) "Insurance PDF exported" else "Export failed")
+                        onToast(if (ok) "INSURANCE PDF EXPORTED" else "EXPORT FAILED")
                         showDownloadSheet = false
                     }
                 )
@@ -288,10 +445,10 @@ fun ReportsScreen(
                     title = "Pending Payments Report",
                     subtitle = "${filtered.count { !it.paymentStatus.equals("Paid", true) }} unpaid/partial orders",
                     icon = Icons.Rounded.PendingActions,
-                    accent = SunsetCoral,
+                    accent = StatusWarnFg,
                     onCsv = {
                         val ok = PlatformUtils.exportPendingCsvAndShare(context, filtered, lockedState)
-                        onToast(if (ok) "Pending Payments CSV exported" else "Export failed")
+                        onToast(if (ok) "PENDING PAYMENTS CSV EXPORTED" else "EXPORT FAILED")
                         showDownloadSheet = false
                     },
                     onPdf = null
@@ -303,10 +460,14 @@ fun ReportsScreen(
                         title = "Dealer-wise Performance Summary",
                         subtitle = "${uiState.dealers.size} assigned sub-dealers",
                         icon = Icons.Rounded.Group,
-                        accent = ElectricViolet,
+                        accent = GlossyRed,
                         onCsv = {
-                            val ok = PlatformUtils.exportDealerSummaryCsvAndShare(context, stateLockedOrders, uiState.dealers)
-                            onToast(if (ok) "Dealer Summary CSV exported" else "Export failed")
+                            val ok = PlatformUtils.exportDealerSummaryCsvAndShare(
+                                context,
+                                stateLockedOrders,
+                                uiState.dealers
+                            )
+                            onToast(if (ok) "DEALER SUMMARY CSV EXPORTED" else "EXPORT FAILED")
                             showDownloadSheet = false
                         },
                         onPdf = null
@@ -314,37 +475,23 @@ fun ReportsScreen(
                 }
 
                 // 5. Batch Export All Reports
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = Color.Transparent,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Brush.horizontalGradient(listOf(BrandTeal, RoyalBlue, ElectricViolet)))
-                        .clickable {
-                            val ok = PlatformUtils.exportAllReportsBatch(
-                                context = context,
-                                orders = filtered,
-                                dealers = uiState.dealers,
-                                stateLabel = lockedState,
-                                includeDealers = uiState.isDistributorOrAdmin
-                            )
-                            onToast(if (ok) "All reports bundled for sharing!" else "Batch export failed")
-                            showDownloadSheet = false
-                        }
-                        .testTag("download_all_reports_button")
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(Icons.Rounded.FolderZip, contentDescription = null, tint = Color.White)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Download All Reports (Batch CSV)", color = Color.White, fontWeight = FontWeight.Bold)
+                GlossyRedButton(
+                    text = "DOWNLOAD ALL REPORTS (BATCH CSV)",
+                    icon = Icons.Rounded.FolderZip,
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "download_all_reports_button",
+                    onClick = {
+                        val ok = PlatformUtils.exportAllReportsBatch(
+                            context = context,
+                            orders = filtered,
+                            dealers = uiState.dealers,
+                            stateLabel = lockedState,
+                            includeDealers = uiState.isDistributorOrAdmin
+                        )
+                        onToast(if (ok) "ALL REPORTS BUNDLED FOR SHARING" else "BATCH EXPORT FAILED")
+                        showDownloadSheet = false
                     }
-                }
+                )
             }
         }
     }
@@ -360,48 +507,94 @@ private fun ReportDownloadOptionCard(
     onPdf: (() -> Unit)?
 ) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = accent.copy(alpha = 0.06f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.24f)),
-        modifier = Modifier.fillMaxWidth()
+        shape = SquareShape2,
+        color = CharcoalSurface,
+        border = BorderStroke(2.dp, accent.copy(alpha = 0.7f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .neoBrutalShadow(3.dp, 3.dp, Color.Black)
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(accent.copy(alpha = 0.14f)),
+                    .size(42.dp)
+                    .background(CharcoalHigh, SquareShape2)
+                    .border(2.dp, accent, SquareShape2),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, color = InkPrimary, fontWeight = FontWeight.Bold)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                Text(
+                    title.uppercase(Locale.US),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = PureWhite,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CoolGrey,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(
-                    onClick = onCsv,
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
-                    modifier = Modifier.height(48.dp)
+                Surface(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clickable(onClick = onCsv),
+                    shape = SquareShape2,
+                    color = CharcoalHigh,
+                    border = BorderStroke(2.dp, accent)
                 ) {
-                    Text("CSV", color = accent, style = MaterialTheme.typography.labelMedium)
+                    Box(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "CSV",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = accent,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
                 }
                 if (onPdf != null) {
-                    Button(
-                        onClick = onPdf,
-                        contentPadding = PaddingValues(horizontal = 10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = accent),
-                        modifier = Modifier.height(48.dp)
+                    Surface(
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clickable(onClick = onPdf),
+                        shape = SquareShape2,
+                        color = accent,
+                        border = BorderStroke(2.dp, PureWhite.copy(alpha = 0.2f))
                     ) {
-                        Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(3.dp))
-                        Text("PDF", style = MaterialTheme.typography.labelMedium)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.PictureAsPdf,
+                                contentDescription = null,
+                                tint = if (accent == GlossyRed) PureWhite else Color.Black,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                "PDF",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (accent == GlossyRed) PureWhite else Color.Black,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
                     }
                 }
             }
@@ -410,30 +603,67 @@ private fun ReportDownloadOptionCard(
 }
 
 @Composable
-private fun SummaryColorCard(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
+private fun SummaryBrutalCard(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
     Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
-        color = color
+        modifier = modifier
+            .padding(end = 3.dp, bottom = 3.dp)
+            .neoBrutalShadow(3.dp, 3.dp, Color.Black),
+        shape = SquareShape2,
+        color = if (accent == GlossyRed) GlossyRedSoft else CharcoalSurface,
+        border = BorderStroke(2.dp, accent)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
-            Spacer(Modifier.height(2.dp))
-            Text(value, style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = accent,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                value,
+                style = TabularStyle.copy(
+                    fontSize = 16.sp,
+                    color = PureWhite,
+                    fontWeight = FontWeight.ExtraBold
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
 
 @Composable
-private fun FilterPill(label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
+private fun BrutalFilterButton(
+    label: String,
+    selected: Boolean,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
     Surface(
-        modifier = Modifier.height(48.dp).clickable(onClick = onClick),
-        shape = RoundedCornerShape(999.dp),
-        color = if (selected) accent else Color.White.copy(alpha = 0.84f),
-        border = BorderStroke(1.dp, if (selected) accent else Color(0xFFE1E8F0))
+        modifier = modifier
+            .height(48.dp)
+            .clickable(onClick = onClick),
+        shape = SquareShape2,
+        color = if (selected) accent else CharcoalHigh,
+        border = BorderStroke(2.dp, if (selected) PureWhite.copy(alpha = 0.4f) else BrutalBorder)
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = if (selected) Color.White else InkPrimary, maxLines = 1)
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
+            Text(
+                label.uppercase(Locale.US),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (selected) Color.Black else CoolGrey,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1
+            )
         }
     }
 }

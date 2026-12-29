@@ -326,7 +326,7 @@ object PlatformUtils {
             val client = LocationServices.getFusedLocationProviderClient(context)
             val loc = suspendCancellableCoroutine<android.location.Location?> { cont ->
                 val cts = CancellationTokenSource()
-                client.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, cts.token)
+                client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cts.token)
                     .addOnSuccessListener { result ->
                         if (result != null) {
                             cont.resume(result)

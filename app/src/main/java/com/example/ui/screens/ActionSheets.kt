@@ -1,31 +1,31 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddShoppingCart
 import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,21 +34,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.api.OrderItem
+import com.example.ui.components.GlossyRedButton
 import com.example.ui.components.IndianStateDropdown
+import com.example.ui.components.SquareShape0
+import com.example.ui.components.SquareShape2
+import com.example.ui.components.brutalTextFieldColors
+import com.example.ui.components.neoBrutalShadow
 import com.example.ui.theme.BrandTeal
-import com.example.ui.theme.ElectricViolet
-import com.example.ui.theme.EmeraldMint
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.RoyalBlue
-import com.example.ui.theme.SunsetCoral
+import com.example.ui.theme.BrutalBackdropScrim
+import com.example.ui.theme.BrutalBorderStrong
+import com.example.ui.theme.CharcoalHigh
+import com.example.ui.theme.CharcoalSurface
+import com.example.ui.theme.CoolGrey
+import com.example.ui.theme.GlossyRed
+import com.example.ui.theme.ModalOpaqueBg
+import com.example.ui.theme.NeonAqua
+import com.example.ui.theme.ObsidianBg
+import com.example.ui.theme.PureWhite
 
 enum class QuickAction { NEW_ORDER, SERVICE_REQUEST, RENEW_INSURANCE, EXTEND_WARRANTY }
 
@@ -58,101 +66,70 @@ fun QuickActionSheet(
     onDismiss: () -> Unit,
     onSelect: (QuickAction) -> Unit
 ) {
+    val navPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Color.White.copy(alpha = 0.96f),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        containerColor = ModalOpaqueBg,
+        scrimColor = BrutalBackdropScrim,
+        shape = SquareShape0,
+        dragHandle = {
+            Box(Modifier.padding(vertical = 10.dp).width(44.dp).height(4.dp).background(NeonAqua))
+        }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
+                .padding(horizontal = 16.dp)
+                .padding(bottom = navPad + 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Quick Actions", style = MaterialTheme.typography.headlineMedium, color = InkPrimary)
+            Text("QUICK ACTIONS", style = MaterialTheme.typography.headlineMedium, color = PureWhite, fontWeight = FontWeight.ExtraBold)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                ActionTile(
-                    title = "New Order",
-                    subtitle = "Punch & insure",
-                    icon = Icons.Rounded.AddShoppingCart,
-                    gradient = listOf(EmeraldMint, BrandTeal),
-                    tag = "action_new_order",
-                    onClick = { onSelect(QuickAction.NEW_ORDER) },
-                    modifier = Modifier.weight(1f)
-                )
-                ActionTile(
-                    title = "Service",
-                    subtitle = "Repair ticket",
-                    icon = Icons.Rounded.Build,
-                    gradient = listOf(SunsetCoral, Color(0xFFEA580C)),
-                    tag = "action_service",
-                    onClick = { onSelect(QuickAction.SERVICE_REQUEST) },
-                    modifier = Modifier.weight(1f)
-                )
+                BrutalActionTile("NEW ORDER", "Punch & insure", Icons.Rounded.AddShoppingCart, NeonAqua, "action_new_order", { onSelect(QuickAction.NEW_ORDER) }, Modifier.weight(1f))
+                BrutalActionTile("SERVICE", "Repair ticket", Icons.Rounded.Build, GlossyRed, "action_service", { onSelect(QuickAction.SERVICE_REQUEST) }, Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                ActionTile(
-                    title = "Renew Policy",
-                    subtitle = "NIA annual cover",
-                    icon = Icons.Rounded.Autorenew,
-                    gradient = listOf(RoyalBlue, Color(0xFF0284C7)),
-                    tag = "action_renew",
-                    onClick = { onSelect(QuickAction.RENEW_INSURANCE) },
-                    modifier = Modifier.weight(1f)
-                )
-                ActionTile(
-                    title = "Warranty +",
-                    subtitle = "Extend coverage",
-                    icon = Icons.Rounded.Shield,
-                    gradient = listOf(ElectricViolet, Color(0xFFE11D48)),
-                    tag = "action_warranty",
-                    onClick = { onSelect(QuickAction.EXTEND_WARRANTY) },
-                    modifier = Modifier.weight(1f)
-                )
+                BrutalActionTile("RENEW POLICY", "Annual NIA cover", Icons.Rounded.Autorenew, Color(0xFF38BDF8), "action_renew", { onSelect(QuickAction.RENEW_INSURANCE) }, Modifier.weight(1f))
+                BrutalActionTile("WARRANTY +", "Extend coverage", Icons.Rounded.Shield, Color(0xFFFBBF24), "action_warranty", { onSelect(QuickAction.EXTEND_WARRANTY) }, Modifier.weight(1f))
             }
         }
     }
 }
 
 @Composable
-private fun ActionTile(
+private fun BrutalActionTile(
     title: String,
     subtitle: String,
     icon: ImageVector,
-    gradient: List<Color>,
+    accent: Color,
     tag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    Box(
         modifier = modifier
-            .height(114.dp)
+            .height(116.dp)
+            .padding(end = 3.dp, bottom = 3.dp)
+            .neoBrutalShadow(3.dp, 3.dp, accent)
+            .background(CharcoalSurface, SquareShape2)
+            .border(2.dp, accent, SquareShape2)
             .clickable(onClick = onClick)
-            .testTag(tag),
-        shape = RoundedCornerShape(22.dp),
-        color = Color.Transparent
+            .padding(14.dp)
+            .testTag(tag)
     ) {
-        Box(
-            modifier = Modifier
-                .background(Brush.linearGradient(gradient))
-                .padding(16.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White.copy(alpha = 0.24f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
-                }
-                Spacer(Modifier.height(12.dp))
-                Column {
-                    Text(title, style = MaterialTheme.typography.titleSmall, color = Color.White, fontWeight = FontWeight.Bold)
-                    Text(subtitle, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.88f))
-                }
+        Column(verticalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .background(accent, SquareShape2),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = ObsidianBg, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.height(12.dp))
+            Column {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = PureWhite, fontWeight = FontWeight.ExtraBold)
+                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = CoolGrey)
             }
         }
     }
@@ -166,62 +143,68 @@ fun RenewPolicySheet(
     onDismiss: () -> Unit,
     onRenew: (orderId: Int, gateway: String, txnId: String, amount: Double) -> Unit
 ) {
+    val navPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val selectedOrder = preselected ?: orders.firstOrNull()
     var gateway by remember { mutableStateOf("Razorpay") }
-    var txnId by remember { mutableStateOf("TXN_${System.currentTimeMillis() % 999999}") }
+    var txnId by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("1299") }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Color.White.copy(alpha = 0.96f),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        containerColor = ModalOpaqueBg,
+        scrimColor = BrutalBackdropScrim,
+        shape = SquareShape0,
+        dragHandle = {
+            Box(Modifier.padding(vertical = 10.dp).width(44.dp).height(4.dp).background(NeonAqua))
+        }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .padding(horizontal = 16.dp)
+                .padding(bottom = navPad + 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Renew Theft Insurance", style = MaterialTheme.typography.headlineMedium, color = RoyalBlue)
+            Text("RENEW POLICY", style = MaterialTheme.typography.headlineMedium, color = PureWhite, fontWeight = FontWeight.ExtraBold)
             selectedOrder?.let { ord ->
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFFEFF6FF),
-                    border = BorderStroke(1.dp, RoyalBlue.copy(alpha = 0.25f)),
-                    modifier = Modifier.fillMaxWidth()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(CharcoalHigh, SquareShape2)
+                        .border(2.dp, NeonAqua, SquareShape2)
+                        .padding(12.dp)
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text("${ord.orderNumber} • ${ord.customerName}", style = MaterialTheme.typography.titleSmall, color = InkPrimary)
-                        Text("Policy: ${ord.policyNumber} (${ord.insuranceType})", style = MaterialTheme.typography.bodySmall, color = RoyalBlue)
-                    }
+                    Text("${ord.orderNumber} • ${ord.customerName}", style = MaterialTheme.typography.titleSmall, color = PureWhite)
+                    Text("POLICY: ${ord.policyNumber} (${ord.insuranceType})", style = MaterialTheme.typography.bodySmall, color = NeonAqua)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 listOf("Razorpay", "PayU").forEach { gw ->
-                    Surface(
-                        modifier = Modifier.weight(1f).height(48.dp).clickable { gateway = gw },
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (gateway == gw) RoyalBlue else Color(0xFFEFF6FF),
-                        border = BorderStroke(1.dp, RoyalBlue.copy(alpha = 0.35f))
+                    val selected = gateway == gw
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .background(if (selected) NeonAqua else CharcoalSurface, SquareShape2)
+                            .border(2.dp, if (selected) PureWhite else BrutalBorderStrong, SquareShape2)
+                            .clickable { gateway = gw },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(gw, color = if (gateway == gw) Color.White else RoyalBlue, fontWeight = FontWeight.Bold)
-                        }
+                        Text(gw.uppercase(), color = if (selected) ObsidianBg else PureWhite, fontWeight = FontWeight.ExtraBold)
                     }
                 }
             }
-            OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("Premium Amount (₹)") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = txnId, onValueChange = { txnId = it }, label = { Text("Gateway Transaction ID") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-            Button(
+            OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("PREMIUM AMOUNT (₹)") }, singleLine = true, shape = SquareShape2, colors = brutalTextFieldColors(), modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = txnId, onValueChange = { txnId = it }, label = { Text("TRANSACTION ID") }, singleLine = true, shape = SquareShape2, colors = brutalTextFieldColors(), modifier = Modifier.fillMaxWidth())
+            GlossyRedButton(
+                text = "Renew Policy & Issue PDF",
+                enabled = selectedOrder != null && txnId.isNotBlank(),
                 onClick = {
-                    val oid = selectedOrder?.id ?: return@Button
-                    onRenew(oid, gateway, txnId, amount.toDoubleOrNull() ?: 1299.0)
+                    val oid = selectedOrder?.id ?: return@GlossyRedButton
+                    onRenew(oid, gateway, txnId.trim(), amount.toDoubleOrNull() ?: 1299.0)
                 },
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
-                modifier = Modifier.fillMaxWidth().height(50.dp)
-            ) { Text("Renew Policy & Issue PDF", fontWeight = FontWeight.Bold) }
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }
@@ -236,32 +219,36 @@ fun SimpleTicketSheet(
     onDismiss: () -> Unit,
     onSubmit: (String) -> Unit
 ) {
+    val navPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var orderRef by remember { mutableStateOf("") }
     var state by remember { mutableStateOf(defaultState.ifBlank { "Maharashtra" }) }
     var notes by remember { mutableStateOf("") }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Color.White.copy(alpha = 0.96f),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        containerColor = ModalOpaqueBg,
+        scrimColor = BrutalBackdropScrim,
+        shape = SquareShape0,
+        dragHandle = {
+            Box(Modifier.padding(vertical = 10.dp).width(44.dp).height(4.dp).background(accent))
+        }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .padding(horizontal = 16.dp)
+                .padding(bottom = navPad + 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(title, style = MaterialTheme.typography.headlineMedium, color = accent)
-            OutlinedTextField(value = orderRef, onValueChange = { orderRef = it }, label = { Text("Order / Serial Number") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+            Text(title.uppercase(), style = MaterialTheme.typography.headlineMedium, color = accent, fontWeight = FontWeight.ExtraBold)
+            OutlinedTextField(value = orderRef, onValueChange = { orderRef = it }, label = { Text("ORDER / SERIAL NUMBER") }, singleLine = true, shape = SquareShape2, colors = brutalTextFieldColors(), modifier = Modifier.fillMaxWidth())
             IndianStateDropdown(selectedState = state, onStateSelected = { state = it })
-            OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Issue or Extension Details") }, minLines = 3, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-            Button(
-                onClick = { onSubmit("${orderRef.ifBlank { "Request" }} ($state)") },
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = accent),
-                modifier = Modifier.fillMaxWidth().height(50.dp)
-            ) { Text(buttonLabel, fontWeight = FontWeight.Bold) }
+            OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("DETAILS") }, minLines = 3, shape = SquareShape2, colors = brutalTextFieldColors(), modifier = Modifier.fillMaxWidth())
+            GlossyRedButton(
+                text = buttonLabel,
+                onClick = { onSubmit("${orderRef.ifBlank { "Ticket" }} ($state)") },
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

@@ -4,8 +4,8 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.api.ApiConfig
@@ -22,7 +22,6 @@ data class StoredSession(
     val token: String? = null,
     val expiresAt: String? = null,
     val user: UserProfile? = null,
-    val demoMode: Boolean = true,
     val baseUrl: String = ApiConfig.DEFAULT_BASE_URL,
     val avatarUri: String? = null,
     val showSalesGraphTile: Boolean = true,
@@ -30,7 +29,11 @@ data class StoredSession(
     val showTopProductTile: Boolean = true,
     val showPendingTile: Boolean = true,
     val lastGpsTime: String? = null,
-    val lastGpsCoords: String? = null
+    val lastGpsCoords: String? = null,
+    val lastGpsCity: String? = null,
+    val lastGpsState: String? = null,
+    val lastGpsLat: Double? = null,
+    val lastGpsLng: Double? = null
 )
 
 class SessionStore(private val context: Context) {
@@ -41,7 +44,6 @@ class SessionStore(private val context: Context) {
         val TOKEN = stringPreferencesKey("auth_token")
         val EXPIRES_AT = stringPreferencesKey("auth_expires_at")
         val USER_JSON = stringPreferencesKey("user_profile_json")
-        val DEMO_MODE = booleanPreferencesKey("demo_mode_enabled")
         val BASE_URL = stringPreferencesKey("api_base_url")
         val AVATAR_URI = stringPreferencesKey("profile_avatar_uri")
         val SHOW_GRAPH = booleanPreferencesKey("widget_show_graph")
@@ -50,7 +52,10 @@ class SessionStore(private val context: Context) {
         val SHOW_PENDING = booleanPreferencesKey("widget_show_pending")
         val LAST_GPS_TIME = stringPreferencesKey("last_gps_time")
         val LAST_GPS_COORDS = stringPreferencesKey("last_gps_coords")
-        val ONBOARD_USER_ID = intPreferencesKey("last_onboard_uid")
+        val LAST_GPS_CITY = stringPreferencesKey("last_gps_city")
+        val LAST_GPS_STATE = stringPreferencesKey("last_gps_state")
+        val LAST_GPS_LAT = doublePreferencesKey("last_gps_lat")
+        val LAST_GPS_LNG = doublePreferencesKey("last_gps_lng")
     }
 
     private fun igKey(userId: Int) = booleanPreferencesKey("social_ig_done_$userId")
@@ -64,7 +69,6 @@ class SessionStore(private val context: Context) {
             token = prefs[Keys.TOKEN],
             expiresAt = prefs[Keys.EXPIRES_AT],
             user = user,
-            demoMode = prefs[Keys.DEMO_MODE] ?: true,
             baseUrl = prefs[Keys.BASE_URL] ?: ApiConfig.DEFAULT_BASE_URL,
             avatarUri = prefs[Keys.AVATAR_URI],
             showSalesGraphTile = prefs[Keys.SHOW_GRAPH] ?: true,
@@ -72,7 +76,11 @@ class SessionStore(private val context: Context) {
             showTopProductTile = prefs[Keys.SHOW_TOP_PRODUCT] ?: true,
             showPendingTile = prefs[Keys.SHOW_PENDING] ?: true,
             lastGpsTime = prefs[Keys.LAST_GPS_TIME],
-            lastGpsCoords = prefs[Keys.LAST_GPS_COORDS]
+            lastGpsCoords = prefs[Keys.LAST_GPS_COORDS],
+            lastGpsCity = prefs[Keys.LAST_GPS_CITY],
+            lastGpsState = prefs[Keys.LAST_GPS_STATE],
+            lastGpsLat = prefs[Keys.LAST_GPS_LAT],
+            lastGpsLng = prefs[Keys.LAST_GPS_LNG]
         )
     }
 
@@ -81,7 +89,6 @@ class SessionStore(private val context: Context) {
             prefs[Keys.TOKEN] = token
             prefs[Keys.EXPIRES_AT] = expiresAt
             prefs[Keys.USER_JSON] = userAdapter.toJson(user)
-            prefs[Keys.ONBOARD_USER_ID] = user.id
         }
     }
 
@@ -99,14 +106,6 @@ class SessionStore(private val context: Context) {
         }
     }
 
-    suspend fun setDemoMode(enabled: Boolean) {
-        context.magicLockDataStore.edit { it[Keys.DEMO_MODE] = enabled }
-    }
-
-    suspend fun setBaseUrl(url: String) {
-        context.magicLockDataStore.edit { it[Keys.BASE_URL] = ApiConfig.normalizeBaseUrl(url) }
-    }
-
     suspend fun setAvatarUri(uri: String?) {
         context.magicLockDataStore.edit {
             if (uri == null) it.remove(Keys.AVATAR_URI) else it[Keys.AVATAR_URI] = uri
@@ -122,10 +121,21 @@ class SessionStore(private val context: Context) {
         }
     }
 
-    suspend fun saveLastGps(timeLabel: String, coordsLabel: String) {
+    suspend fun saveLastGps(
+        timeLabel: String,
+        coordsLabel: String,
+        city: String,
+        state: String,
+        latitude: Double,
+        longitude: Double
+    ) {
         context.magicLockDataStore.edit { prefs ->
             prefs[Keys.LAST_GPS_TIME] = timeLabel
             prefs[Keys.LAST_GPS_COORDS] = coordsLabel
+            prefs[Keys.LAST_GPS_CITY] = city
+            prefs[Keys.LAST_GPS_STATE] = state
+            prefs[Keys.LAST_GPS_LAT] = latitude
+            prefs[Keys.LAST_GPS_LNG] = longitude
         }
     }
 

@@ -1,8 +1,11 @@
 package com.example
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -13,6 +16,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -20,6 +24,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,22 +34,25 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LocationOff
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,8 +60,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -61,13 +67,22 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.api.OrderItem
+import com.example.ui.components.BentoCard
 import com.example.ui.components.GlassBackdrop
+import com.example.ui.components.GlossyRedButton
 import com.example.ui.components.MagicLockLogoMark
+import com.example.ui.components.SquareShape2
+import com.example.ui.components.neoBrutalShadow
 import com.example.ui.screens.AiAssistantScreen
 import com.example.ui.screens.AlertsCenterScreen
 import com.example.ui.screens.AuthScreen
@@ -83,14 +98,19 @@ import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.SimpleTicketSheet
 import com.example.ui.screens.SocialOnboardingGateDialog
 import com.example.ui.state.MainViewModel
-import com.example.ui.theme.AccentAqua
-import com.example.ui.theme.BerryRose
-import com.example.ui.theme.BrandTeal
-import com.example.ui.theme.ElectricViolet
-import com.example.ui.theme.InkSecondary
+import com.example.ui.theme.BrutalBorderStrong
+import com.example.ui.theme.CharcoalHigh
+import com.example.ui.theme.CharcoalSurface
+import com.example.ui.theme.CoolGrey
+import com.example.ui.theme.GlossyRed
+import com.example.ui.theme.GlossyRedBottom
+import com.example.ui.theme.GlossyRedSoft
+import com.example.ui.theme.GlossyRedTop
 import com.example.ui.theme.MagicLockTheme
-import com.example.ui.theme.RoyalBlue
-import com.example.ui.theme.SunsetCoral
+import com.example.ui.theme.NeonAqua
+import com.example.ui.theme.NeonAquaBright
+import com.example.ui.theme.ObsidianBg
+import com.example.ui.theme.PureWhite
 
 private enum class AppTab { HOME, REPORTS, AI, PROFILE }
 
@@ -110,6 +130,7 @@ class MainActivity : ComponentActivity() {
 private fun MagicLockRootApp(viewModel: MainViewModel = viewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
 
     var activeTab by remember { mutableStateOf(AppTab.HOME) }
@@ -122,27 +143,52 @@ private fun MagicLockRootApp(viewModel: MainViewModel = viewModel()) {
     var renewTargetOrder by remember { mutableStateOf<OrderItem?>(null) }
     var showRenewSheet by remember { mutableStateOf(false) }
 
-    val locationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { grants ->
-        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+    // Mandatory Precise Location (ACCESS_FINE_LOCATION) Gate
+    var hasFineLocation by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var requestedOnce by remember { mutableStateOf(false) }
+
+    val fineLocationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasFineLocation = granted
         if (granted) {
-            viewModel.pingGpsLocation(activityType = "CheckIn", manual = true)
-        } else {
-            viewModel.showToast("Location permission denied — GPS sync skipped")
+            viewModel.syncPreciseGpsAutomatically("Launch")
         }
     }
 
-    fun requestGpsPing() {
-        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        if (fine || coarse) {
-            viewModel.pingGpsLocation(activityType = "CheckIn", manual = true)
-        } else {
-            locationPermissionLauncher.launch(
-                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-            )
+    // Re-check permission whenever returning from Android App Settings
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val nowGranted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.ACCESS_FINE_LOCATION
+                ) == PackageManager.PERMISSION_GRANTED
+                val unlockedNow = nowGranted && !hasFineLocation
+                hasFineLocation = nowGranted
+                if (unlockedNow || (nowGranted && uiState.isAuthenticated)) {
+                    viewModel.syncPreciseGpsAutomatically("Resume")
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Automatically request ACCESS_FINE_LOCATION once on app launch
+    LaunchedEffect(Unit) {
+        if (!hasFineLocation && !requestedOnce) {
+            requestedOnce = true
+            fineLocationLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+        } else if (hasFineLocation) {
+            viewModel.syncPreciseGpsAutomatically("Launch")
         }
     }
 
@@ -154,6 +200,20 @@ private fun MagicLockRootApp(viewModel: MainViewModel = viewModel()) {
 
     GlassBackdrop {
         when {
+            !hasFineLocation -> {
+                MandatoryLocationGate(
+                    onGrantClick = {
+                        fineLocationLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                    },
+                    onOpenSettingsClick = {
+                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.fromParts("package", context.packageName, null)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(intent)
+                    }
+                )
+            }
             !uiState.isBootstrapped -> {
                 Column(
                     modifier = Modifier.fillMaxSize(),
@@ -161,8 +221,8 @@ private fun MagicLockRootApp(viewModel: MainViewModel = viewModel()) {
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     MagicLockLogoMark(size = 96.dp)
-                    Box(modifier = Modifier.height(20.dp))
-                    CircularProgressIndicator(color = BrandTeal, strokeWidth = 3.dp)
+                    Spacer(modifier = Modifier.height(22.dp))
+                    CircularProgressIndicator(color = NeonAqua, strokeWidth = 3.dp)
                 }
             }
             uiState.isGuestMode -> {
@@ -176,13 +236,9 @@ private fun MagicLockRootApp(viewModel: MainViewModel = viewModel()) {
             }
             !uiState.isAuthenticated -> {
                 AuthScreen(
-                    demoMode = uiState.session.demoMode,
-                    baseUrl = uiState.session.baseUrl,
                     isLoading = uiState.isLoading,
                     errorMessage = uiState.authError,
                     onLogin = { email, pass -> viewModel.login(email, pass) },
-                    onToggleDemo = { viewModel.setDemoMode(it) },
-                    onSaveBaseUrl = { viewModel.setBaseUrl(it) },
                     onEnterGuestMode = { viewModel.enterGuestMode() }
                 )
             }
@@ -246,9 +302,6 @@ private fun MagicLockRootApp(viewModel: MainViewModel = viewModel()) {
                                     onUpdateWidgets = { g, o, t, p ->
                                         viewModel.updateWidgetVisibility(g, o, t, p)
                                     },
-                                    onToggleDemo = { viewModel.setDemoMode(it) },
-                                    onSaveBaseUrl = { viewModel.setBaseUrl(it) },
-                                    onGpsPing = { requestGpsPing() },
                                     onToast = { viewModel.showToast(it) },
                                     onLogout = { viewModel.logout() }
                                 )
@@ -256,9 +309,9 @@ private fun MagicLockRootApp(viewModel: MainViewModel = viewModel()) {
                         }
                     }
 
-                    // Instagram-Style Floating Glass Pill Bottom Navigation
+                    // Sharp Boxy Neo-Brutalist Square Bottom Dock (5 items)
                     if (!showAlerts && !showCatalog) {
-                        FloatingGlassPillNav(
+                        BrutalSquareBottomDock(
                             activeTab = activeTab,
                             onSelectTab = { activeTab = it },
                             onCenterFabClick = { showQuickActions = true },
@@ -303,9 +356,9 @@ private fun MagicLockRootApp(viewModel: MainViewModel = viewModel()) {
                         products = uiState.products,
                         defaultState = uiState.user?.state ?: "Maharashtra",
                         onDismiss = { showNewOrderWizard = false },
-                        onCreateOrder = { prod, qty, name, phone, email, addr, city, pin, state, aadhaar, mode, status, ref, serial, notes, done ->
+                        onCreateOrder = { prod, qty, amountCharged, name, phone, email, addr, city, pin, state, aadhaar, mode, status, ref, serial, notes, done ->
                             viewModel.submitOrder(
-                                prod, qty, name, phone, email, addr, city, pin, state, aadhaar,
+                                prod, qty, amountCharged, name, phone, email, addr, city, pin, state, aadhaar,
                                 mode, status, ref, serial, notes, done
                             )
                         }
@@ -326,13 +379,13 @@ private fun MagicLockRootApp(viewModel: MainViewModel = viewModel()) {
                 if (showServiceSheet) {
                     SimpleTicketSheet(
                         title = "New Service Request",
-                        accent = SunsetCoral,
+                        accent = GlossyRed,
                         buttonLabel = "Submit Service Ticket",
                         defaultState = uiState.user?.state ?: "Maharashtra",
                         onDismiss = { showServiceSheet = false },
                         onSubmit = { ref ->
                             showServiceSheet = false
-                            viewModel.showToast("Service ticket logged for $ref")
+                            viewModel.showToast("SERVICE TICKET LOGGED: $ref")
                         }
                     )
                 }
@@ -340,13 +393,13 @@ private fun MagicLockRootApp(viewModel: MainViewModel = viewModel()) {
                 if (showExtendWarrantySheet) {
                     SimpleTicketSheet(
                         title = "Extend Warranty Cover",
-                        accent = ElectricViolet,
+                        accent = NeonAqua,
                         buttonLabel = "Activate Extension",
                         defaultState = uiState.user?.state ?: "Maharashtra",
                         onDismiss = { showExtendWarrantySheet = false },
                         onSubmit = { ref ->
                             showExtendWarrantySheet = false
-                            viewModel.showToast("Warranty extension requested for $ref")
+                            viewModel.showToast("WARRANTY EXTENSION REQUESTED: $ref")
                         }
                     )
                 }
@@ -357,17 +410,137 @@ private fun MagicLockRootApp(viewModel: MainViewModel = viewModel()) {
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 104.dp, start = 16.dp, end = 16.dp)
-        )
+                .padding(bottom = 102.dp, start = 16.dp, end = 16.dp)
+        ) { data ->
+            Snackbar(
+                shape = SquareShape2,
+                containerColor = CharcoalSurface,
+                contentColor = PureWhite,
+                modifier = Modifier.border(2.dp, NeonAqua, SquareShape2)
+            ) {
+                Text(
+                    data.visuals.message,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
     }
 }
 
 /**
- * Instagram-style floating glass pill navigation bar with exact 5 items:
- * Home, Reports, (+) Center teal-to-aqua glowing circle, AI, Profile.
+ * Blocking Dark Neo-Brutalist permission gate enforcing mandatory ACCESS_FINE_LOCATION.
  */
 @Composable
-private fun FloatingGlassPillNav(
+private fun MandatoryLocationGate(
+    onGrantClick: () -> Unit,
+    onOpenSettingsClick: () -> Unit
+) {
+    val navPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ObsidianBg)
+            .padding(horizontal = 20.dp, vertical = 24.dp)
+            .padding(bottom = navPad),
+        contentAlignment = Alignment.Center
+    ) {
+        BentoCard(
+            borderColor = GlossyRed,
+            shadowColor = Color.Black,
+            shadowOffset = 6.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                MagicLockLogoMark(size = 64.dp)
+
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .background(GlossyRedSoft, SquareShape2)
+                        .border(2.dp, GlossyRed, SquareShape2),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.LocationOff,
+                        contentDescription = "Precise GPS required",
+                        tint = GlossyRedTop,
+                        modifier = Modifier.size(34.dp)
+                    )
+                }
+
+                Text(
+                    "PRECISE GPS REQUIRED",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = PureWhite,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.8.sp,
+                    textAlign = TextAlign.Center
+                )
+
+                Text(
+                    "Magic Lock requires mandatory Precise Location (ACCESS_FINE_LOCATION) to verify dealer territory, live mini-map coordinates, and order audit trails.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = CoolGrey,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(Modifier.height(4.dp))
+
+                GlossyRedButton(
+                    text = "GRANT PRECISE LOCATION",
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "grant_location_gate_button",
+                    onClick = onGrantClick
+                )
+
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clickable(onClick = onOpenSettingsClick)
+                        .testTag("open_settings_gate_button"),
+                    shape = SquareShape2,
+                    color = CharcoalHigh,
+                    border = BorderStroke(2.dp, NeonAqua)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.Settings,
+                            contentDescription = null,
+                            tint = NeonAqua,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "OPEN APP SETTINGS",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = NeonAqua,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Sharp, boxy Neo-Brutalist Square Bottom Dock inset 12.dp horizontally with 2.dp Neon Aqua border,
+ * hard offset shadow, and exact 5 rectangular/square items:
+ * HOME, REPORTS, Square Glossy Red (+) Button, AI, PROFILE.
+ */
+@Composable
+private fun BrutalSquareBottomDock(
     activeTab: AppTab,
     onSelectTab: (AppTab) -> Unit,
     onCenterFabClick: () -> Unit,
@@ -377,74 +550,67 @@ private fun FloatingGlassPillNav(
     val fabInteraction = remember { MutableInteractionSource() }
     val fabPressed by fabInteraction.collectIsPressedAsState()
     val fabScale by animateFloatAsState(
-        targetValue = if (fabPressed) 0.91f else 1f,
+        targetValue = if (fabPressed) 0.92f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-        label = "fabScale"
+        label = "brutalFabScale"
     )
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(
-                start = 16.dp,
-                end = 16.dp,
-                bottom = navInsets.calculateBottomPadding() + 14.dp
+                start = 12.dp,
+                end = 12.dp,
+                bottom = navInsets.calculateBottomPadding() + 10.dp
             )
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(66.dp)
-                .shadow(
-                    elevation = 16.dp,
-                    shape = RoundedCornerShape(999.dp),
-                    ambientColor = BrandTeal.copy(alpha = 0.22f),
-                    spotColor = Color.Black.copy(alpha = 0.16f)
-                ),
-            shape = RoundedCornerShape(999.dp),
-            color = Color.White.copy(alpha = 0.86f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.92f))
+                .height(68.dp)
+                .padding(end = 4.dp, bottom = 4.dp)
+                .neoBrutalShadow(offsetX = 4.dp, offsetY = 4.dp, color = Color.Black),
+            shape = SquareShape2,
+            color = CharcoalSurface,
+            border = BorderStroke(2.dp, NeonAqua)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceEvenly
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                GlassNavItem(
-                    label = "Home",
+                BrutalDockItem(
+                    label = "HOME",
                     icon = Icons.Rounded.Home,
                     selected = activeTab == AppTab.HOME,
-                    activeColor = BrandTeal,
                     tag = "nav_home",
                     onClick = { onSelectTab(AppTab.HOME) },
                     modifier = Modifier.weight(1f)
                 )
-                GlassNavItem(
-                    label = "Reports",
+                BrutalDockItem(
+                    label = "REPORTS",
                     icon = Icons.Rounded.Assessment,
                     selected = activeTab == AppTab.REPORTS,
-                    activeColor = RoyalBlue,
                     tag = "nav_reports",
                     onClick = { onSelectTab(AppTab.REPORTS) },
                     modifier = Modifier.weight(1f)
                 )
 
-                // Center (+) Teal-to-Aqua Gradient Quick-Action Button
+                // Square Glossy Red (+) Center Quick-Action Button
                 Box(
                     modifier = Modifier
-                        .size(50.dp)
+                        .size(52.dp)
                         .graphicsLayer {
                             scaleX = fabScale
                             scaleY = fabScale
                         }
-                        .shadow(10.dp, CircleShape, ambientColor = AccentAqua.copy(alpha = 0.45f), spotColor = BrandTeal.copy(alpha = 0.45f))
-                        .clip(CircleShape)
+                        .neoBrutalShadow(2.dp, 2.dp, Color.Black)
+                        .border(2.dp, PureWhite.copy(alpha = 0.35f), SquareShape2)
                         .background(
-                            Brush.linearGradient(
-                                listOf(BrandTeal, AccentAqua)
-                            )
+                            Brush.verticalGradient(listOf(GlossyRedTop, GlossyRedBottom)),
+                            SquareShape2
                         )
                         .clickable(
                             interactionSource = fabInteraction,
@@ -454,28 +620,33 @@ private fun FloatingGlassPillNav(
                         .testTag("center_plus_fab"),
                     contentAlignment = Alignment.Center
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .align(Alignment.TopCenter)
+                            .background(PureWhite.copy(alpha = 0.45f))
+                    )
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = "Open quick actions",
-                        tint = Color.White,
-                        modifier = Modifier.size(28.dp)
+                        tint = PureWhite,
+                        modifier = Modifier.size(30.dp)
                     )
                 }
 
-                GlassNavItem(
+                BrutalDockItem(
                     label = "AI",
                     icon = Icons.Rounded.AutoAwesome,
                     selected = activeTab == AppTab.AI,
-                    activeColor = ElectricViolet,
                     tag = "nav_ai",
                     onClick = { onSelectTab(AppTab.AI) },
                     modifier = Modifier.weight(1f)
                 )
-                GlassNavItem(
-                    label = "Profile",
+                BrutalDockItem(
+                    label = "PROFILE",
                     icon = Icons.Rounded.Person,
                     selected = activeTab == AppTab.PROFILE,
-                    activeColor = BerryRose,
                     tag = "nav_profile",
                     onClick = { onSelectTab(AppTab.PROFILE) },
                     modifier = Modifier.weight(1f)
@@ -486,37 +657,27 @@ private fun FloatingGlassPillNav(
 }
 
 @Composable
-private fun GlassNavItem(
+private fun BrutalDockItem(
     label: String,
     icon: ImageVector,
     selected: Boolean,
-    activeColor: Color,
     tag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.90f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-        label = "navScale"
-    )
-
     Column(
         modifier = modifier
-            .height(52.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(RoundedCornerShape(999.dp))
-            .background(if (selected) activeColor.copy(alpha = 0.12f) else Color.Transparent)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick
+            .height(50.dp)
+            .background(
+                if (selected) NeonAqua.copy(alpha = 0.16f) else Color.Transparent,
+                SquareShape2
             )
+            .border(
+                width = if (selected) 2.dp else 0.dp,
+                color = if (selected) NeonAqua else Color.Transparent,
+                shape = SquareShape2
+            )
+            .clickable(onClick = onClick)
             .testTag(tag),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -524,14 +685,15 @@ private fun GlassNavItem(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (selected) activeColor else InkSecondary,
-            modifier = Modifier.size(21.dp)
+            tint = if (selected) NeonAquaBright else CoolGrey,
+            modifier = Modifier.size(20.dp)
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (selected) activeColor else InkSecondary,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+            color = if (selected) PureWhite else CoolGrey,
+            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold,
+            letterSpacing = 0.4.sp,
             maxLines = 1
         )
     }

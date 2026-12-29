@@ -5,8 +5,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,12 +18,12 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -34,15 +34,12 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.GppGood
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SupportAgent
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,9 +48,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -63,18 +59,26 @@ import coil.compose.AsyncImage
 import com.example.data.api.ApiConfig
 import com.example.ui.components.BentoCard
 import com.example.ui.components.GlassBackdrop
+import com.example.ui.components.GlossyRedButton
 import com.example.ui.components.IndianStateDropdown
 import com.example.ui.components.MagicLockLogoMark
+import com.example.ui.components.SquareShape0
+import com.example.ui.components.SquareShape2
+import com.example.ui.components.brutalTextFieldColors
+import com.example.ui.components.neoBrutalShadow
 import com.example.ui.state.AiLanguageOption
 import com.example.ui.state.MainUiState
-import com.example.ui.theme.BerryRose
 import com.example.ui.theme.BrandTeal
-import com.example.ui.theme.ElectricViolet
-import com.example.ui.theme.EmeraldMint
-import com.example.ui.theme.EmeraldMintSoft
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
-import com.example.ui.theme.RoyalBlue
+import com.example.ui.theme.BrutalBackdropScrim
+import com.example.ui.theme.BrutalBorderStrong
+import com.example.ui.theme.CharcoalHigh
+import com.example.ui.theme.CharcoalSurface
+import com.example.ui.theme.CoolGrey
+import com.example.ui.theme.GlossyRed
+import com.example.ui.theme.ModalOpaqueBg
+import com.example.ui.theme.NeonAqua
+import com.example.ui.theme.ObsidianBg
+import com.example.ui.theme.PureWhite
 import com.example.ui.theme.WhatsAppGreen
 import com.example.util.PlatformUtils
 
@@ -88,6 +92,7 @@ fun GuestHomeScreen(
     onToast: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val navPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var showWarrantySheet by remember { mutableStateOf(false) }
     var showRenewSheet by remember { mutableStateOf(false) }
     var showAiChat by remember { mutableStateOf(false) }
@@ -114,95 +119,63 @@ fun GuestHomeScreen(
                 .fillMaxSize()
                 .padding(safePadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBackToLogin) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to login", tint = InkPrimary)
-                }
-                MagicLockLogoMark(size = 42.dp)
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text("Guest Customer Hub", style = MaterialTheme.typography.titleMedium, color = InkPrimary, fontWeight = FontWeight.Bold)
-                    Text("No login required", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
-                }
-            }
-
-            Surface(
-                shape = RoundedCornerShape(26.dp),
-                color = Color.Transparent,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .background(Brush.linearGradient(listOf(BrandTeal, RoyalBlue, ElectricViolet)))
-                        .padding(20.dp)
+                        .size(48.dp)
+                        .background(CharcoalSurface, SquareShape2)
+                        .border(2.dp, BrutalBorderStrong, SquareShape2),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Column {
-                        Text("Protect Your Home & Shop", style = MaterialTheme.typography.headlineMedium, color = Color.White)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Register lock warranties with invoice photos, renew theft insurance instantly, or ask Magic Lock AI.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.92f)
-                        )
+                    IconButton(onClick = onBackToLogin) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to login", tint = PureWhite)
                     }
+                }
+                Spacer(Modifier.width(12.dp))
+                MagicLockLogoMark(size = 44.dp)
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("GUEST HUB", style = MaterialTheme.typography.titleMedium, color = PureWhite, fontWeight = FontWeight.ExtraBold)
+                    Text("NO LOGIN REQUIRED", style = MaterialTheme.typography.labelSmall, color = NeonAqua)
                 }
             }
 
-            GuestActionCard(
-                title = "Register Product Warranty",
-                subtitle = "Upload invoice photo via secure Photo Picker & lock in up to 36 months cover",
-                icon = Icons.Rounded.GppGood,
-                gradient = listOf(EmeraldMint, BrandTeal),
-                tag = "guest_warranty_card",
-                onClick = { showWarrantySheet = true }
-            )
+            BentoCard(containerColor = BrandTeal, borderColor = NeonAqua) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Text("PROTECT YOUR HOME & SHOP", style = MaterialTheme.typography.headlineMedium, color = PureWhite)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Register lock warranties, renew New India Assurance cover, or ask Magic Lock AI.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PureWhite.copy(alpha = 0.88f)
+                    )
+                }
+            }
 
-            GuestActionCard(
-                title = "Renew Theft Insurance",
-                subtitle = "Extend New India Assurance protection via Razorpay or PayU with instant PDF",
-                icon = Icons.Rounded.Shield,
-                gradient = listOf(RoyalBlue, Color(0xFF0284C7)),
-                tag = "guest_renew_card",
-                onClick = { showRenewSheet = true }
-            )
+            BrutalGuestCard("REGISTER WARRANTY", "Upload invoice photo via zero-permission Photo Picker", Icons.Rounded.GppGood, NeonAqua, "guest_warranty_card") { showWarrantySheet = true }
+            BrutalGuestCard("RENEW INSURANCE", "Extend New India Assurance protection via Razorpay or PayU", Icons.Rounded.Shield, Color(0xFF38BDF8), "guest_renew_card") { showRenewSheet = true }
+            BrutalGuestCard("MAGIC LOCK AI", "Instant answers in 6 Indian languages", Icons.Rounded.AutoAwesome, GlossyRed, "guest_ai_card") { showAiChat = true }
 
-            GuestActionCard(
-                title = "Ask Magic Lock AI",
-                subtitle = "Instant answers in English, Hindi, Marathi, Gujarati, Tamil & Hinglish",
-                icon = Icons.Rounded.AutoAwesome,
-                gradient = listOf(ElectricViolet, BerryRose),
-                tag = "guest_ai_card",
-                onClick = { showAiChat = true }
-            )
-
-            BentoCard(onClick = { PlatformUtils.openWhatsApp(context, ApiConfig.COMPANY_WHATSAPP, "Hi Magic Lock team, I need customer assistance.") }) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+            BentoCard(borderColor = WhatsAppGreen, onClick = { PlatformUtils.openWhatsApp(context, ApiConfig.COMPANY_WHATSAPP, "Hi Magic Lock team, I need customer assistance.") }) {
+                Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(WhatsAppGreen.copy(alpha = 0.14f)),
+                        modifier = Modifier.size(44.dp).background(WhatsAppGreen, SquareShape2),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.SupportAgent, contentDescription = null, tint = WhatsAppGreen)
+                        Icon(Icons.Rounded.SupportAgent, contentDescription = null, tint = ObsidianBg)
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("WhatsApp Helpline", style = MaterialTheme.typography.titleSmall, color = InkPrimary)
-                        Text("+91 9167320962 • Mon–Sat 9:30 AM–7 PM", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                        Text("WHATSAPP HELPLINE", style = MaterialTheme.typography.titleSmall, color = PureWhite, fontWeight = FontWeight.ExtraBold)
+                        Text("+91 9167320962 • Mon–Sat 9:30 AM–7 PM", style = MaterialTheme.typography.bodySmall, color = CoolGrey)
                     }
                     Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Open WhatsApp", tint = WhatsAppGreen)
                 }
             }
+            Spacer(Modifier.height(24.dp))
         }
     }
 
@@ -213,173 +186,146 @@ fun GuestHomeScreen(
         var state by remember { mutableStateOf("Maharashtra") }
         var invoiceUri by remember { mutableStateOf<Uri?>(null) }
 
-        val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-            invoiceUri = uri
-        }
+        val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> invoiceUri = uri }
 
         ModalBottomSheet(
             onDismissRequest = { showWarrantySheet = false },
-            containerColor = Color.White.copy(alpha = 0.96f),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            containerColor = ModalOpaqueBg,
+            scrimColor = BrutalBackdropScrim,
+            shape = SquareShape0
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = navPad + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("Register Warranty", style = MaterialTheme.typography.headlineMedium, color = EmeraldMint)
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full Name") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Mobile Number") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = serial, onValueChange = { serial = it }, label = { Text("Lock Serial / SKU") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                Text("REGISTER WARRANTY", style = MaterialTheme.typography.headlineMedium, color = NeonAqua, fontWeight = FontWeight.ExtraBold)
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("FULL NAME") }, singleLine = true, shape = SquareShape2, colors = brutalTextFieldColors(), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = phone, onValueChange = { phone = it.filter { c -> c.isDigit() }.take(10) }, label = { Text("MOBILE NUMBER (10 DIGITS)") }, singleLine = true, shape = SquareShape2, colors = brutalTextFieldColors(), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = serial, onValueChange = { serial = it }, label = { Text("LOCK SERIAL / SKU") }, singleLine = true, shape = SquareShape2, colors = brutalTextFieldColors(), modifier = Modifier.fillMaxWidth())
                 IndianStateDropdown(selectedState = state, onStateSelected = { state = it })
-
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = EmeraldMintSoft,
-                    border = BorderStroke(1.dp, EmeraldMint.copy(alpha = 0.35f)),
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
-                            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        }
+                        .background(CharcoalHigh, SquareShape2)
+                        .border(2.dp, NeonAqua, SquareShape2)
+                        .clickable { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        if (invoiceUri != null) {
-                            AsyncImage(
-                                model = invoiceUri,
-                                contentDescription = "Selected invoice photo",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(52.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                            )
-                        } else {
-                            Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = EmeraldMint)
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(if (invoiceUri != null) "Invoice Photo Attached" else "Upload Invoice Photo", style = MaterialTheme.typography.titleSmall, color = EmeraldMint)
-                            Text("Zero-permission Android Photo Picker", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
-                        }
-                        if (invoiceUri != null) {
-                            Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = EmeraldMint)
-                        }
+                    if (invoiceUri != null) {
+                        AsyncImage(model = invoiceUri, contentDescription = "Invoice", contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp))
+                    } else {
+                        Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = NeonAqua)
                     }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(if (invoiceUri != null) "INVOICE ATTACHED" else "UPLOAD INVOICE PHOTO", style = MaterialTheme.typography.titleSmall, color = NeonAqua)
+                        Text("Android Photo Picker", style = MaterialTheme.typography.bodySmall, color = CoolGrey)
+                    }
+                    if (invoiceUri != null) Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = NeonAqua)
                 }
-
-                Button(
+                GlossyRedButton(
+                    text = "Submit Warranty",
                     onClick = {
                         showWarrantySheet = false
-                        onToast("Warranty request submitted for ${name.ifBlank { "your Magic Lock" }} ($state)!")
+                        onToast("Warranty submitted for $state")
                     },
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldMint),
-                    modifier = Modifier.fillMaxWidth().height(50.dp)
-                ) { Text("Submit Warranty Registration", fontWeight = FontWeight.Bold) }
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
 
     if (showRenewSheet) {
-        var policyNo by remember { mutableStateOf("NIA-ML-26-") }
+        var policyNo by remember { mutableStateOf("") }
         var state by remember { mutableStateOf("Maharashtra") }
         var gateway by remember { mutableStateOf("Razorpay") }
         var txnId by remember { mutableStateOf("") }
 
         ModalBottomSheet(
             onDismissRequest = { showRenewSheet = false },
-            containerColor = Color.White.copy(alpha = 0.96f),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            containerColor = ModalOpaqueBg,
+            scrimColor = BrutalBackdropScrim,
+            shape = SquareShape0
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = navPad + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("Renew Theft Insurance", style = MaterialTheme.typography.headlineMedium, color = RoyalBlue)
-                OutlinedTextField(value = policyNo, onValueChange = { policyNo = it }, label = { Text("Policy / Order Number") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                Text("RENEW INSURANCE", style = MaterialTheme.typography.headlineMedium, color = Color(0xFF38BDF8), fontWeight = FontWeight.ExtraBold)
+                OutlinedTextField(value = policyNo, onValueChange = { policyNo = it }, label = { Text("POLICY / ORDER NUMBER") }, singleLine = true, shape = SquareShape2, colors = brutalTextFieldColors(), modifier = Modifier.fillMaxWidth())
                 IndianStateDropdown(selectedState = state, onStateSelected = { state = it })
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf("Razorpay", "PayU").forEach { gw ->
-                        Surface(
+                        val selected = gateway == gw
+                        Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
+                                .background(if (selected) NeonAqua else CharcoalSurface, SquareShape2)
+                                .border(2.dp, if (selected) PureWhite else BrutalBorderStrong, SquareShape2)
                                 .clickable { gateway = gw },
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (gateway == gw) RoyalBlue else Color(0xFFEFF6FF),
-                            border = BorderStroke(1.dp, RoyalBlue.copy(alpha = 0.4f))
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(gw, color = if (gateway == gw) Color.White else RoyalBlue, fontWeight = FontWeight.Bold)
-                            }
+                            Text(gw.uppercase(), color = if (selected) ObsidianBg else PureWhite, fontWeight = FontWeight.ExtraBold)
                         }
                     }
                 }
-                OutlinedTextField(value = txnId, onValueChange = { txnId = it }, label = { Text("Transaction Reference ID") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-                Button(
+                OutlinedTextField(value = txnId, onValueChange = { txnId = it }, label = { Text("TRANSACTION REF ID") }, singleLine = true, shape = SquareShape2, colors = brutalTextFieldColors(), modifier = Modifier.fillMaxWidth())
+                GlossyRedButton(
+                    text = "Verify & Download PDF",
                     onClick = {
                         showRenewSheet = false
-                        onToast("Renewal verified via $gateway for $policyNo ($state)!")
+                        onToast("Renewal verified via $gateway ($state)")
                     },
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
-                    modifier = Modifier.fillMaxWidth().height(50.dp)
-                ) { Text("Verify & Download PDF", fontWeight = FontWeight.Bold) }
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
 }
 
 @Composable
-private fun GuestActionCard(
+private fun BrutalGuestCard(
     title: String,
     subtitle: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    gradient: List<Color>,
+    icon: ImageVector,
+    accent: Color,
     tag: String,
     onClick: () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = Color.Transparent,
+    Box(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(end = 4.dp, bottom = 4.dp)
+            .neoBrutalShadow(4.dp, 4.dp, accent)
+            .background(CharcoalSurface, SquareShape2)
+            .border(2.dp, accent, SquareShape2)
             .clickable(onClick = onClick)
+            .padding(16.dp)
             .testTag(tag)
     ) {
-        Box(
-            modifier = Modifier
-                .background(Brush.linearGradient(gradient))
-                .padding(18.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color.White.copy(alpha = 0.22f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
-                }
-                Spacer(Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(2.dp))
-                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.9f))
-                }
-                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = Color.White)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier.size(46.dp).background(accent, SquareShape2),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = ObsidianBg, modifier = Modifier.size(24.dp))
             }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = PureWhite, fontWeight = FontWeight.ExtraBold)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = CoolGrey)
+            }
+            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = accent)
         }
     }
 }
