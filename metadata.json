@@ -1,0 +1,6 @@
+{
+  "name": "Magic Lock",
+  "description": "Dealer, distributor, and customer app for Magic Lock smart security, orders, insurance, GPS check-ins, and multilingual AI support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
