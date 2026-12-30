@@ -5,53 +5,65 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
 // =====================================================================
-// SECONDARY ACCENT: FIERY ORANGE -> DARK RED BLEND (EXACT MATCH TO HTML)
-// linear-gradient(135deg, #ff5514 0%, #b91c1c 58%, #7f1010 100%)
+// SECONDARY ACCENT: DARK YELLOW -> LIME -> NEON GRADIENT (DARK & LIGHT)
+// linear-gradient(135deg, #C79A00 0%, #84CC16 54%, #B8FF00 100%)
 // =====================================================================
-val AccentOrange = Color(0xFFFF5514)
-val AccentCrimson = Color(0xFFB91C1C)
-val AccentDeepRed = Color(0xFF7F1010)
+val AccentDarkYellow = Color(0xFFC79A00)
+val AccentLime = Color(0xFF84CC16)
+val AccentNeon = Color(0xFFB8FF00)
+val AccentOnGradient = Color(0xFF0A0A0A)
+val AccentLightModeInk = Color(0xFF4D6B00) // High-contrast olive-lime ink on light canvas
+val AccentLightModeDeep = Color(0xFF6B7F00)
 
-val AccentGradientColors = listOf(AccentOrange, AccentCrimson, AccentDeepRed)
+// Dedicated AI Quick Questions Chip tokens (User requested: #FFFFFF text on Dark Red)
+val QuickPromptDarkRed = Color(0xFF8B0000)
+val QuickPromptDarkRedBorder = Color(0xFFB91C1C)
+
+// Backwards-compatible semantic accent aliases mapped to Dark Yellow -> Lime -> Neon
+val AccentOrange = AccentNeon
+val AccentCrimson = AccentLime
+val AccentDeepRed = AccentDarkYellow
+
+val AccentGradientColors = listOf(AccentDarkYellow, AccentLime, AccentNeon)
 val AccentGradientBrush: Brush
     get() = Brush.linearGradient(colors = AccentGradientColors)
 
-val AccentRingDark = Color(0xC7FF5514)   // rgba(255, 85, 20, 0.78)
-val AccentRingLight = Color(0xC7DC2626)  // rgba(220, 38, 38, 0.78)
-val AccentGlowDark = Color(0x8CFF5514)   // rgba(255, 85, 20, 0.55)
-val AccentGlowLight = Color(0x73B91C1C)  // rgba(185, 28, 28, 0.45)
+val AccentRingDark = Color(0xCCB8FF00)   // rgba(184, 255, 0, 0.80)
+val AccentRingLight = Color(0xCC65A30D)  // rgba(101, 163, 13, 0.80)
+val AccentGlowDark = Color(0x7AB8FF00)   // rgba(184, 255, 0, 0.48)
+val AccentGlowLight = Color(0x6684CC16)  // rgba(132, 204, 22, 0.40)
 
-// High-Contrast Glossy Rainbow Sales Bar Chart Palette (exact HTML match)
+// High-Contrast Glossy Rainbow Sales Bar Chart Palette
 data class RainbowBarColor(val color: Color, val glow: Color)
 
 val RainbowChartPalette = listOf(
-    RainbowBarColor(Color(0xFFEF4444), Color(0x8CEF4444)), // Red
-    RainbowBarColor(Color(0xFFF97316), Color(0x8CF97316)), // Orange
-    RainbowBarColor(Color(0xFFEAB308), Color(0x85EAB308)), // Yellow
-    RainbowBarColor(Color(0xFF22C55E), Color(0x8C22C55E)), // Green
+    RainbowBarColor(Color(0xFFC79A00), Color(0x8CC79A00)), // Dark Yellow
+    RainbowBarColor(Color(0xFFEAB308), Color(0x8CEAB308)), // Gold
+    RainbowBarColor(Color(0xFFA3E635), Color(0x8CA3E635)), // Neon Lime
+    RainbowBarColor(Color(0xFF84CC16), Color(0x8C84CC16)), // Lime
+    RainbowBarColor(Color(0xFF22C55E), Color(0x8C22C55E)), // Emerald
     RainbowBarColor(Color(0xFF06B6D4), Color(0x8C06B6D4)), // Cyan
-    RainbowBarColor(Color(0xFF3B82F6), Color(0x8C3B82F6)), // Blue
-    RainbowBarColor(Color(0xFF8B5CF6), Color(0x8C8B5CF6))  // Violet
+    RainbowBarColor(Color(0xFF3B82F6), Color(0x8C3B82F6))  // Electric Blue
 )
 
-// Backwards-compatible brand accent aliases mapped to the fiery orange/red monochrome system
-val RoyalNavy = AccentCrimson
-val BrandNavy = AccentOrange
-val BrightNavyAccent = AccentOrange
-val DarkAccentBlue = AccentOrange
-val SoftBlueTint = Color(0x2EFF5514)
-val DarkBlueTint = Color(0x33FF5514)
+// Backwards-compatible brand accent aliases
+val RoyalNavy = Color(0xFF4D6B00)
+val BrandNavy = AccentDarkYellow
+val BrightNavyAccent = AccentNeon
+val DarkAccentBlue = AccentNeon
+val SoftBlueTint = Color(0x2E84CC16)
+val DarkBlueTint = Color(0x33B8FF00)
 
-val WarmBrass = Color(0xFFF97316)
-val WarmBrassDark = AccentCrimson
-val WarmBrassOnContainer = Color(0xFFFFFFFF)
-val DarkWarmBrass = AccentOrange
+val WarmBrass = Color(0xFFD4A000)
+val WarmBrassDark = AccentDarkYellow
+val WarmBrassOnContainer = AccentOnGradient
+val DarkWarmBrass = AccentNeon
 
-val DeepTeal = AccentCrimson
-val DeepTealContainer = AccentOrange
-val DeepTealTint = Color(0x26FF5514)
-val DarkTealAccent = AccentOrange
-val OnDeepTealContainer = Color.White
+val DeepTeal = AccentLightModeDeep
+val DeepTealContainer = AccentLime
+val DeepTealTint = Color(0x2684CC16)
+val DarkTealAccent = AccentLime
+val OnDeepTealContainer = AccentOnGradient
 
 // =====================================================================
 // MONOCHROME PITCH BLACK DARK TOKENS (ZERO BACKGROUND GRADIENTS)
@@ -204,13 +216,13 @@ val LightClayPalette = ClayPalette(
     inkPrimary = LightTextPrimary,
     inkSecondary = LightTextSecondary,
     inkMuted = LightTextMuted,
-    accentPrimary = AccentOrange,
-    accentPrimaryContainer = AccentCrimson,
+    accentPrimary = AccentLightModeInk,
+    accentPrimaryContainer = AccentLime,
     accentRing = AccentRingLight,
     accentGlow = AccentGlowLight,
-    accentSoftBg = Color(0x1AFF5514),
-    accentTeal = AccentCrimson,
-    accentBrass = AccentOrange,
+    accentSoftBg = Color(0x2684CC16),
+    accentTeal = AccentLightModeDeep,
+    accentBrass = AccentDarkYellow,
     shadowAmbient = Color(0x28000000),
     shadowSpot = Color(0x22000000),
     innerTopHighlight = Color(0xF2FFFFFF),
@@ -247,13 +259,13 @@ val DarkClayPalette = ClayPalette(
     inkPrimary = DarkTextPrimary,
     inkSecondary = DarkTextSecondary,
     inkMuted = DarkTextMuted,
-    accentPrimary = AccentOrange,
-    accentPrimaryContainer = AccentCrimson,
+    accentPrimary = AccentNeon,
+    accentPrimaryContainer = AccentLime,
     accentRing = AccentRingDark,
     accentGlow = AccentGlowDark,
-    accentSoftBg = Color(0x26FF5514),
-    accentTeal = AccentOrange,
-    accentBrass = AccentOrange,
+    accentSoftBg = Color(0x24B8FF00),
+    accentTeal = AccentLime,
+    accentBrass = AccentDarkYellow,
     shadowAmbient = Color(0xF2000000),
     shadowSpot = Color(0xF2000000),
     innerTopHighlight = Color(0x24FFFFFF),
@@ -262,7 +274,7 @@ val DarkClayPalette = ClayPalette(
     successPillBg = DarkSuccessContainer,
     successPillFg = SuccessBright,
     warningPillBg = DarkWarningContainer,
-    warningPillFg = Color(0xFFFDBA74),
+    warningPillFg = Color(0xFFFDE047),
     errorText = ErrorBright,
     errorPillBg = DarkErrorContainer,
     errorPillFg = ErrorBright,

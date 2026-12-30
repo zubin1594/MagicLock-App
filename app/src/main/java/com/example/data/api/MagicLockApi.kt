@@ -13,6 +13,9 @@ interface MagicLockApi {
     @POST("auth.php?action=forgot_password")
     suspend fun forgotPassword(@Body request: ForgotPasswordRequest): GenericResponse
 
+    @POST("auth.php?action=reset_password")
+    suspend fun resetPassword(@Body request: ResetPasswordRequest): GenericResponse
+
     @GET("auth.php?action=me")
     suspend fun me(): MeResponse
 

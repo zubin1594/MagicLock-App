@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
@@ -72,9 +73,10 @@ import com.example.ui.components.ClayTopHeader
 import com.example.ui.components.RainbowSalesChartCard
 import com.example.ui.components.statusPillColors
 import com.example.ui.state.MainUiState
-import com.example.ui.theme.AccentCrimson
-import com.example.ui.theme.AccentDeepRed
-import com.example.ui.theme.AccentOrange
+import com.example.ui.theme.AccentDarkYellow
+import com.example.ui.theme.AccentLime
+import com.example.ui.theme.AccentNeon
+import com.example.ui.theme.AccentOnGradient
 import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.ErrorCrimson
 import com.example.ui.theme.KpiNumberStyle
@@ -93,14 +95,15 @@ private data class DealerKpiSpec(
     val badgeBg: Color,
     val badgeTint: Color,
     val compactValue: Boolean = false,
-    val progressFraction: Float? = null
+    val progressFraction: Float? = null,
+    val onClick: () -> Unit = {}
 )
 
 /**
- * Clean Dealer / Distributor Dashboard (Monochrome Peeled Glassmorphism + Glossy Rainbow Chart):
- * - High-contrast glossy Rainbow Sales Bar Graph with Weekly/Monthly toggle.
- * - Fiery orange -> dark red progress bar on Monthly Target tile.
- * - Expandable Order History with Email PDF, Download PDF & clean system Share PDF (no WhatsApp API triggers).
+ * Clean Dealer / Distributor Dashboard (Monochrome Peeled Glassmorphism + Liquid Particle Charts):
+ * - High-contrast glossy Sales Bar Graph with Weekly/Monthly toggle & live liquid particles.
+ * - Uniform, clickable 4–6 KPI widget cards navigating to filtered Orders/Reports/Payments views.
+ * - Expandable Order History with Email PDF, Download PDF & system Share PDF.
  */
 @Composable
 fun DashboardScreen(
@@ -108,12 +111,14 @@ fun DashboardScreen(
     onOpenAlerts: () -> Unit,
     onSelectScope: (String) -> Unit,
     onRefresh: () -> Unit,
+    onNavigateToReports: (filter: String) -> Unit = {},
     onRenewOrder: (OrderItem) -> Unit,
     onSendEmailPdf: (OrderItem, String) -> Unit,
     onToast: (String) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     val palette = ClayTheme.colors
     val user = uiState.user
     val orders = uiState.scopedOrders
@@ -140,7 +145,8 @@ fun DashboardScreen(
             subtextColor = palette.inkSecondary,
             icon = Icons.Rounded.AccountBalanceWallet,
             badgeBg = palette.accentSoftBg,
-            badgeTint = palette.accentPrimary
+            badgeTint = palette.accentPrimary,
+            onClick = { onNavigateToReports("All") }
         ),
         DashboardWidgetIds.TOTAL_ORDERS to DealerKpiSpec(
             id = DashboardWidgetIds.TOTAL_ORDERS,
@@ -150,7 +156,13 @@ fun DashboardScreen(
             subtextColor = palette.successText,
             icon = Icons.Rounded.ReceiptLong,
             badgeBg = palette.accentSoftBg,
-            badgeTint = palette.accentPrimary
+            badgeTint = palette.accentPrimary,
+            onClick = {
+                scope.launch {
+                    val targetIdx = if (uiState.isDistributorOrAdmin) 4 else 3
+                    listState.animateScrollToItem(targetIdx)
+                }
+            }
         ),
         DashboardWidgetIds.TOP_PRODUCT to DealerKpiSpec(
             id = DashboardWidgetIds.TOP_PRODUCT,
@@ -161,7 +173,8 @@ fun DashboardScreen(
             icon = Icons.Rounded.Inventory2,
             badgeBg = palette.accentSoftBg,
             badgeTint = palette.accentPrimary,
-            compactValue = true
+            compactValue = true,
+            onClick = { onNavigateToReports("All") }
         ),
         DashboardWidgetIds.PENDING_PAYMENTS to DealerKpiSpec(
             id = DashboardWidgetIds.PENDING_PAYMENTS,
@@ -171,7 +184,8 @@ fun DashboardScreen(
             subtextColor = if (pendingOrders.isNotEmpty()) palette.accentPrimary else palette.successText,
             icon = Icons.Rounded.TrendingUp,
             badgeBg = if (pendingOrders.isNotEmpty()) ErrorCrimson else SuccessGreen,
-            badgeTint = Color.White
+            badgeTint = Color.White,
+            onClick = { onNavigateToReports("Pending") }
         ),
         DashboardWidgetIds.INSURANCE_RENEWED to DealerKpiSpec(
             id = DashboardWidgetIds.INSURANCE_RENEWED,
@@ -181,7 +195,8 @@ fun DashboardScreen(
             subtextColor = palette.inkSecondary,
             icon = Icons.Rounded.Shield,
             badgeBg = palette.accentSoftBg,
-            badgeTint = palette.accentPrimary
+            badgeTint = palette.accentPrimary,
+            onClick = { onNavigateToReports("Renewed") }
         ),
         DashboardWidgetIds.MONTHLY_TARGET to DealerKpiSpec(
             id = DashboardWidgetIds.MONTHLY_TARGET,
@@ -190,9 +205,10 @@ fun DashboardScreen(
             subtext = "Goal ${PlatformUtils.formatInr(monthlyTargetGoal)}",
             subtextColor = if (targetPct >= 75) palette.successText else palette.accentPrimary,
             icon = Icons.Rounded.TrackChanges,
-            badgeBg = AccentCrimson,
-            badgeTint = Color.White,
-            progressFraction = targetFraction
+            badgeBg = AccentLime,
+            badgeTint = AccentOnGradient,
+            progressFraction = targetFraction,
+            onClick = { onNavigateToReports("All") }
         )
     )
 
@@ -203,10 +219,11 @@ fun DashboardScreen(
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 640.dp),
-            contentPadding = PaddingValues(bottom = 120.dp),
+            contentPadding = PaddingValues(bottom = 128.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             // Top Brand Header
@@ -455,69 +472,78 @@ private fun KpiClayTile(
     ClayCard(
         elevation = 12.dp,
         contentPadding = PaddingValues(16.dp),
-        modifier = modifier
+        onClick = spec.onClick,
+        testTag = "kpi_tile_${spec.id.lowercase()}",
+        modifier = modifier.height(146.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = spec.label,
-                style = MaterialTheme.typography.labelLarge,
-                color = palette.inkSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            ClayIconBadge(
-                icon = spec.icon,
-                backgroundColor = spec.badgeBg,
-                iconTint = spec.badgeTint,
-                size = 38.dp
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = spec.value,
-            style = if (spec.compactValue) MaterialTheme.typography.titleLarge else KpiNumberStyle,
-            color = palette.inkPrimary,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (spec.progressFraction != null) {
-            Spacer(Modifier.height(8.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(ClayPillShape)
-                    .background(palette.trackBg)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(spec.progressFraction.coerceIn(0.03f, 1f))
-                        .fillMaxHeight()
-                        .clip(ClayPillShape)
-                        .background(
-                            Brush.linearGradient(
-                                0f to AccentOrange,
-                                0.58f to AccentCrimson,
-                                1f to AccentDeepRed
-                            )
+                Text(
+                    text = spec.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.inkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(6.dp))
+                ClayIconBadge(
+                    icon = spec.icon,
+                    backgroundColor = spec.badgeBg,
+                    iconTint = spec.badgeTint,
+                    size = 36.dp
+                )
+            }
+
+            Text(
+                text = spec.value,
+                style = if (spec.compactValue) MaterialTheme.typography.titleLarge else KpiNumberStyle,
+                color = palette.inkPrimary,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (spec.progressFraction != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(ClayPillShape)
+                            .background(palette.trackBg)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(spec.progressFraction.coerceIn(0.03f, 1f))
+                                .fillMaxHeight()
+                                .clip(ClayPillShape)
+                                .background(
+                                    Brush.linearGradient(
+                                        0f to AccentDarkYellow,
+                                        0.54f to AccentLime,
+                                        1f to AccentNeon
+                                    )
+                                )
                         )
+                    }
+                }
+                Text(
+                    text = spec.subtext,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = spec.subtextColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = spec.subtext,
-            style = MaterialTheme.typography.bodySmall,
-            color = spec.subtextColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 

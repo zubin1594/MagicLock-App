@@ -78,6 +78,7 @@ data class MainUiState(
     val igStepDone: Boolean = false,
     val ytStepDone: Boolean = false,
     val isAppLocked: Boolean = false,
+    val forcePasswordLogin: Boolean = false,
     val isSendingEmailPdf: Boolean = false,
     val products: List<ProductItem> = emptyList(),
     val orders: List<OrderItem> = emptyList(),
@@ -94,7 +95,7 @@ data class MainUiState(
         ChatMessage(
             id = "welcome",
             isUser = false,
-            text = "Namaste! I am Suraksha, your Magic Lock AI Assistant. Tap the mic to speak or type your question about products, warranty, New India Assurance policies, or orders in English, Hindi, Marathi, Gujarati, Tamil, or Hinglish."
+            text = "Namaste! I am Ask Suraksha!!!, your Magic Lock AI Assistant. Tap the mic to speak or type your question about products, warranty, New India Assurance policies, or orders in English, Hindi, Marathi, Gujarati, Tamil, or Hinglish."
         )
     )
 ) {
@@ -115,38 +116,58 @@ data class MainUiState(
 
     val liveWeeklySales: List<Pair<String, Float>>
         get() {
-            if (scopedOrders.isEmpty()) return emptyList()
+            val currentOrders = scopedOrders
+            if (currentOrders.isEmpty()) return emptyList()
             val inputFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
             val dayFmt = SimpleDateFormat("EEE", Locale.US)
             val totals = linkedMapOf(
-                "Mon" to 0f, "Tue" to 0f, "Wed" to 0f, "Thu" to 0f,
-                "Fri" to 0f, "Sat" to 0f, "Sun" to 0f
+                "Mon" to 0.0, "Tue" to 0.0, "Wed" to 0.0, "Thu" to 0.0,
+                "Fri" to 0.0, "Sat" to 0.0, "Sun" to 0.0
             )
-            scopedOrders.forEach { order ->
+            currentOrders.forEach { order ->
+                val rawDate = order.orderDate.trim()
                 val day = runCatching {
-                    val d = inputFmt.parse(order.orderDate.take(10))
-                    if (d != null) dayFmt.format(d) else "Mon"
+                    if (rawDate.length >= 10) {
+                        inputFmt.parse(rawDate.take(10))?.let { dayFmt.format(it) } ?: "Mon"
+                    } else "Mon"
                 }.getOrDefault("Mon")
-                totals[day] = (totals[day] ?: 0f) + order.amountCharged.toFloat()
+                val safeAmt = order.amountCharged.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+                totals[day] = (totals[day] ?: 0.0) + safeAmt
             }
-            return totals.entries.map { it.key to it.value }
+            return totals.entries.map { (k, v) ->
+                val f = v.toFloat()
+                k to (if (f.isFinite() && f >= 0f) f else 0f)
+            }
         }
 
     val liveMonthlySales: List<Pair<String, Float>>
         get() {
-            if (scopedOrders.isEmpty()) return emptyList()
+            val currentOrders = scopedOrders
+            if (currentOrders.isEmpty()) return emptyList()
             val inputFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
             val labelFmt = SimpleDateFormat("MMM", Locale.US)
-            return scopedOrders
-                .groupBy { order ->
-                    runCatching {
-                        val d = inputFmt.parse(order.orderDate.take(10))
-                        if (d != null) labelFmt.format(d) else order.orderDate.take(7)
-                    }.getOrDefault(order.orderDate.take(7).ifBlank { "Now" })
+            val buckets = linkedMapOf<String, Pair<String, Double>>()
+            currentOrders.forEach { order ->
+                val rawDate = order.orderDate.trim()
+                val sortKey = if (rawDate.length >= 7) rawDate.take(7) else "0000-00"
+                val label = runCatching {
+                    if (rawDate.length >= 10) {
+                        inputFmt.parse(rawDate.take(10))?.let { labelFmt.format(it) }
+                    } else if (rawDate.length >= 7) {
+                        SimpleDateFormat("yyyy-MM", Locale.US).parse(rawDate.take(7))?.let { labelFmt.format(it) }
+                    } else null
+                }.getOrNull()?.takeIf { it.isNotBlank() } ?: sortKey.takeLast(5).ifBlank { "Now" }
+                val safeAmt = order.amountCharged.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+                val prev = buckets[sortKey]
+                buckets[sortKey] = label to ((prev?.second ?: 0.0) + safeAmt)
+            }
+            return buckets.entries
+                .sortedBy { it.key }
+                .takeLast(7)
+                .map { (_, pair) ->
+                    val f = pair.second.toFloat()
+                    pair.first to (if (f.isFinite() && f >= 0f) f else 0f)
                 }
-                .entries
-                .take(7)
-                .map { (month, list) -> month to list.sumOf { it.amountCharged }.toFloat() }
         }
 }
 
@@ -271,32 +292,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun unlockApp() {
         unlockedThisLaunch = true
-        _uiState.update { it.copy(isAppLocked = false) }
+        _uiState.update { it.copy(isAppLocked = false, forcePasswordLogin = false) }
     }
 
     fun verifyPasscode(pin: String): Boolean {
         val session = _uiState.value.session
         val ok = PasscodeCrypto.verifyPin(pin, session.passcodeSalt, session.passcodeHash)
-        if (ok) unlockApp()
+        if (ok) {
+            if (_uiState.value.isAuthenticated) {
+                unlockApp()
+            } else {
+                _uiState.update {
+                    it.copy(toastMessage = "Passcode verified. Sign in with Email & Password once to start a new session.")
+                }
+            }
+        }
         return ok
     }
 
     fun bypassLockToPasswordLogin() {
-        unlockedThisLaunch = false
-        viewModelScope.launch {
-            repository.logout()
+        _uiState.update { it.copy(forcePasswordLogin = true, authError = null) }
+    }
+
+    fun returnToAppLock() {
+        if (_uiState.value.isAuthenticated && _uiState.value.session.hasAppLockConfigured) {
+            _uiState.update { it.copy(forcePasswordLogin = false, isAppLocked = true, authError = null) }
+        }
+    }
+
+    fun handleBiometricUnlockedFromLogin() {
+        if (_uiState.value.isAuthenticated) {
+            unlockApp()
+        } else {
             _uiState.update {
-                it.copy(
-                    isAppLocked = false,
-                    showSocialGate = false,
-                    isGuestMode = false,
-                    orders = emptyList(),
-                    dealers = emptyList(),
-                    broadcasts = emptyList(),
-                    products = emptyList(),
-                    downloads = emptyList(),
-                    leads = emptyList()
-                )
+                it.copy(toastMessage = "Biometrics verified. Sign in with Email & Password once to start a new session.")
             }
         }
     }
@@ -343,6 +372,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         isLoading = false,
                         isGuestMode = false,
                         isAppLocked = false,
+                        forcePasswordLogin = false,
                         igStepDone = igDone,
                         ytStepDone = ytDone,
                         showSocialGate = !gateDone && !(igDone && ytDone),
@@ -369,14 +399,49 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
             val res = repository.forgotPassword(cleanEmail)
             res.onSuccess { msg ->
-                _uiState.update { it.copy(isLoading = false, toastMessage = msg) }
+                _uiState.update { it.copy(toastMessage = msg) }
                 onResult(true, msg)
             }.onFailure { err ->
-                val msg = err.message ?: "Unable to process password reset request."
-                _uiState.update { it.copy(isLoading = false) }
+                val msg = err.message ?: "Unable to send OTP request."
+                onResult(false, msg)
+            }
+        }
+    }
+
+    fun resetPassword(
+        email: String,
+        otp: String,
+        newPassword: String,
+        confirmPassword: String,
+        onResult: (success: Boolean, message: String) -> Unit
+    ) {
+        val cleanEmail = email.trim()
+        val cleanOtp = otp.trim()
+        if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+            onResult(false, "Please enter a valid registered email address.")
+            return
+        }
+        if (cleanOtp.length != 6 || !cleanOtp.all { it.isDigit() }) {
+            onResult(false, "Please enter the 6-digit OTP sent to your email.")
+            return
+        }
+        if (newPassword.length < 6) {
+            onResult(false, "New password must be at least 6 characters.")
+            return
+        }
+        if (newPassword != confirmPassword) {
+            onResult(false, "New password and Confirm password do not match.")
+            return
+        }
+        viewModelScope.launch {
+            val res = repository.resetPassword(cleanEmail, cleanOtp, newPassword)
+            res.onSuccess { msg ->
+                _uiState.update { it.copy(toastMessage = msg, authError = null) }
+                onResult(true, msg)
+            }.onFailure { err ->
+                val msg = err.message ?: "Unable to reset password."
                 onResult(false, msg)
             }
         }
@@ -961,6 +1026,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     isGuestMode = false,
                     isAppLocked = false,
+                    forcePasswordLogin = false,
                     showSocialGate = false,
                     scopeFilter = "ALL",
                     orders = emptyList(),

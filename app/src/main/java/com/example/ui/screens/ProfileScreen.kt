@@ -91,9 +91,10 @@ import com.example.ui.components.ClayStatusPill
 import com.example.ui.components.ClayTextField
 import com.example.ui.components.ClayTopHeader
 import com.example.ui.state.MainUiState
-import com.example.ui.theme.AccentCrimson
-import com.example.ui.theme.AccentDeepRed
-import com.example.ui.theme.AccentOrange
+import com.example.ui.theme.AccentDarkYellow
+import com.example.ui.theme.AccentLime
+import com.example.ui.theme.AccentNeon
+import com.example.ui.theme.AccentOnGradient
 import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.FacebookBlue
 import com.example.ui.theme.InstagramRose
@@ -220,13 +221,13 @@ fun ProfileScreen(
                                     .align(Alignment.BottomEnd)
                                     .size(24.dp)
                                     .clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(AccentOrange, AccentCrimson))),
+                                    .background(Brush.linearGradient(listOf(AccentDarkYellow, AccentLime, AccentNeon))),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.CameraAlt,
                                     contentDescription = "Change photo",
-                                    tint = Color.White,
+                                    tint = AccentOnGradient,
                                     modifier = Modifier.size(13.dp)
                                 )
                             }
@@ -342,8 +343,8 @@ fun ProfileScreen(
                             checked = uiState.isDarkMode,
                             onCheckedChange = onToggleDarkMode,
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = AccentOrange,
+                                checkedThumbColor = AccentOnGradient,
+                                checkedTrackColor = AccentLime,
                                 uncheckedThumbColor = palette.inkPrimary,
                                 uncheckedTrackColor = palette.trackBg
                             ),
@@ -408,8 +409,8 @@ fun ProfileScreen(
                                     }
                                 },
                                 colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = AccentOrange,
+                                    checkedThumbColor = AccentOnGradient,
+                                    checkedTrackColor = AccentLime,
                                     uncheckedThumbColor = palette.inkPrimary,
                                     uncheckedTrackColor = palette.trackBg
                                 ),
@@ -457,8 +458,8 @@ fun ProfileScreen(
                                     }
                                 },
                                 colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = AccentOrange,
+                                    checkedThumbColor = AccentOnGradient,
+                                    checkedTrackColor = AccentLime,
                                     uncheckedThumbColor = palette.inkPrimary,
                                     uncheckedTrackColor = palette.trackBg
                                 ),
@@ -687,15 +688,15 @@ private fun DigitalIdCardSection(
                 .background(Color(0xFF0A0A0A))
                 .border(1.dp, Color(0x33FFFFFF), cardShape)
         ) {
-            // Fiery orange -> dark red header strip
+            // Dark yellow -> lime -> neon header strip
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
                         Brush.linearGradient(
-                            0f to AccentOrange,
-                            0.58f to AccentCrimson,
-                            1f to AccentDeepRed
+                            0f to AccentDarkYellow,
+                            0.54f to AccentLime,
+                            1f to AccentNeon
                         )
                     )
                     .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -706,19 +707,19 @@ private fun DigitalIdCardSection(
                     Text(
                         text = "MAGIC LOCK",
                         style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.2.sp),
-                        color = Color.White,
+                        color = AccentOnGradient,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
                         text = "AUTHORIZED DIGITAL ID • magiclockdc.com",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                        color = Color(0xFFFFE6DC)
+                        color = Color(0xFF1F2900)
                     )
                 }
                 Text(
                     text = user.userCode.ifBlank { "ML-${user.id}" },
                     style = MonoCodeStyle.copy(fontSize = 11.sp),
-                    color = Color.White,
+                    color = AccentOnGradient,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -752,7 +753,7 @@ private fun DigitalIdCardSection(
                             Icon(
                                 imageVector = Icons.Rounded.Person,
                                 contentDescription = null,
-                                tint = AccentCrimson,
+                                tint = AccentDarkYellow,
                                 modifier = Modifier.size(30.dp)
                             )
                         }
@@ -776,7 +777,7 @@ private fun DigitalIdCardSection(
                         Text(
                             text = user.phone.ifBlank { "—" },
                             style = MonoCodeStyle.copy(fontSize = 11.sp),
-                            color = AccentOrange
+                            color = AccentNeon
                         )
                     }
                 }
@@ -1069,7 +1070,7 @@ private fun CustomizeDashboardSheet(
                                 .size(26.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (isSelected) Brush.linearGradient(listOf(AccentOrange, AccentCrimson))
+                                    if (isSelected) Brush.linearGradient(listOf(AccentDarkYellow, AccentLime, AccentNeon))
                                     else Brush.linearGradient(listOf(palette.trackBg, palette.trackBg))
                                 ),
                             contentAlignment = Alignment.Center
@@ -1078,7 +1079,7 @@ private fun CustomizeDashboardSheet(
                                 Icon(
                                     imageVector = Icons.Rounded.CheckCircle,
                                     contentDescription = "Selected",
-                                    tint = Color.White,
+                                    tint = AccentOnGradient,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }

@@ -65,6 +65,7 @@ import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.MagicLockLogoTile
 import com.example.ui.theme.AccentCrimson
 import com.example.ui.theme.AccentDeepRed
+import com.example.ui.theme.AccentOnGradient
 import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.ClayTheme
 import kotlinx.coroutines.launch
@@ -373,7 +374,7 @@ fun AppLockScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Fingerprint,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = AccentOnGradient,
                                 modifier = Modifier.size(38.dp)
                             )
                         }
@@ -463,4 +464,50 @@ private fun KeypadIconButton(
     ) {
         content()
     }
+}
+
+internal fun canUseBiometrics(context: android.content.Context): Boolean {
+    val manager = BiometricManager.from(context)
+    return manager.canAuthenticate(
+        BiometricManager.Authenticators.BIOMETRIC_STRONG or
+            BiometricManager.Authenticators.BIOMETRIC_WEAK
+    ) == BiometricManager.BIOMETRIC_SUCCESS
+}
+
+internal fun showBiometricPrompt(
+    activity: FragmentActivity,
+    onSuccess: () -> Unit,
+    onError: (String) -> Unit,
+    title: String = "Unlock Magic Lock",
+    subtitle: String = "Verify with Fingerprint or Face to continue",
+    negativeButtonText: String = "Cancel"
+) {
+    val executor = ContextCompat.getMainExecutor(activity)
+    val prompt = BiometricPrompt(
+        activity,
+        executor,
+        object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                onSuccess()
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                if (errorCode != BiometricPrompt.ERROR_USER_CANCELED &&
+                    errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON
+                ) {
+                    onError(errString.toString())
+                }
+            }
+
+            override fun onAuthenticationFailed() {
+                onError("Biometric not recognized. Try again.")
+            }
+        }
+    )
+    val info = BiometricPrompt.PromptInfo.Builder()
+        .setTitle(title)
+        .setSubtitle(subtitle)
+        .setNegativeButtonText(negativeButtonText)
+        .build()
+    prompt.authenticate(info)
 }

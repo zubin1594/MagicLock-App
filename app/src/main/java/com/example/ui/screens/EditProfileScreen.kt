@@ -61,8 +61,10 @@ import com.example.ui.components.ClayPrimaryButton
 import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.ClayTextField
 import com.example.ui.components.IndianStateDropdown
-import com.example.ui.theme.AccentCrimson
-import com.example.ui.theme.AccentOrange
+import com.example.ui.theme.AccentDarkYellow
+import com.example.ui.theme.AccentLime
+import com.example.ui.theme.AccentNeon
+import com.example.ui.theme.AccentOnGradient
 import com.example.ui.theme.ClayTheme
 import com.example.util.BLOOD_GROUPS
 import com.example.util.INDIAN_STATES_AND_UTS
@@ -210,13 +212,13 @@ fun EditProfileScreen(
                                     .align(Alignment.BottomEnd)
                                     .size(26.dp)
                                     .clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(AccentOrange, AccentCrimson))),
+                                    .background(Brush.linearGradient(listOf(AccentDarkYellow, AccentLime, AccentNeon))),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.CameraAlt,
                                     contentDescription = "Change photo",
-                                    tint = Color.White,
+                                    tint = AccentOnGradient,
                                     modifier = Modifier.size(14.dp)
                                 )
                             }

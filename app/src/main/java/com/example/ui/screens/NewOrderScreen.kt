@@ -83,6 +83,18 @@ import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.ClayStatusPill
 import com.example.ui.components.ClayTextField
 import com.example.ui.components.IndianStateDropdown
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.MarkEmailRead
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import com.example.ui.components.ClayHeroShape
+import com.example.ui.theme.AccentDarkYellow
+import com.example.ui.theme.AccentLime
+import com.example.ui.theme.AccentNeon
+import com.example.ui.theme.AccentOnGradient
 import com.example.ui.theme.BrandNavy
 import com.example.ui.theme.BrightNavyAccent
 import com.example.ui.theme.ClayTheme
@@ -294,137 +306,284 @@ fun NewOrderScreen(
             val done = createdResult
             if (done != null) {
                 val pdfUrl = ApiConfig.insurancePdfUrl(done.pdfUrl, done.pdfToken, baseUrl)
+                val clipboardManager = LocalClipboardManager.current
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
-                        .padding(bottom = navPad + 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                        .padding(horizontal = 20.dp, vertical = 8.dp)
+                        .padding(bottom = navPad + 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    ClayCard(elevation = 14.dp, contentPadding = PaddingValues(22.dp)) {
+                    // Hero Confirmation Card
+                    ClayCard(
+                        shape = ClayHeroShape,
+                        highlighted = true,
+                        elevation = 16.dp,
+                        contentPadding = PaddingValues(22.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            ClayIconBadge(
-                                icon = Icons.Rounded.CheckCircle,
-                                backgroundColor = SuccessGreen,
-                                size = 60.dp
-                            )
-                            Text(
-                                text = "Order Punched Successfully",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = palette.inkPrimary,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Order #${done.orderNumber}",
-                                style = MonoCodeStyle,
-                                color = palette.accentPrimary,
-                                fontWeight = FontWeight.Bold
-                            )
-                            if (done.policyNumber.isNotBlank()) {
-                                ClayStatusPill(
-                                    text = "Policy: ${done.policyNumber}",
-                                    backgroundColor = palette.successPillBg,
-                                    contentColor = palette.successPillFg
-                                )
-                            }
-                            Text(
-                                text = "$customerName · ${PlatformUtils.formatInr(effectiveAmount)} ($paymentMode)",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.inkSecondary
-                            )
-                            Text(
-                                text = "Invoice & Insurance PDF sent to $emailTrimmed",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = palette.accentPrimary,
-                                fontWeight = FontWeight.SemiBold
-                            )
-
-                            Spacer(Modifier.height(6.dp))
-                            ClayPrimaryButton(
-                                text = if (isSendingEmailPdf) "Emailing PDF..." else "Email PDF",
-                                icon = Icons.Rounded.Email,
-                                isLoading = isSendingEmailPdf,
-                                enabled = !isSendingEmailPdf,
-                                onClick = {
-                                    onSendEmailPdf(
-                                        done.orderId,
-                                        done.orderNumber,
-                                        done.policyNumber,
-                                        emailTrimmed,
-                                        pdfUrl,
-                                        done.pdfToken
+                            Box(
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .shadow(
+                                        elevation = 14.dp,
+                                        shape = CircleShape,
+                                        ambientColor = palette.accentGlow,
+                                        spotColor = palette.accentGlow
                                     )
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                testTag = "order_success_email_pdf"
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.linearGradient(listOf(AccentDarkYellow, AccentLime, AccentNeon))
+                                    ),
+                                contentAlignment = Alignment.Center
                             ) {
-                                ClaySecondaryButton(
-                                    text = "Download PDF",
-                                    icon = Icons.Rounded.Download,
-                                    enabled = pdfUrl.isNotBlank(),
-                                    onClick = {
-                                        val ok = PlatformUtils.downloadFileToStorage(
-                                            context = context,
-                                            url = pdfUrl,
-                                            fileName = "MagicLock_Order_${done.orderNumber}.pdf",
-                                            title = "Magic Lock Invoice ${done.orderNumber}",
-                                            authToken = authToken
-                                        )
-                                        onToast(if (ok) "Downloading PDF to Downloads folder..." else "Opening PDF...")
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                    testTag = "order_success_download_pdf"
-                                )
-                                ClaySecondaryButton(
-                                    text = "Share PDF",
-                                    icon = Icons.Rounded.Share,
-                                    onClick = {
-                                        val msg = "Magic Lock Order Confirmed!\nOrder: ${done.orderNumber}\nPolicy: ${done.policyNumber}\nCustomer: $customerName\nAmount: ${PlatformUtils.formatInr(effectiveAmount)} ($paymentMode)" +
-                                            if (pdfUrl.isNotBlank()) "\nPDF: $pdfUrl" else ""
-                                        scope.launch {
-                                            if (pdfUrl.isNotBlank()) {
-                                                PlatformUtils.downloadAndSharePdf(
-                                                    context = context,
-                                                    pdfUrl = pdfUrl,
-                                                    fileName = "MagicLock_Order_${done.orderNumber}.pdf",
-                                                    subject = "Magic Lock Invoice & Policy ${done.orderNumber}",
-                                                    authToken = authToken,
-                                                    fallbackMessage = msg
-                                                )
-                                            } else {
-                                                val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                                                    type = "text/plain"
-                                                    putExtra(android.content.Intent.EXTRA_SUBJECT, "Magic Lock Order ${done.orderNumber}")
-                                                    putExtra(android.content.Intent.EXTRA_TEXT, msg)
-                                                }
-                                                context.startActivity(android.content.Intent.createChooser(shareIntent, "Share Order Details"))
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                    testTag = "order_success_share_pdf"
+                                Icon(
+                                    imageVector = Icons.Rounded.Verified,
+                                    contentDescription = "Order punched",
+                                    tint = AccentOnGradient,
+                                    modifier = Modifier.size(38.dp)
                                 )
                             }
-
-                            Spacer(Modifier.height(4.dp))
-                            ClaySecondaryButton(
-                                text = "Back to Dashboard",
-                                onClick = onClose,
-                                modifier = Modifier.fillMaxWidth(),
-                                testTag = "order_success_done"
+                            Text(
+                                text = "Order Punched!",
+                                style = MaterialTheme.typography.headlineLarge,
+                                color = palette.inkPrimary,
+                                fontWeight = FontWeight.ExtraBold,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = PlatformUtils.formatInr(effectiveAmount),
+                                style = MaterialTheme.typography.displayMedium,
+                                color = palette.accentPrimary,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            ClayStatusPill(
+                                text = "$paymentMode · $paymentStatus",
+                                backgroundColor = palette.successPillBg,
+                                contentColor = palette.successPillFg
                             )
                         }
                     }
+
+                    // Order & Policy Reference Tiles
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        ClayCard(
+                            elevation = 8.dp,
+                            contentPadding = PaddingValues(14.dp),
+                            onClick = {
+                                clipboardManager.setText(AnnotatedString(done.orderNumber))
+                                onToast("Order number copied")
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "ORDER NO.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.inkMuted,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentCopy,
+                                    contentDescription = "Copy order number",
+                                    tint = palette.accentPrimary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = done.orderNumber,
+                                style = MonoCodeStyle,
+                                color = palette.inkPrimary,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        ClayCard(
+                            elevation = 8.dp,
+                            contentPadding = PaddingValues(14.dp),
+                            onClick = {
+                                if (done.policyNumber.isNotBlank()) {
+                                    clipboardManager.setText(AnnotatedString(done.policyNumber))
+                                    onToast("Policy number copied")
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "POLICY NO.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.inkMuted,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (done.policyNumber.isNotBlank()) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ContentCopy,
+                                        contentDescription = "Copy policy number",
+                                        tint = palette.accentPrimary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = done.policyNumber.ifBlank { "Generating" },
+                                style = MonoCodeStyle,
+                                color = if (done.policyNumber.isNotBlank()) palette.successText else palette.inkMuted,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    // Email Delivery Status Banner
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = palette.accentSoftBg,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            ClayIconBadge(
+                                icon = Icons.Rounded.MarkEmailRead,
+                                backgroundColor = AccentLime,
+                                iconTint = AccentOnGradient,
+                                size = 38.dp
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Email PDF Dispatched",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = palette.accentPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Invoice & Insurance certificate queued for $emailTrimmed",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.inkSecondary
+                                )
+                            }
+                        }
+                    }
+
+                    // Receipt Summary Card
+                    ClayCard(elevation = 10.dp, contentPadding = PaddingValues(18.dp)) {
+                        Text(
+                            text = "Receipt Summary",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.inkPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        SummaryRow("Product", "${selectedProduct?.name.orEmpty()} × $quantity")
+                        SummaryRow("Customer", customerName.trim())
+                        SummaryRow("Mobile", phoneDigits)
+                        SummaryRow("City / State", "$customerCity, $customerState")
+                        if (serialNumber.isNotBlank()) SummaryRow("Serial No.", serialNumber.trim())
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = palette.divider)
+                        SummaryRow("Total Charged", PlatformUtils.formatInr(effectiveAmount))
+                    }
+
+                    // Crisp Action Buttons
+                    ClayPrimaryButton(
+                        text = if (isSendingEmailPdf) "Resending Email PDF..." else "Resend Email PDF",
+                        icon = Icons.Rounded.Email,
+                        isLoading = isSendingEmailPdf,
+                        enabled = !isSendingEmailPdf,
+                        onClick = {
+                            onSendEmailPdf(
+                                done.orderId,
+                                done.orderNumber,
+                                done.policyNumber,
+                                emailTrimmed,
+                                pdfUrl,
+                                done.pdfToken
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "order_success_email_pdf"
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ClaySecondaryButton(
+                            text = "Download PDF",
+                            icon = Icons.Rounded.Download,
+                            enabled = pdfUrl.isNotBlank(),
+                            onClick = {
+                                val ok = PlatformUtils.downloadFileToStorage(
+                                    context = context,
+                                    url = pdfUrl,
+                                    fileName = "MagicLock_Order_${done.orderNumber}.pdf",
+                                    title = "Magic Lock Invoice ${done.orderNumber}",
+                                    authToken = authToken
+                                )
+                                onToast(if (ok) "Downloading PDF to Downloads folder..." else "Opening PDF...")
+                            },
+                            modifier = Modifier.weight(1f),
+                            testTag = "order_success_download_pdf"
+                        )
+                        ClaySecondaryButton(
+                            text = "Share PDF",
+                            icon = Icons.Rounded.Share,
+                            onClick = {
+                                val msg = "Magic Lock Order Confirmed!\nOrder: ${done.orderNumber}\nPolicy: ${done.policyNumber}\nCustomer: $customerName\nAmount: ${PlatformUtils.formatInr(effectiveAmount)} ($paymentMode)" +
+                                    if (pdfUrl.isNotBlank()) "\nPDF: $pdfUrl" else ""
+                                scope.launch {
+                                    if (pdfUrl.isNotBlank()) {
+                                        PlatformUtils.downloadAndSharePdf(
+                                            context = context,
+                                            pdfUrl = pdfUrl,
+                                            fileName = "MagicLock_Order_${done.orderNumber}.pdf",
+                                            subject = "Magic Lock Invoice & Policy ${done.orderNumber}",
+                                            authToken = authToken,
+                                            fallbackMessage = msg
+                                        )
+                                    } else {
+                                        val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(android.content.Intent.EXTRA_SUBJECT, "Magic Lock Order ${done.orderNumber}")
+                                            putExtra(android.content.Intent.EXTRA_TEXT, msg)
+                                        }
+                                        context.startActivity(android.content.Intent.createChooser(shareIntent, "Share Order Details"))
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            testTag = "order_success_share_pdf"
+                        )
+                    }
+                    ClaySecondaryButton(
+                        text = "Back to Dashboard",
+                        onClick = onClose,
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "order_success_done"
+                    )
                 }
             } else {
                 when (step) {
@@ -944,14 +1103,14 @@ private fun ProductSelectClayCard(
                         modifier = Modifier
                             .size(26.dp)
                             .clip(CircleShape)
-                            .background(if (isSelected) RoyalNavy else palette.inputSurface),
+                            .background(if (isSelected) AccentLime else palette.inputSurface),
                         contentAlignment = Alignment.Center
                     ) {
                         if (isSelected) {
                             Icon(
                                 imageVector = Icons.Rounded.CheckCircle,
                                 contentDescription = "Selected",
-                                tint = Color.White,
+                                tint = AccentOnGradient,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -1083,8 +1242,8 @@ private fun PaymentModeClayCard(
         ) {
             ClayIconBadge(
                 icon = icon,
-                backgroundColor = if (selected) BrandNavy else palette.inputSurface,
-                iconTint = if (selected) Color.White else palette.inkSecondary,
+                backgroundColor = if (selected) AccentLime else palette.inputSurface,
+                iconTint = if (selected) AccentOnGradient else palette.inkSecondary,
                 size = 38.dp
             )
             if (selected) {

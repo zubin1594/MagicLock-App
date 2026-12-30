@@ -119,7 +119,7 @@ fun GuestHomeScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Magic Lock Warranty, Insurance & Suraksha",
+                    text = "Magic Lock Warranty, Insurance & Ask Suraksha!!!",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.inkSecondary
                 )
@@ -148,10 +148,10 @@ fun GuestHomeScreen(
                 testTag = "guest_tab_insurance"
             )
             ClayFilterChip(
-                label = "Suraksha",
+                label = "Ask Suraksha!!!",
                 selected = activeTab == GuestTab.SURAKSHA,
                 onClick = { activeTab = GuestTab.SURAKSHA },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1.25f),
                 testTag = "guest_tab_ai"
             )
         }

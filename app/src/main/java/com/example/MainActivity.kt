@@ -10,9 +10,17 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,9 +40,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -115,9 +125,10 @@ import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.SocialOnboardingGateDialog
 import com.example.ui.screens.TelecallerCrmScreen
 import com.example.ui.state.MainViewModel
-import com.example.ui.theme.AccentCrimson
-import com.example.ui.theme.AccentDeepRed
-import com.example.ui.theme.AccentOrange
+import com.example.ui.theme.AccentDarkYellow
+import com.example.ui.theme.AccentLime
+import com.example.ui.theme.AccentNeon
+import com.example.ui.theme.AccentOnGradient
 import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.MagicLockTheme
 
@@ -151,6 +162,7 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
 
     var dealerTab by remember { mutableStateOf(DealerTab.HOME) }
+    var reportsInitialFilter by remember { mutableStateOf("All") }
     var telecallerTab by remember { mutableStateOf(TelecallerTab.LEADS) }
     var showAlerts by remember { mutableStateOf(false) }
     var showDownloads by remember { mutableStateOf(false) }
@@ -229,7 +241,7 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(20.dp))
-                    CircularProgressIndicator(color = AccentOrange, strokeWidth = 3.dp)
+                    CircularProgressIndicator(color = AccentNeon, strokeWidth = 3.dp)
                 }
             }
 
@@ -246,12 +258,24 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                 )
             }
 
-            !uiState.isAuthenticated -> {
+            !uiState.isAuthenticated || uiState.forcePasswordLogin -> {
                 AuthScreen(
                     isLoading = uiState.isLoading,
                     errorMessage = uiState.authError,
+                    isDarkMode = uiState.isDarkMode,
+                    onToggleDarkMode = { viewModel.toggleDarkMode(it) },
+                    isBiometricEnabled = uiState.session.isBiometricEnabled,
+                    isPasscodeEnabled = uiState.session.isPasscodeEnabled,
+                    hasActiveSessionForQuickUnlock = uiState.isAuthenticated && uiState.session.hasAppLockConfigured,
+                    onBiometricUnlocked = { viewModel.handleBiometricUnlockedFromLogin() },
+                    onOpenPasscodeLogin = { viewModel.returnToAppLock() },
+                    onVerifyPasscode = { pin -> viewModel.verifyPasscode(pin) },
+                    onToast = { viewModel.showToast(it) },
                     onLogin = { email, pass -> viewModel.login(email, pass) },
                     onForgotPassword = { email, cb -> viewModel.forgotPassword(email, cb) },
+                    onResetPassword = { email, otp, newPass, confirmPass, cb ->
+                        viewModel.resetPassword(email, otp, newPass, confirmPass, cb)
+                    },
                     onEnterGuestMode = { viewModel.enterGuestMode() }
                 )
             }
@@ -441,6 +465,10 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                             onOpenAlerts = { showAlerts = true },
                                             onSelectScope = { viewModel.setScopeFilter(it) },
                                             onRefresh = { viewModel.refreshAllData() },
+                                            onNavigateToReports = { filter ->
+                                                reportsInitialFilter = filter
+                                                dealerTab = DealerTab.REPORTS
+                                            },
                                             onRenewOrder = { order ->
                                                 renewTargetOrder = order
                                                 showRenewSheet = true
@@ -460,6 +488,7 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                         )
                                         DealerTab.REPORTS -> ReportsScreen(
                                             uiState = uiState,
+                                            initialFilter = reportsInitialFilter,
                                             onOpenAlerts = { showAlerts = true },
                                             onRenewOrder = { order ->
                                                 renewTargetOrder = order
@@ -499,10 +528,18 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                 }
                             }
 
-                            // Floating Peeled-Glass Pill Bar + Dual Side FABs (Left: Suraksha AI orb ring, Right: +)
+                            // Floating Peeled-Glass Pill Bar + Sliding Active Indicator + Dual Side FABs
                             if (!useNavRail && !isFullScreenOverlay) {
                                 if (isTelecaller) {
+                                    val activeIndex = when (telecallerTab) {
+                                        TelecallerTab.LEADS -> 0
+                                        TelecallerTab.FOLLOWUPS -> 1
+                                        TelecallerTab.PROFILE -> 2
+                                        TelecallerTab.SURAKSHA -> -1
+                                    }
                                     FloatingPillWithDualFabs(
+                                        activeTabIndex = activeIndex,
+                                        tabCount = 3,
                                         isSurakshaSelected = telecallerTab == TelecallerTab.SURAKSHA,
                                         onSurakshaClick = { telecallerTab = TelecallerTab.SURAKSHA },
                                         onPlusClick = { showQuickActions = true },
@@ -534,7 +571,15 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                         )
                                     }
                                 } else {
+                                    val activeIndex = when (dealerTab) {
+                                        DealerTab.HOME -> 0
+                                        DealerTab.REPORTS -> 1
+                                        DealerTab.PROFILE -> 2
+                                        DealerTab.SURAKSHA -> -1
+                                    }
                                     FloatingPillWithDualFabs(
+                                        activeTabIndex = activeIndex,
+                                        tabCount = 3,
                                         isSurakshaSelected = dealerTab == DealerTab.SURAKSHA,
                                         onSurakshaClick = { dealerTab = DealerTab.SURAKSHA },
                                         onPlusClick = { showQuickActions = true },
@@ -553,7 +598,10 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                             icon = Icons.Rounded.Assessment,
                                             selected = dealerTab == DealerTab.REPORTS,
                                             tag = "nav_reports",
-                                            onClick = { dealerTab = DealerTab.REPORTS },
+                                            onClick = {
+                                                reportsInitialFilter = "All"
+                                                dealerTab = DealerTab.REPORTS
+                                            },
                                             modifier = Modifier.weight(1f)
                                         )
                                         ClayNavItem(
@@ -654,13 +702,15 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
 }
 
 /**
- * Floating Bottom Dock (Exact match to uploaded HTML):
- * - Left Floating Orb: Suraksha AI with fiery orange -> dark red `.ai-orb-ring`
- * - Center Floating Pill Bar: `.peeled-pill` glass dock with fiery orange -> dark red `.pill-active`
- * - Right Floating Orb: `+` Quick Action Button (fiery orange -> dark red gradient)
+ * Floating Bottom Dock with:
+ * - Left Floating Orb: Ask Suraksha!!! AI with Dark Yellow -> Lime -> Neon ring + floating tooltip popup
+ * - Center Floating Pill Bar: Smooth sliding/morphing active pill transition animation
+ * - Right Floating Orb: `+` Quick Action Button (Dark Yellow -> Lime -> Neon gradient)
  */
 @Composable
 private fun FloatingPillWithDualFabs(
+    activeTabIndex: Int,
+    tabCount: Int,
     isSurakshaSelected: Boolean,
     onSurakshaClick: () -> Unit,
     onPlusClick: () -> Unit,
@@ -686,126 +736,208 @@ private fun FloatingPillWithDualFabs(
         label = "plusFabScale"
     )
 
+    // Subtle floating bob animation on the "Ask Suraksha!!!" tooltip badge
+    val tipAnim = rememberInfiniteTransition(label = "askSurakshaTooltip")
+    val tipBobDp by tipAnim.animateFloat(
+        initialValue = 0f,
+        targetValue = -3.5f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1600, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "askSurakshaBob"
+    )
+
     val accentBrush = Brush.linearGradient(
-        0f to AccentOrange,
-        0.58f to AccentCrimson,
-        1f to AccentDeepRed
+        0f to AccentDarkYellow,
+        0.54f to AccentLime,
+        1f to AccentNeon
     )
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, bottom = navPad + 12.dp),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.BottomCenter
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 560.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Left Floating Suraksha AI Orb with fiery orange -> dark red ring (`.ai-orb-ring`)
-            Box(
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .size(56.dp)
-                    .graphicsLayer {
-                        scaleX = aiScale
-                        scaleY = aiScale
-                    }
-                    .shadow(
-                        elevation = 16.dp,
-                        shape = CircleShape,
-                        ambientColor = palette.accentGlow,
-                        spotColor = palette.accentGlow,
-                        clip = false
+            // Floating Tooltip / Label Popup above the left AI Orb
+            if (!isSurakshaSelected) {
+                Box(
+                    modifier = Modifier
+                        .offset(y = tipBobDp.dp)
+                        .shadow(
+                            elevation = 8.dp,
+                            shape = ClayPillShape,
+                            ambientColor = palette.accentGlow,
+                            spotColor = palette.accentGlow
+                        )
+                        .clip(ClayPillShape)
+                        .background(accentBrush)
+                        .clickable(onClick = onSurakshaClick)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .testTag("ask_suraksha_tooltip")
+                ) {
+                    Text(
+                        text = "Ask Suraksha!!!",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = AccentOnGradient,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1
                     )
-                    .clip(CircleShape)
-                    .background(accentBrush)
-                    .padding(2.5.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isSurakshaSelected) accentBrush
-                        else Brush.linearGradient(listOf(palette.surfaceSheet, palette.surfaceSheet))
-                    )
-                    .clickable(
-                        interactionSource = aiInteraction,
-                        indication = null,
-                        onClick = onSurakshaClick
-                    )
-                    .testTag("left_suraksha_fab"),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
-                    contentDescription = "Open Suraksha AI",
-                    tint = if (isSurakshaSelected) Color.White else AccentOrange,
-                    modifier = Modifier.size(24.dp)
-                )
+                }
             }
 
-            // Center Floating Peeled-Glass Pill Bar
             Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .shadow(
-                        elevation = 18.dp,
-                        shape = ClayPillShape,
-                        ambientColor = palette.shadowAmbient,
-                        spotColor = palette.shadowSpot,
-                        clip = false
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Left Floating Ask Suraksha!!! AI Orb with Dark Yellow -> Lime -> Neon ring
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(56.dp)
+                        .graphicsLayer {
+                            scaleX = aiScale
+                            scaleY = aiScale
+                        }
+                        .shadow(
+                            elevation = 16.dp,
+                            shape = CircleShape,
+                            ambientColor = palette.accentGlow,
+                            spotColor = palette.accentGlow,
+                            clip = false
+                        )
+                        .clip(CircleShape)
+                        .background(accentBrush)
+                        .padding(2.5.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isSurakshaSelected) accentBrush
+                            else Brush.linearGradient(listOf(palette.surfaceSheet, palette.surfaceSheet))
+                        )
+                        .clickable(
+                            interactionSource = aiInteraction,
+                            indication = null,
+                            onClick = onSurakshaClick
+                        )
+                        .testTag("left_suraksha_fab"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = "Ask Suraksha!!!",
+                        tint = if (isSurakshaSelected) AccentOnGradient else palette.accentPrimary,
+                        modifier = Modifier.size(24.dp)
                     )
-                    .clip(ClayPillShape)
-                    .background(palette.dockSurface)
-                    .border(width = 1.dp, color = palette.rimBorder, shape = ClayPillShape)
-                    .drawBehind {
-                        drawLine(
-                            color = palette.innerTopHighlight,
-                            start = Offset(28f, 1.2f),
-                            end = Offset(size.width - 28f, 1.2f),
-                            strokeWidth = 1.2f
+                }
+
+                // Center Floating Peeled-Glass Pill Bar with Sliding/Morphing Active Indicator
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .shadow(
+                            elevation = 18.dp,
+                            shape = ClayPillShape,
+                            ambientColor = palette.shadowAmbient,
+                            spotColor = palette.shadowSpot,
+                            clip = false
+                        )
+                        .clip(ClayPillShape)
+                        .background(palette.dockSurface)
+                        .border(width = 1.dp, color = palette.rimBorder, shape = ClayPillShape)
+                        .drawBehind {
+                            drawLine(
+                                color = palette.innerTopHighlight,
+                                start = Offset(28f, 1.2f),
+                                end = Offset(size.width - 28f, 1.2f),
+                                strokeWidth = 1.2f
+                            )
+                        }
+                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                ) {
+                    val slotWidth = (maxWidth / tabCount.coerceAtLeast(1))
+                    val targetOffset = if (activeTabIndex >= 0) slotWidth * activeTabIndex else 0.dp
+                    val indicatorOffset by animateDpAsState(
+                        targetValue = targetOffset,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioLowBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        ),
+                        label = "navPillSlide"
+                    )
+                    val indicatorAlpha by animateFloatAsState(
+                        targetValue = if (activeTabIndex >= 0) 1f else 0f,
+                        animationSpec = tween(durationMillis = 200),
+                        label = "navPillAlpha"
+                    )
+
+                    if (indicatorAlpha > 0.01f) {
+                        Box(
+                            modifier = Modifier
+                                .offset(x = indicatorOffset)
+                                .width(slotWidth)
+                                .height(48.dp)
+                                .graphicsLayer { alpha = indicatorAlpha }
+                                .shadow(
+                                    elevation = 8.dp,
+                                    shape = ClayPillShape,
+                                    ambientColor = palette.accentGlow,
+                                    spotColor = palette.accentGlow
+                                )
+                                .clip(ClayPillShape)
+                                .background(accentBrush)
                         )
                     }
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                content = pillTabs
-            )
 
-            // Right Floating Button: + Quick Actions (Fiery Orange -> Dark Red gradient)
-            Box(
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .size(56.dp)
-                    .graphicsLayer {
-                        scaleX = plusScale
-                        scaleY = plusScale
-                    }
-                    .shadow(
-                        elevation = 16.dp,
-                        shape = CircleShape,
-                        ambientColor = palette.accentGlow,
-                        spotColor = palette.accentGlow,
-                        clip = false
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        content = pillTabs
                     )
-                    .clip(CircleShape)
-                    .background(accentBrush)
-                    .border(width = 1.dp, color = Color.White.copy(alpha = 0.16f), shape = CircleShape)
-                    .clickable(
-                        interactionSource = plusInteraction,
-                        indication = null,
-                        onClick = onPlusClick
+                }
+
+                // Right Floating Button: + Quick Actions (Dark Yellow -> Lime -> Neon gradient)
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(56.dp)
+                        .graphicsLayer {
+                            scaleX = plusScale
+                            scaleY = plusScale
+                        }
+                        .shadow(
+                            elevation = 16.dp,
+                            shape = CircleShape,
+                            ambientColor = palette.accentGlow,
+                            spotColor = palette.accentGlow,
+                            clip = false
+                        )
+                        .clip(CircleShape)
+                        .background(accentBrush)
+                        .border(width = 1.dp, color = Color.White.copy(alpha = 0.28f), shape = CircleShape)
+                        .clickable(
+                            interactionSource = plusInteraction,
+                            indication = null,
+                            onClick = onPlusClick
+                        )
+                        .testTag("right_plus_fab"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Quick actions menu",
+                        tint = AccentOnGradient,
+                        modifier = Modifier.size(28.dp)
                     )
-                    .testTag("right_plus_fab"),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = "Quick actions menu",
-                    tint = Color.White,
-                    modifier = Modifier.size(28.dp)
-                )
+                }
             }
         }
     }
@@ -885,31 +1017,26 @@ private fun ClayNavItem(
     modifier: Modifier = Modifier
 ) {
     val palette = ClayTheme.colors
-    val activeBrush = Brush.linearGradient(
-        0f to AccentOrange,
-        0.58f to AccentCrimson,
-        1f to AccentDeepRed
+    val tint by animateColorAsState(
+        targetValue = if (selected) AccentOnGradient else palette.inkSecondary,
+        animationSpec = tween(durationMillis = 220),
+        label = "navItemTint"
+    )
+    val itemScale by animateFloatAsState(
+        targetValue = if (selected) 1.05f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "navItemScale"
     )
     Column(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .height(48.dp)
-            .then(
-                if (selected) {
-                    Modifier.shadow(
-                        elevation = 8.dp,
-                        shape = ClayPillShape,
-                        ambientColor = palette.accentGlow,
-                        spotColor = palette.accentGlow
-                    )
-                } else Modifier
-            )
             .clip(ClayPillShape)
-            .background(
-                brush = if (selected) activeBrush
-                else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
-            )
             .clickable(onClick = onClick)
+            .graphicsLayer {
+                scaleX = itemScale
+                scaleY = itemScale
+            }
             .testTag(tag),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -917,13 +1044,13 @@ private fun ClayNavItem(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (selected) Color.White else palette.inkSecondary,
+            tint = tint,
             modifier = Modifier.size(20.dp)
         )
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            color = if (selected) Color.White else palette.inkSecondary,
+            color = tint,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
             maxLines = 1
         )
@@ -946,24 +1073,24 @@ private fun DealerNavigationRail(
                     .minimumInteractiveComponentSize()
                     .size(52.dp)
                     .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(AccentOrange, AccentCrimson, AccentDeepRed)))
+                    .background(Brush.linearGradient(listOf(AccentDarkYellow, AccentLime, AccentNeon)))
                     .clickable(onClick = onPlusClick),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Quick actions", tint = Color.White)
+                Icon(Icons.Rounded.Add, contentDescription = "Quick actions", tint = AccentOnGradient)
             }
         }
     ) {
         val colors = NavigationRailItemDefaults.colors(
-            selectedIconColor = Color.White,
-            selectedTextColor = AccentOrange,
-            indicatorColor = AccentCrimson,
+            selectedIconColor = AccentOnGradient,
+            selectedTextColor = palette.accentPrimary,
+            indicatorColor = AccentLime,
             unselectedIconColor = palette.inkSecondary,
             unselectedTextColor = palette.inkSecondary
         )
         NavigationRailItem(selected = activeTab == DealerTab.HOME, onClick = { onSelect(DealerTab.HOME) }, icon = { Icon(Icons.Rounded.Home, "Home") }, label = { Text("Home") }, colors = colors)
         NavigationRailItem(selected = activeTab == DealerTab.REPORTS, onClick = { onSelect(DealerTab.REPORTS) }, icon = { Icon(Icons.Rounded.Assessment, "Reports") }, label = { Text("Reports") }, colors = colors)
-        NavigationRailItem(selected = activeTab == DealerTab.SURAKSHA, onClick = { onSelect(DealerTab.SURAKSHA) }, icon = { Icon(Icons.Rounded.AutoAwesome, "Suraksha") }, label = { Text("Suraksha") }, colors = colors)
+        NavigationRailItem(selected = activeTab == DealerTab.SURAKSHA, onClick = { onSelect(DealerTab.SURAKSHA) }, icon = { Icon(Icons.Rounded.AutoAwesome, "Ask Suraksha!!!") }, label = { Text("Ask Suraksha!!!") }, colors = colors)
         NavigationRailItem(selected = activeTab == DealerTab.PROFILE, onClick = { onSelect(DealerTab.PROFILE) }, icon = { Icon(Icons.Rounded.Person, "Profile") }, label = { Text("Profile") }, colors = colors)
     }
 }
@@ -984,24 +1111,24 @@ private fun TelecallerNavigationRail(
                     .minimumInteractiveComponentSize()
                     .size(52.dp)
                     .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(AccentOrange, AccentCrimson, AccentDeepRed)))
+                    .background(Brush.linearGradient(listOf(AccentDarkYellow, AccentLime, AccentNeon)))
                     .clickable(onClick = onPlusClick),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Quick actions", tint = Color.White)
+                Icon(Icons.Rounded.Add, contentDescription = "Quick actions", tint = AccentOnGradient)
             }
         }
     ) {
         val colors = NavigationRailItemDefaults.colors(
-            selectedIconColor = Color.White,
-            selectedTextColor = AccentOrange,
-            indicatorColor = AccentCrimson,
+            selectedIconColor = AccentOnGradient,
+            selectedTextColor = palette.accentPrimary,
+            indicatorColor = AccentLime,
             unselectedIconColor = palette.inkSecondary,
             unselectedTextColor = palette.inkSecondary
         )
         NavigationRailItem(selected = activeTab == TelecallerTab.LEADS, onClick = { onSelect(TelecallerTab.LEADS) }, icon = { Icon(Icons.Rounded.Groups, "Leads") }, label = { Text("Leads") }, colors = colors)
         NavigationRailItem(selected = activeTab == TelecallerTab.FOLLOWUPS, onClick = { onSelect(TelecallerTab.FOLLOWUPS) }, icon = { Icon(Icons.Rounded.Schedule, "Follow-ups") }, label = { Text("Follow-ups") }, colors = colors)
-        NavigationRailItem(selected = activeTab == TelecallerTab.SURAKSHA, onClick = { onSelect(TelecallerTab.SURAKSHA) }, icon = { Icon(Icons.Rounded.AutoAwesome, "Suraksha") }, label = { Text("Suraksha") }, colors = colors)
+        NavigationRailItem(selected = activeTab == TelecallerTab.SURAKSHA, onClick = { onSelect(TelecallerTab.SURAKSHA) }, icon = { Icon(Icons.Rounded.AutoAwesome, "Ask Suraksha!!!") }, label = { Text("Ask Suraksha!!!") }, colors = colors)
         NavigationRailItem(selected = activeTab == TelecallerTab.PROFILE, onClick = { onSelect(TelecallerTab.PROFILE) }, icon = { Icon(Icons.Rounded.Person, "Profile") }, label = { Text("Profile") }, colors = colors)
     }
 }

@@ -47,8 +47,10 @@ import com.example.ui.components.ClayIconBadge
 import com.example.ui.components.ClayPrimaryButton
 import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.ClayTextField
-import com.example.ui.theme.AccentCrimson
-import com.example.ui.theme.AccentOrange
+import com.example.ui.theme.AccentDarkYellow
+import com.example.ui.theme.AccentLime
+import com.example.ui.theme.AccentNeon
+import com.example.ui.theme.AccentOnGradient
 import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.SuccessGreen
@@ -100,7 +102,7 @@ fun QuickActionSheet(
                 title = "New Order",
                 subtitle = "Full-screen product catalog, KYC verification, Email PDF & Cash/UPI billing",
                 icon = Icons.Rounded.AddShoppingCart,
-                badgeColor = AccentOrange,
+                badgeColor = AccentNeon,
                 testTag = "quick_action_new_order",
                 onClick = { onSelect(QuickAction.NEW_ORDER) }
             )
@@ -108,7 +110,7 @@ fun QuickActionSheet(
                 title = "Renew Insurance",
                 subtitle = "Renew New India Assurance policy & email/download PDF",
                 icon = Icons.Rounded.Shield,
-                badgeColor = AccentCrimson,
+                badgeColor = AccentLime,
                 testTag = "quick_action_renew_insurance",
                 onClick = { onSelect(QuickAction.RENEW_INSURANCE) }
             )
@@ -140,7 +142,7 @@ private fun QuickActionTile(
             ClayIconBadge(
                 icon = icon,
                 backgroundColor = badgeColor,
-                iconTint = Color.White,
+                iconTint = AccentOnGradient,
                 size = 46.dp
             )
             Spacer(Modifier.width(14.dp))
@@ -335,7 +337,12 @@ fun RenewPolicySheet(
                                 Text("${order.orderNumber} · ${order.productName}", style = MaterialTheme.typography.bodySmall, color = palette.inkSecondary)
                             }
                             if (isSel) {
-                                ClayIconBadge(icon = Icons.Rounded.CheckCircle, backgroundColor = AccentOrange, size = 28.dp)
+                                ClayIconBadge(
+                                    icon = Icons.Rounded.CheckCircle,
+                                    backgroundColor = AccentLime,
+                                    iconTint = AccentOnGradient,
+                                    size = 28.dp
+                                )
                             }
                         }
                     }

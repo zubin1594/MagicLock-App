@@ -22,6 +22,7 @@ import com.example.data.api.ProductItem
 import com.example.data.api.ReadBroadcastRequest
 import com.example.data.api.RenewOrderRequest
 import com.example.data.api.RenewOrderResponse
+import com.example.data.api.ResetPasswordRequest
 import com.example.data.api.SendEmailPdfRequest
 import com.example.data.api.UpdateLeadRequest
 import com.example.data.api.UpdateProfileRequest
@@ -73,13 +74,43 @@ class MagicLockRepository(
 
     suspend fun forgotPassword(email: String): Result<String> {
         return runCatching {
-            val res = api().forgotPassword(ForgotPasswordRequest(email = email.trim()))
+            val cleanEmail = email.trim()
+            val res = api().forgotPassword(ForgotPasswordRequest(email = cleanEmail))
             if (!res.success) {
-                error(res.message ?: res.error ?: "Could not process password reset.")
+                error(
+                    res.error?.takeIf { it.isNotBlank() }
+                        ?: res.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not send OTP to this email."
+                )
             }
             res.message?.takeIf { it.isNotBlank() }
-                ?: "Password reset instructions have been sent to ${email.trim()}."
-        }.recoverCatching { throw IllegalStateException(extractError(it, "Unable to send reset request.")) }
+                ?: "A 6-digit OTP has been sent to $cleanEmail."
+        }.recoverCatching { throw IllegalStateException(extractError(it, "Unable to send OTP request.")) }
+    }
+
+    suspend fun resetPassword(
+        email: String,
+        otp: String,
+        newPassword: String
+    ): Result<String> {
+        return runCatching {
+            val res = api().resetPassword(
+                ResetPasswordRequest(
+                    email = email.trim(),
+                    otp = otp.trim(),
+                    newPassword = newPassword
+                )
+            )
+            if (!res.success) {
+                error(
+                    res.error?.takeIf { it.isNotBlank() }
+                        ?: res.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not reset password. Please verify your OTP."
+                )
+            }
+            res.message?.takeIf { it.isNotBlank() }
+                ?: "Password reset successfully. Please sign in with your new password."
+        }.recoverCatching { throw IllegalStateException(extractError(it, "Unable to reset password.")) }
     }
 
     suspend fun fetchMe(): Result<UserProfile> {

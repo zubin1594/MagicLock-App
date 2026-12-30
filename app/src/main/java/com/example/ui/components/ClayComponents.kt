@@ -72,9 +72,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ui.theme.AccentCrimson
-import com.example.ui.theme.AccentDeepRed
-import com.example.ui.theme.AccentOrange
+import com.example.ui.theme.AccentDarkYellow
+import com.example.ui.theme.AccentLime
+import com.example.ui.theme.AccentNeon
+import com.example.ui.theme.AccentOnGradient
 import com.example.ui.theme.ClayTheme
 
 val ClayCardShape = RoundedCornerShape(24.dp)
@@ -275,7 +276,7 @@ fun ClayPrimaryButton(
     isLoading: Boolean = false,
     containerTop: Color? = null,
     containerBottom: Color? = null,
-    contentColor: Color = Color.White,
+    contentColor: Color = AccentOnGradient,
     testTag: String? = null
 ) {
     val palette = ClayTheme.colors
@@ -296,9 +297,9 @@ fun ClayPrimaryButton(
             listOf(containerTop, containerBottom)
         )
         else -> Brush.linearGradient(
-            0f to AccentOrange,
-            0.58f to AccentCrimson,
-            1f to AccentDeepRed
+            0f to AccentDarkYellow,
+            0.54f to AccentLime,
+            1f to AccentNeon
         )
     }
 
@@ -516,7 +517,7 @@ fun ClayCircleIconButton(
                     .size(9.dp)
                     .clip(CircleShape)
                     .background(
-                        Brush.linearGradient(listOf(AccentOrange, AccentCrimson))
+                        Brush.linearGradient(listOf(AccentDarkYellow, AccentLime, AccentNeon))
                     )
             )
         }
@@ -737,9 +738,9 @@ fun ClayFilterChip(
 ) {
     val palette = ClayTheme.colors
     val activeBrush = Brush.linearGradient(
-        0f to AccentOrange,
-        0.58f to AccentCrimson,
-        1f to AccentDeepRed
+        0f to AccentDarkYellow,
+        0.54f to AccentLime,
+        1f to AccentNeon
     )
     Box(
         modifier = modifier
@@ -772,7 +773,7 @@ fun ClayFilterChip(
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = if (selected) Color.White else palette.inkSecondary,
+            color = if (selected) AccentOnGradient else palette.inkSecondary,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -905,7 +906,7 @@ fun ClayIconBadge(
 @Composable
 fun AccentGradientIconBadge(
     icon: ImageVector,
-    iconTint: Color = Color.White,
+    iconTint: Color = AccentOnGradient,
     size: Dp = 40.dp
 ) {
     val palette = ClayTheme.colors
@@ -923,9 +924,9 @@ fun AccentGradientIconBadge(
             .clip(shape)
             .background(
                 Brush.linearGradient(
-                    0f to AccentOrange,
-                    0.58f to AccentCrimson,
-                    1f to AccentDeepRed
+                    0f to AccentDarkYellow,
+                    0.54f to AccentLime,
+                    1f to AccentNeon
                 )
             ),
         contentAlignment = Alignment.Center

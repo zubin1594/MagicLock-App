@@ -16,6 +16,13 @@ data class ForgotPasswordRequest(
 )
 
 @JsonClass(generateAdapter = true)
+data class ResetPasswordRequest(
+    val email: String,
+    val otp: String,
+    @Json(name = "new_password") val newPassword: String
+)
+
+@JsonClass(generateAdapter = true)
 data class AuthToken(
     val token: String = "",
     @Json(name = "expires_at") val expiresAt: String = ""

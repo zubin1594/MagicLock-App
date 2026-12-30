@@ -1,5 +1,12 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,8 +17,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,21 +37,86 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.AccentCrimson
-import com.example.ui.theme.AccentDeepRed
-import com.example.ui.theme.AccentOrange
+import com.example.ui.theme.AccentDarkYellow
+import com.example.ui.theme.AccentLime
+import com.example.ui.theme.AccentNeon
+import com.example.ui.theme.AccentOnGradient
 import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.RainbowChartPalette
+import kotlin.math.PI
+import kotlin.math.sin
+
+private fun sanitizeSeries(raw: List<Pair<String, Float>>): List<Pair<String, Float>> {
+    return raw.mapNotNull { (label, value) ->
+        val safeVal = if (value.isFinite() && value >= 0f) value else 0f
+        val safeLabel = label.trim().ifBlank { "—" }
+        safeLabel to safeVal
+    }
+}
+
+private fun DrawScope.drawLiquidParticles(
+    phase: Float,
+    barIndex: Int,
+    waveAlpha: Float
+) {
+    val w = size.width
+    val h = size.height
+    if (w <= 2f || h <= 4f) return
+
+    // Soft animated liquid wave meniscus near the top of the bar
+    val waveHeight = (h * 0.08f).coerceIn(3f, 8f)
+    val baseY = (waveHeight * 1.1f).coerceAtMost(h * 0.35f)
+    val phaseOffset = phase * 2f * PI.toFloat() + barIndex * 1.15f
+    val wavePath = Path().apply {
+        moveTo(0f, 0f)
+        lineTo(w, 0f)
+        lineTo(w, baseY + sin(phaseOffset + 2f) * waveHeight * 0.5f)
+        val steps = 10
+        for (i in steps downTo 0) {
+            val t = i.toFloat() / steps.toFloat()
+            val x = w * t
+            val y = baseY + sin(phaseOffset + t * PI.toFloat() * 2f) * waveHeight * 0.55f
+            lineTo(x, y)
+        }
+        close()
+    }
+    drawPath(
+        path = wavePath,
+        color = Color.White.copy(alpha = waveAlpha)
+    )
+
+    // Rising live liquid micro-bubbles inside the bar
+    val bubbleCount = 5
+    for (b in 0 until bubbleCount) {
+        val seed = (barIndex * 17 + b * 31).toFloat()
+        val speed = 0.7f + (b % 3) * 0.25f
+        val progress = ((phase * speed) + (seed * 0.07f)) % 1f
+        val y = h * (1f - progress)
+        val sway = sin((progress * 2f * PI.toFloat()) + seed) * (w * 0.14f)
+        val x = (w * (0.22f + ((b * 0.17f) % 0.56f)) + sway).coerceIn(2f, (w - 2f).coerceAtLeast(2f))
+        val radius = (1.6f + (b % 3) * 0.9f).coerceAtMost(w * 0.14f)
+        val alpha = (sin(progress * PI.toFloat()) * 0.62f).coerceIn(0f, 0.62f)
+        drawCircle(
+            color = Color.White.copy(alpha = alpha),
+            radius = radius,
+            center = Offset(x, y)
+        )
+    }
+}
 
 /**
- * High-contrast glossy Rainbow Sales Bar Graph with Weekly/Monthly toggle,
- * interactive tap tooltip, and glossy vertical sheen overlay (exact match to HTML).
+ * High-contrast glossy Sales Bar Graph with Weekly/Monthly toggle,
+ * crash-safe data normalization, crisp toggle padding, and live liquid particle effect.
  */
 @Composable
 fun RainbowSalesChartCard(
@@ -55,10 +129,24 @@ fun RainbowSalesChartCard(
 ) {
     val palette = ClayTheme.colors
     var mode by remember { mutableStateOf("weekly") }
-    val activeSeries = if (mode == "weekly") weeklySeries else monthlySeries
-    var selectedIndex by remember(activeSeries) {
+    val activeSeries = remember(mode, weeklySeries, monthlySeries) {
+        sanitizeSeries(if (mode == "weekly") weeklySeries else monthlySeries)
+    }
+    var selectedIndex by remember(mode, activeSeries.size) {
         mutableIntStateOf((activeSeries.lastIndex).coerceAtLeast(0))
     }
+    val safeSelectedIndex = if (activeSeries.isEmpty()) 0 else selectedIndex.coerceIn(0, activeSeries.lastIndex)
+
+    val infiniteTransition = rememberInfiniteTransition(label = "liquidBarTransition")
+    val liquidPhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "liquidBarPhase"
+    )
 
     ClayCard(
         elevation = 14.dp,
@@ -75,10 +163,12 @@ fun RainbowSalesChartCard(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
                     color = palette.inkPrimary,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                val tooltipText = if (activeSeries.isNotEmpty() && selectedIndex in activeSeries.indices) {
-                    val (lbl, value) = activeSeries[selectedIndex]
+                val tooltipText = if (activeSeries.isNotEmpty()) {
+                    val (lbl, value) = activeSeries[safeSelectedIndex]
                     "$lbl • ${valueFormatter(value)}"
                 } else {
                     "Tap a bar to inspect"
@@ -86,43 +176,52 @@ fun RainbowSalesChartCard(
                 Text(
                     text = tooltipText,
                     style = MaterialTheme.typography.labelSmall,
-                    color = palette.inkSecondary,
-                    maxLines = 1
+                    color = palette.accentPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(10.dp))
 
-            // Weekly / Monthly peeled-pill toggle
+            // Clean, balanced Weekly / Monthly toggle pill (uniform margins & inner padding)
             Row(
                 modifier = Modifier
                     .clip(ClayPillShape)
-                    .background(palette.surfaceGlass)
+                    .background(palette.trackBg)
                     .border(1.dp, palette.rimBorder, ClayPillShape)
-                    .padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 ChartModeTogglePill(
                     label = "Weekly",
                     selected = mode == "weekly",
-                    onClick = { mode = "weekly" },
+                    onClick = {
+                        mode = "weekly"
+                        selectedIndex = 0
+                    },
                     testTag = "chart_toggle_weekly"
                 )
                 ChartModeTogglePill(
                     label = "Monthly",
                     selected = mode == "monthly",
-                    onClick = { mode = "monthly" },
+                    onClick = {
+                        mode = "monthly"
+                        selectedIndex = 0
+                    },
                     testTag = "chart_toggle_monthly"
                 )
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
 
         if (activeSeries.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(136.dp)
+                    .height(140.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(palette.trackBg),
                 contentAlignment = Alignment.Center
@@ -135,20 +234,27 @@ fun RainbowSalesChartCard(
                 )
             }
         } else {
-            val maxVal = (activeSeries.maxOfOrNull { it.second } ?: 1f).coerceAtLeast(1f)
+            val rawMax = activeSeries.maxOfOrNull { it.second } ?: 0f
+            val maxVal = if (rawMax.isFinite() && rawMax > 0f) rawMax else 1f
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(152.dp)
+                    .height(156.dp)
                     .padding(horizontal = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (activeSeries.size > 5) 7.dp else 12.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
                 activeSeries.forEachIndexed { idx, (label, rawVal) ->
                     val swatch = RainbowChartPalette[idx % RainbowChartPalette.size]
-                    val heightFraction = (rawVal / maxVal).coerceIn(0.14f, 1f)
-                    val isSelected = idx == selectedIndex
-                    val barShape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
+                    val safeRatio = if (rawVal > 0f) (rawVal / maxVal) else 0f
+                    val heightFraction = if (safeRatio.isFinite()) safeRatio.coerceIn(0.14f, 1f) else 0.14f
+                    val isSelected = idx == safeSelectedIndex
+                    val barShape = RoundedCornerShape(
+                        topStart = 11.dp,
+                        topEnd = 11.dp,
+                        bottomStart = 5.dp,
+                        bottomEnd = 5.dp
+                    )
 
                     Column(
                         modifier = Modifier
@@ -166,10 +272,10 @@ fun RainbowSalesChartCard(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth(0.86f)
+                                    .fillMaxWidth(0.84f)
                                     .fillMaxHeight(heightFraction)
                                     .shadow(
-                                        elevation = if (isSelected) 12.dp else 6.dp,
+                                        elevation = if (isSelected) 12.dp else 5.dp,
                                         shape = barShape,
                                         ambientColor = swatch.glow,
                                         spotColor = swatch.glow,
@@ -177,28 +283,36 @@ fun RainbowSalesChartCard(
                                     )
                                     .clip(barShape)
                                     .background(swatch.color)
-                                    // Glossy vertical sheen overlay matching `.rainbow-bar::after`
                                     .background(
                                         Brush.verticalGradient(
-                                            0f to Color.White.copy(alpha = 0.42f),
-                                            0.45f to Color.White.copy(alpha = 0.08f),
-                                            1f to Color.Black.copy(alpha = 0.22f)
+                                            0f to Color.White.copy(alpha = 0.34f),
+                                            0.42f to Color.White.copy(alpha = 0.06f),
+                                            1f to Color.Black.copy(alpha = 0.24f)
                                         )
                                     )
                                     .border(
-                                        width = if (isSelected) 1.5.dp else 0.6.dp,
-                                        color = if (isSelected) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.22f),
+                                        width = if (isSelected) 1.5.dp else 0.7.dp,
+                                        color = if (isSelected) AccentNeon else Color.White.copy(alpha = 0.22f),
                                         shape = barShape
                                     )
-                            )
+                            ) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    drawLiquidParticles(
+                                        phase = liquidPhase,
+                                        barIndex = idx,
+                                        waveAlpha = if (isSelected) 0.34f else 0.22f
+                                    )
+                                }
+                            }
                         }
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(7.dp))
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = if (isSelected) palette.inkPrimary else palette.inkMuted,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -216,34 +330,35 @@ private fun ChartModeTogglePill(
 ) {
     val palette = ClayTheme.colors
     val activeBrush = Brush.linearGradient(
-        0f to AccentOrange,
-        0.58f to AccentCrimson,
-        1f to AccentDeepRed
+        0f to AccentDarkYellow,
+        0.54f to AccentLime,
+        1f to AccentNeon
     )
     Box(
         modifier = Modifier
             .minimumInteractiveComponentSize()
+            .heightIn(min = 32.dp)
             .clip(ClayPillShape)
             .background(
                 brush = if (selected) activeBrush else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
             )
             .clickable(onClick = onClick)
             .testTag(testTag)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            color = if (selected) Color.White else palette.inkSecondary,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+            color = if (selected) AccentOnGradient else palette.inkSecondary,
+            fontWeight = FontWeight.Bold,
             maxLines = 1
         )
     }
 }
 
 /**
- * Single-mode Glossy Rainbow Bar Card (reused by Telecaller Meta Ads Funnel).
+ * Single-mode Glossy Bar Card with live liquid particle effect (reused by Telecaller Meta Ads Funnel).
  */
 @Composable
 fun Techy3DBarChartCard(
@@ -256,7 +371,22 @@ fun Techy3DBarChartCard(
     modifier: Modifier = Modifier
 ) {
     val palette = ClayTheme.colors
-    var selectedIndex by remember(series) { mutableIntStateOf((series.lastIndex).coerceAtLeast(0)) }
+    val cleanSeries = remember(series) { sanitizeSeries(series) }
+    var selectedIndex by remember(cleanSeries.size) {
+        mutableIntStateOf((cleanSeries.lastIndex).coerceAtLeast(0))
+    }
+    val safeSelectedIndex = if (cleanSeries.isEmpty()) 0 else selectedIndex.coerceIn(0, cleanSeries.lastIndex)
+
+    val infiniteTransition = rememberInfiniteTransition(label = "liquidFunnelTransition")
+    val liquidPhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "liquidFunnelPhase"
+    )
 
     ClayCard(
         elevation = 14.dp,
@@ -275,8 +405,8 @@ fun Techy3DBarChartCard(
                     color = palette.inkPrimary,
                     fontWeight = FontWeight.Bold
                 )
-                val tip = if (series.isNotEmpty() && selectedIndex in series.indices) {
-                    "${series[selectedIndex].first} • ${valueFormatter(series[selectedIndex].second)}"
+                val tip = if (cleanSeries.isNotEmpty()) {
+                    "${cleanSeries[safeSelectedIndex].first} • ${valueFormatter(cleanSeries[safeSelectedIndex].second)}"
                 } else subtitle
                 Text(
                     text = tip,
@@ -294,7 +424,7 @@ fun Techy3DBarChartCard(
 
         Spacer(Modifier.height(14.dp))
 
-        if (series.isEmpty()) {
+        if (cleanSeries.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -310,7 +440,8 @@ fun Techy3DBarChartCard(
                 )
             }
         } else {
-            val maxVal = (series.maxOfOrNull { it.second } ?: 1f).coerceAtLeast(1f)
+            val rawMax = cleanSeries.maxOfOrNull { it.second } ?: 0f
+            val maxVal = if (rawMax.isFinite() && rawMax > 0f) rawMax else 1f
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -318,11 +449,17 @@ fun Techy3DBarChartCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
-                series.forEachIndexed { idx, (label, rawVal) ->
+                cleanSeries.forEachIndexed { idx, (label, rawVal) ->
                     val swatch = RainbowChartPalette[idx % RainbowChartPalette.size]
-                    val ratio = (rawVal / maxVal).coerceIn(0.14f, 1f)
-                    val isSelected = idx == selectedIndex
-                    val barShape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
+                    val safeRatio = if (rawVal > 0f) (rawVal / maxVal) else 0f
+                    val ratio = if (safeRatio.isFinite()) safeRatio.coerceIn(0.14f, 1f) else 0.14f
+                    val isSelected = idx == safeSelectedIndex
+                    val barShape = RoundedCornerShape(
+                        topStart = 10.dp,
+                        topEnd = 10.dp,
+                        bottomStart = 4.dp,
+                        bottomEnd = 4.dp
+                    )
 
                     Column(
                         modifier = Modifier
@@ -352,17 +489,25 @@ fun Techy3DBarChartCard(
                                     .background(swatch.color)
                                     .background(
                                         Brush.verticalGradient(
-                                            0f to Color.White.copy(alpha = 0.42f),
+                                            0f to Color.White.copy(alpha = 0.36f),
                                             0.45f to Color.White.copy(alpha = 0.08f),
                                             1f to Color.Black.copy(alpha = 0.22f)
                                         )
                                     )
                                     .border(
                                         width = if (isSelected) 1.5.dp else 0.6.dp,
-                                        color = if (isSelected) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.22f),
+                                        color = if (isSelected) AccentNeon else Color.White.copy(alpha = 0.22f),
                                         shape = barShape
                                     )
-                            )
+                            ) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    drawLiquidParticles(
+                                        phase = liquidPhase,
+                                        barIndex = idx,
+                                        waveAlpha = if (isSelected) 0.32f else 0.20f
+                                    )
+                                }
+                            }
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -370,7 +515,8 @@ fun Techy3DBarChartCard(
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = if (isSelected) palette.inkPrimary else palette.inkMuted,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

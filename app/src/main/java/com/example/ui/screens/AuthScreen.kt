@@ -15,18 +15,33 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material.icons.rounded.MarkEmailRead
 import androidx.compose.material.icons.rounded.PersonOutline
+import androidx.compose.material.icons.rounded.Pin
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,15 +55,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.fragment.app.FragmentActivity
 import com.example.ui.components.ClayCard
+import com.example.ui.components.ClayCircleIconButton
 import com.example.ui.components.ClayHeroShape
 import com.example.ui.components.ClayIconBadge
 import com.example.ui.components.ClayInputShape
@@ -56,27 +77,49 @@ import com.example.ui.components.ClayPrimaryButton
 import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.ClayTextField
 import com.example.ui.components.MagicLockLogoTile
+import com.example.ui.theme.AccentDarkYellow
+import com.example.ui.theme.AccentLime
+import com.example.ui.theme.AccentNeon
+import com.example.ui.theme.AccentOnGradient
 import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.SuccessGreen
 
 /**
- * Clean Unified Login Screen (Stitch Tactile Clay — Light & Dark Mode ready).
- * Strictly NO role selection tabs and NO demo login toggles.
- * Includes Forgot Password? modal wired to POST /auth.php?action=forgot_password.
+ * Clean Unified Login Screen (Monochrome Peeled Glass — Light & Dark Mode ready).
+ * Includes Dark/Light Mode toggle and visible "Login with Biometrics" / "Login with 4-Digit Passcode"
+ * buttons whenever enabled/configured.
  */
 @Composable
 fun AuthScreen(
     isLoading: Boolean,
     errorMessage: String?,
+    isDarkMode: Boolean,
+    onToggleDarkMode: (Boolean) -> Unit,
+    isBiometricEnabled: Boolean = false,
+    isPasscodeEnabled: Boolean = false,
+    onBiometricUnlocked: () -> Unit = {},
+    onOpenPasscodeLogin: () -> Unit = {},
+    onVerifyPasscode: (String) -> Boolean = { false },
+    hasActiveSessionForQuickUnlock: Boolean = false,
+    onToast: (String) -> Unit = {},
     onLogin: (String, String) -> Unit,
     onForgotPassword: (email: String, onResult: (Boolean, String) -> Unit) -> Unit,
+    onResetPassword: (
+        email: String,
+        otp: String,
+        newPassword: String,
+        confirmPassword: String,
+        onResult: (Boolean, String) -> Unit
+    ) -> Unit = { _, _, _, _, cb -> cb(false, "Password reset is unavailable.") },
     onEnterGuestMode: () -> Unit
 ) {
+    val context = LocalContext.current
     val palette = ClayTheme.colors
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var showForgotDialog by remember { mutableStateOf(false) }
+    var showPinDialog by remember { mutableStateOf(false) }
 
     val statusPad = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -85,186 +128,284 @@ fun AuthScreen(
         modifier = Modifier
             .fillMaxSize()
             .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(
-                start = 20.dp,
-                end = 20.dp,
-                top = statusPad + 28.dp,
-                bottom = navPad + 28.dp
-            ),
-        contentAlignment = Alignment.Center
     ) {
-        Column(
+        // Top-Right Dark / Light Mode Toggle
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 460.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(22.dp)
+                .align(Alignment.TopEnd)
+                .padding(top = statusPad + 12.dp, end = 20.dp)
+        ) {
+            ClayCircleIconButton(
+                icon = if (isDarkMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                contentDescription = if (isDarkMode) "Switch to Light Mode" else "Switch to Dark Mode",
+                iconTint = palette.accentPrimary,
+                onClick = { onToggleDarkMode(!isDarkMode) },
+                testTag = "login_theme_toggle"
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = statusPad + 64.dp,
+                    bottom = navPad + 28.dp
+                ),
+            contentAlignment = Alignment.Center
         ) {
             Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 460.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                MagicLockLogoTile(size = 88.dp)
-                Text(
-                    text = "Magic Lock",
-                    style = MaterialTheme.typography.displayMedium,
-                    color = palette.accentPrimary,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    text = "magiclockdc.com • Partner & Customer Portal",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = palette.inkSecondary,
-                    textAlign = TextAlign.Center
-                )
-            }
-
-            ClayCard(
-                shape = ClayHeroShape,
-                contentPadding = PaddingValues(22.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "Sign in to your account",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = palette.inkPrimary,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Enter your registered credentials to continue.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = palette.inkSecondary
-                        )
-                    }
-
-                    ClayTextField(
-                        value = email,
-                        onValueChange = { email = it },
-                        label = "Email",
-                        placeholder = "name@magiclockdc.com",
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Email,
-                                contentDescription = null,
-                                tint = palette.inkMuted
-                            )
-                        },
-                        testTag = "login_email_input"
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    MagicLockLogoTile(size = 86.dp)
+                    Text(
+                        text = "Magic Lock",
+                        style = MaterialTheme.typography.displayMedium,
+                        color = palette.accentPrimary,
+                        fontWeight = FontWeight.ExtraBold
                     )
-
-                    ClayTextField(
-                        value = password,
-                        onValueChange = { password = it },
-                        label = "Password",
-                        placeholder = "Enter password",
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        visualTransformation = if (showPassword) {
-                            VisualTransformation.None
-                        } else {
-                            PasswordVisualTransformation()
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Lock,
-                                contentDescription = null,
-                                tint = palette.inkMuted
-                            )
-                        },
-                        trailingIcon = {
-                            IconButton(onClick = { showPassword = !showPassword }) {
-                                Icon(
-                                    imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                    contentDescription = if (showPassword) "Hide password" else "Show password",
-                                    tint = palette.inkSecondary
-                                )
-                            }
-                        },
-                        testTag = "login_password_input"
-                    )
-
-                    // Forgot Password? Link
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clickable { showForgotDialog = true }
-                                .testTag("forgot_password_link"),
-                            contentAlignment = Alignment.CenterEnd
-                        ) {
-                            Text(
-                                text = "Forgot Password?",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = palette.accentPrimary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    if (!errorMessage.isNullOrBlank()) {
-                        Surface(
-                            shape = ClayInputShape,
-                            color = palette.errorPillBg,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = errorMessage,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.errorPillFg,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                            )
-                        }
-                    }
-
-                    ClayPrimaryButton(
-                        text = "Sign In",
-                        isLoading = isLoading,
-                        enabled = !isLoading && email.isNotBlank() && password.isNotBlank(),
-                        onClick = { onLogin(email, password) },
-                        modifier = Modifier.fillMaxWidth(),
-                        testTag = "login_submit_button"
+                    Text(
+                        text = "magiclockdc.com • Partner & Customer Portal",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.inkSecondary,
+                        textAlign = TextAlign.Center
                     )
                 }
-            }
 
-            ClaySecondaryButton(
-                text = "Continue as Guest Customer",
-                icon = Icons.Rounded.PersonOutline,
-                onClick = onEnterGuestMode,
-                modifier = Modifier.fillMaxWidth(),
-                testTag = "continue_guest_button"
-            )
+                ClayCard(
+                    shape = ClayHeroShape,
+                    contentPadding = PaddingValues(22.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Sign in to your account",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = palette.inkPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Enter your registered credentials to continue.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.inkSecondary
+                            )
+                        }
+
+                        ClayTextField(
+                            value = email,
+                            onValueChange = { email = it },
+                            label = "Email",
+                            placeholder = "name@magiclockdc.com",
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Email,
+                                    contentDescription = null,
+                                    tint = palette.inkMuted
+                                )
+                            },
+                            testTag = "login_email_input"
+                        )
+
+                        ClayTextField(
+                            value = password,
+                            onValueChange = { password = it },
+                            label = "Password",
+                            placeholder = "Enter password",
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            visualTransformation = if (showPassword) {
+                                VisualTransformation.None
+                            } else {
+                                PasswordVisualTransformation()
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Lock,
+                                    contentDescription = null,
+                                    tint = palette.inkMuted
+                                )
+                            },
+                            trailingIcon = {
+                                IconButton(onClick = { showPassword = !showPassword }) {
+                                    Icon(
+                                        imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = if (showPassword) "Hide password" else "Show password",
+                                        tint = palette.inkSecondary
+                                    )
+                                }
+                            },
+                            testTag = "login_password_input"
+                        )
+
+                        // Forgot Password? Link
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clickable { showForgotDialog = true }
+                                    .testTag("forgot_password_link"),
+                                contentAlignment = Alignment.CenterEnd
+                            ) {
+                                Text(
+                                    text = "Forgot Password?",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = palette.accentPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        if (!errorMessage.isNullOrBlank()) {
+                            Surface(
+                                shape = ClayInputShape,
+                                color = palette.errorPillBg,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = errorMessage,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.errorPillFg,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                )
+                            }
+                        }
+
+                        ClayPrimaryButton(
+                            text = "Sign In",
+                            isLoading = isLoading,
+                            enabled = !isLoading && email.isNotBlank() && password.isNotBlank(),
+                            onClick = { onLogin(email, password) },
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "login_submit_button"
+                        )
+
+                        // Clearly visible Biometrics & 4-Digit Passcode Login Buttons when configured
+                        if (isBiometricEnabled || isPasscodeEnabled) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                HorizontalDivider(modifier = Modifier.weight(1f), color = palette.divider)
+                                Text(
+                                    text = "QUICK UNLOCK",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.inkMuted,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                HorizontalDivider(modifier = Modifier.weight(1f), color = palette.divider)
+                            }
+
+                            if (isBiometricEnabled) {
+                                ClaySecondaryButton(
+                                    text = "Login with Biometrics",
+                                    icon = Icons.Rounded.Fingerprint,
+                                    contentColor = palette.accentPrimary,
+                                    onClick = {
+                                        val activity = context as? FragmentActivity
+                                        if (activity != null && canUseBiometrics(context)) {
+                                            showBiometricPrompt(
+                                                activity = activity,
+                                                onSuccess = {
+                                                    if (hasActiveSessionForQuickUnlock) {
+                                                        onBiometricUnlocked()
+                                                    } else {
+                                                        onToast("Biometrics verified. Sign in with Email & Password once to start a session.")
+                                                    }
+                                                },
+                                                onError = { err -> onToast(err) }
+                                            )
+                                        } else {
+                                            onToast("Biometric hardware is not available or enrolled on this device.")
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    testTag = "login_biometrics_button"
+                                )
+                            }
+
+                            if (isPasscodeEnabled) {
+                                ClaySecondaryButton(
+                                    text = "Login with 4-Digit Passcode",
+                                    icon = Icons.Rounded.Pin,
+                                    contentColor = palette.accentPrimary,
+                                    onClick = {
+                                        if (hasActiveSessionForQuickUnlock) {
+                                            onOpenPasscodeLogin()
+                                        } else {
+                                            showPinDialog = true
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    testTag = "login_passcode_button"
+                                )
+                            }
+                        }
+                    }
+                }
+
+                ClaySecondaryButton(
+                    text = "Continue as Guest Customer",
+                    icon = Icons.Rounded.PersonOutline,
+                    onClick = onEnterGuestMode,
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "continue_guest_button"
+                )
+            }
         }
     }
 
     if (showForgotDialog) {
         ForgotPasswordDialog(
             initialEmail = email,
-            isLoading = isLoading,
             onDismiss = { showForgotDialog = false },
-            onSubmit = onForgotPassword
+            onSendOtp = onForgotPassword,
+            onResetPassword = onResetPassword,
+            onResetComplete = { resetEmail ->
+                email = resetEmail
+                password = ""
+                showForgotDialog = false
+            }
+        )
+    }
+
+    if (showPinDialog) {
+        LoginPasscodeVerifyDialog(
+            onDismiss = { showPinDialog = false },
+            onVerify = { pin ->
+                val ok = onVerifyPasscode(pin)
+                if (ok) showPinDialog = false
+                ok
+            }
         )
     }
 }
 
 @Composable
-private fun ForgotPasswordDialog(
-    initialEmail: String,
-    isLoading: Boolean,
+private fun LoginPasscodeVerifyDialog(
     onDismiss: () -> Unit,
-    onSubmit: (String, (Boolean, String) -> Unit) -> Unit
+    onVerify: (String) -> Boolean
 ) {
     val palette = ClayTheme.colors
-    var resetEmail by remember { mutableStateOf(initialEmail) }
-    var statusSuccess by remember { mutableStateOf<Boolean?>(null) }
-    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var pin by remember { mutableStateOf("") }
+    var errorText by remember { mutableStateOf<String?>(null) }
 
     Dialog(onDismissRequest = onDismiss) {
         ClayCard(
@@ -273,89 +414,579 @@ private fun ForgotPasswordDialog(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (statusSuccess == true) {
-                    ClayIconBadge(icon = Icons.Rounded.MarkEmailRead, backgroundColor = SuccessGreen, size = 54.dp)
-                    Text(
-                        text = "Reset Email Sent",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = palette.inkPrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = statusMessage ?: "Check your inbox for reset instructions.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.inkSecondary,
-                        textAlign = TextAlign.Center
+                Text(
+                    text = "Enter 4-Digit Passcode",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = palette.inkPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Verify your passcode to check access.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.inkSecondary,
+                    textAlign = TextAlign.Center
+                )
+                ClayTextField(
+                    value = pin,
+                    onValueChange = { input ->
+                        pin = input.filter { it.isDigit() }.take(4)
+                        errorText = null
+                    },
+                    label = "4-Digit Passcode",
+                    placeholder = "••••",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    visualTransformation = PasswordVisualTransformation(),
+                    isError = !errorText.isNullOrBlank(),
+                    supportingText = errorText,
+                    testTag = "login_passcode_dialog_input"
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ClaySecondaryButton(
+                        text = "Cancel",
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(0.45f)
                     )
                     ClayPrimaryButton(
-                        text = "Back to Sign In",
-                        onClick = onDismiss,
-                        modifier = Modifier.fillMaxWidth()
+                        text = "Unlock",
+                        enabled = pin.length == 4,
+                        onClick = {
+                            if (!onVerify(pin)) {
+                                errorText = "Incorrect passcode. Try again."
+                                pin = ""
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        testTag = "login_passcode_dialog_submit"
                     )
-                } else {
-                    Text(
-                        text = "Reset Password",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = palette.inkPrimary,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Text(
-                        text = "Enter your registered Magic Lock email address and we'll send password reset instructions.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.inkSecondary,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    ClayTextField(
-                        value = resetEmail,
-                        onValueChange = { resetEmail = it },
-                        label = "Registered Email *",
-                        placeholder = "name@magiclockdc.com",
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                        testTag = "forgot_password_email_input"
-                    )
-                    if (statusSuccess == false && !statusMessage.isNullOrBlank()) {
-                        Surface(
-                            shape = ClayInputShape,
-                            color = palette.errorPillBg,
-                            modifier = Modifier.fillMaxWidth()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ForgotPasswordDialog(
+    initialEmail: String,
+    onDismiss: () -> Unit,
+    onSendOtp: (email: String, onResult: (Boolean, String) -> Unit) -> Unit,
+    onResetPassword: (
+        email: String,
+        otp: String,
+        newPassword: String,
+        confirmPassword: String,
+        onResult: (Boolean, String) -> Unit
+    ) -> Unit,
+    onResetComplete: (resetEmail: String) -> Unit
+) {
+    val palette = ClayTheme.colors
+    var step by remember { mutableStateOf(1) } // 1 = Send OTP, 2 = Reset Password
+    var resetEmail by remember { mutableStateOf(initialEmail) }
+    var otp by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var showNewPassword by remember { mutableStateOf(false) }
+    var showConfirmPassword by remember { mutableStateOf(false) }
+    var isSubmitting by remember { mutableStateOf(false) }
+    var isResending by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var successMessage by remember { mutableStateOf<String?>(null) }
+
+    val cleanEmail = resetEmail.trim()
+    val emailValid = cleanEmail.isNotBlank() && cleanEmail.contains("@") && cleanEmail.contains(".")
+    val passwordsMatch = confirmPassword.isEmpty() || newPassword == confirmPassword
+    val canReset = !isSubmitting &&
+        !isResending &&
+        emailValid &&
+        otp.length == 6 &&
+        newPassword.length >= 6 &&
+        newPassword == confirmPassword
+
+    Dialog(
+        onDismissRequest = { if (!isSubmitting && !isResending) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .widthIn(max = 460.dp)
+                .imePadding()
+        ) {
+            ClayCard(
+                shape = ClayHeroShape,
+                contentPadding = PaddingValues(22.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    // Header
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Text(
-                                text = statusMessage!!,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.errorPillFg,
-                                modifier = Modifier.padding(12.dp)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(AccentDarkYellow, AccentLime, AccentNeon)
+                                        )
+                                    )
+                                    .padding(10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (step == 1) Icons.Rounded.MarkEmailRead else Icons.Rounded.LockReset,
+                                    contentDescription = null,
+                                    tint = AccentOnGradient
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = if (step == 1) "Forgot Password?" else "Reset Password",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = palette.inkPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (step == 1) "Step 1 of 2 • Send OTP" else "Step 2 of 2 • Verify & update",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = palette.inkSecondary
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { if (!isSubmitting && !isResending) onDismiss() },
+                            enabled = !isSubmitting && !isResending
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Close",
+                                tint = palette.inkSecondary
                             )
                         }
                     }
+
+                    // Step indicator bar
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        ClaySecondaryButton(
-                            text = "Cancel",
-                            onClick = onDismiss,
-                            modifier = Modifier.weight(0.48f)
+                        ForgotStepPill(
+                            label = "1. Send OTP",
+                            active = step == 1,
+                            completed = step > 1,
+                            modifier = Modifier.weight(1f)
                         )
-                        ClayPrimaryButton(
-                            text = "Send Reset",
-                            isLoading = isLoading,
-                            enabled = !isLoading && resetEmail.trim().contains("@"),
-                            onClick = {
-                                onSubmit(resetEmail) { ok, msg ->
-                                    statusSuccess = ok
-                                    statusMessage = msg
+                        ForgotStepPill(
+                            label = "2. Reset Password",
+                            active = step == 2,
+                            completed = false,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    if (step == 1) {
+                        Text(
+                            text = "Enter your registered Magic Lock email address and we'll send a 6-digit OTP to reset your password.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.inkSecondary
+                        )
+
+                        ClayTextField(
+                            value = resetEmail,
+                            onValueChange = {
+                                resetEmail = it
+                                errorMessage = null
+                            },
+                            label = "Registered Email *",
+                            placeholder = "name@magiclockdc.com",
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Email,
+                                    contentDescription = null,
+                                    tint = palette.inkMuted
+                                )
+                            },
+                            testTag = "forgot_password_email_input"
+                        )
+
+                        if (!errorMessage.isNullOrBlank()) {
+                            Surface(
+                                shape = ClayInputShape,
+                                color = palette.errorPillBg,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = errorMessage!!,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.errorPillFg,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            ClaySecondaryButton(
+                                text = "Cancel",
+                                enabled = !isSubmitting,
+                                onClick = onDismiss,
+                                modifier = Modifier.weight(0.45f)
+                            )
+                            ClayPrimaryButton(
+                                text = "Send OTP",
+                                isLoading = isSubmitting,
+                                enabled = !isSubmitting && emailValid,
+                                onClick = {
+                                    errorMessage = null
+                                    successMessage = null
+                                    isSubmitting = true
+                                    onSendOtp(cleanEmail) { ok, msg ->
+                                        isSubmitting = false
+                                        if (ok) {
+                                            successMessage = msg
+                                            errorMessage = null
+                                            otp = ""
+                                            newPassword = ""
+                                            confirmPassword = ""
+                                            step = 2
+                                        } else {
+                                            errorMessage = msg
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                testTag = "forgot_password_submit_button"
+                            )
+                        }
+                    } else {
+                        // Step 2: Success notice from Step 1
+                        if (!successMessage.isNullOrBlank()) {
+                            Surface(
+                                shape = ClayInputShape,
+                                color = palette.successPillBg,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircle,
+                                        contentDescription = null,
+                                        tint = SuccessGreen
+                                    )
+                                    Text(
+                                        text = successMessage!!,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.successPillFg,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = "Account: $cleanEmail",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = palette.inkPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
+                        ClayTextField(
+                            value = otp,
+                            onValueChange = { input ->
+                                otp = input.filter { it.isDigit() }.take(6)
+                                errorMessage = null
+                            },
+                            label = "6-Digit OTP *",
+                            placeholder = "Enter 6-digit code",
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Pin,
+                                    contentDescription = null,
+                                    tint = palette.inkMuted
+                                )
+                            },
+                            supportingText = "${otp.length}/6 digits entered",
+                            testTag = "reset_password_otp_input"
+                        )
+
+                        ClayTextField(
+                            value = newPassword,
+                            onValueChange = {
+                                newPassword = it
+                                errorMessage = null
+                            },
+                            label = "New Password *",
+                            placeholder = "Minimum 6 characters",
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            visualTransformation = if (showNewPassword) {
+                                VisualTransformation.None
+                            } else {
+                                PasswordVisualTransformation()
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Lock,
+                                    contentDescription = null,
+                                    tint = palette.inkMuted
+                                )
+                            },
+                            trailingIcon = {
+                                IconButton(onClick = { showNewPassword = !showNewPassword }) {
+                                    Icon(
+                                        imageVector = if (showNewPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = if (showNewPassword) "Hide password" else "Show password",
+                                        tint = palette.inkSecondary
+                                    )
                                 }
                             },
-                            modifier = Modifier.weight(1f),
-                            testTag = "forgot_password_submit_button"
+                            isError = newPassword.isNotEmpty() && newPassword.length < 6,
+                            supportingText = if (newPassword.isNotEmpty() && newPassword.length < 6) {
+                                "Must be at least 6 characters"
+                            } else null,
+                            testTag = "reset_password_new_input"
                         )
+
+                        ClayTextField(
+                            value = confirmPassword,
+                            onValueChange = {
+                                confirmPassword = it
+                                errorMessage = null
+                            },
+                            label = "Confirm Password *",
+                            placeholder = "Re-enter new password",
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            visualTransformation = if (showConfirmPassword) {
+                                VisualTransformation.None
+                            } else {
+                                PasswordVisualTransformation()
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Lock,
+                                    contentDescription = null,
+                                    tint = palette.inkMuted
+                                )
+                            },
+                            trailingIcon = {
+                                IconButton(onClick = { showConfirmPassword = !showConfirmPassword }) {
+                                    Icon(
+                                        imageVector = if (showConfirmPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = if (showConfirmPassword) "Hide password" else "Show password",
+                                        tint = palette.inkSecondary
+                                    )
+                                }
+                            },
+                            isError = !passwordsMatch,
+                            supportingText = if (!passwordsMatch) "Passwords do not match" else null,
+                            testTag = "reset_password_confirm_input"
+                        )
+
+                        if (!errorMessage.isNullOrBlank()) {
+                            Surface(
+                                shape = ClayInputShape,
+                                color = palette.errorPillBg,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = errorMessage!!,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.errorPillFg,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                )
+                            }
+                        }
+
+                        // Resend OTP row
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(enabled = !isSubmitting && !isResending) {
+                                        step = 1
+                                        errorMessage = null
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 6.dp)
+                                    .testTag("reset_password_change_email"),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                        contentDescription = null,
+                                        tint = palette.inkSecondary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "Change email",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = palette.inkSecondary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(enabled = !isSubmitting && !isResending) {
+                                        errorMessage = null
+                                        isResending = true
+                                        onSendOtp(cleanEmail) { ok, msg ->
+                                            isResending = false
+                                            if (ok) {
+                                                successMessage = msg
+                                            } else {
+                                                errorMessage = msg
+                                            }
+                                        }
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 6.dp)
+                                    .testTag("reset_password_resend_otp"),
+                                contentAlignment = Alignment.CenterEnd
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (isResending) {
+                                        CircularProgressIndicator(
+                                            strokeWidth = 2.dp,
+                                            color = palette.accentPrimary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Refresh,
+                                            contentDescription = null,
+                                            tint = palette.accentPrimary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = if (isResending) "Sending..." else "Resend OTP",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = palette.accentPrimary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            ClaySecondaryButton(
+                                text = "Cancel",
+                                enabled = !isSubmitting && !isResending,
+                                onClick = onDismiss,
+                                modifier = Modifier.weight(0.45f)
+                            )
+                            ClayPrimaryButton(
+                                text = "Reset Password",
+                                isLoading = isSubmitting,
+                                enabled = canReset,
+                                onClick = {
+                                    errorMessage = null
+                                    isSubmitting = true
+                                    onResetPassword(
+                                        cleanEmail,
+                                        otp,
+                                        newPassword,
+                                        confirmPassword
+                                    ) { ok, msg ->
+                                        isSubmitting = false
+                                        if (ok) {
+                                            onResetComplete(cleanEmail)
+                                        } else {
+                                            errorMessage = msg
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                testTag = "reset_password_submit_button"
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ForgotStepPill(
+    label: String,
+    active: Boolean,
+    completed: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val palette = ClayTheme.colors
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .then(
+                if (active) {
+                    Modifier.background(
+                        Brush.linearGradient(listOf(AccentDarkYellow, AccentLime, AccentNeon))
+                    )
+                } else {
+                    Modifier
+                        .background(if (completed) palette.successPillBg else palette.trackBg)
+                        .border(1.dp, palette.rimBorder, shape)
+                }
+            )
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = when {
+                active -> AccentOnGradient
+                completed -> palette.successPillFg
+                else -> palette.inkSecondary
+            },
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
     }
 }

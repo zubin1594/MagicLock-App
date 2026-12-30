@@ -8,19 +8,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
 
-val InterFontFamily = FontFamily(
-    Font(R.font.inter, FontWeight.Normal),
-    Font(R.font.inter, FontWeight.Medium),
-    Font(R.font.inter, FontWeight.SemiBold),
-    Font(R.font.inter, FontWeight.Bold),
-    Font(R.font.inter, FontWeight.ExtraBold)
+val GoogleSansFontFamily = FontFamily(
+    Font(R.font.google_sans, FontWeight.Normal),
+    Font(R.font.google_sans, FontWeight.Medium),
+    Font(R.font.google_sans, FontWeight.SemiBold),
+    Font(R.font.google_sans, FontWeight.Bold),
+    Font(R.font.google_sans, FontWeight.ExtraBold)
 )
 
-val SourceCodePro = FontFamily(
-    Font(R.font.source_code_pro, FontWeight.Medium),
-    Font(R.font.source_code_pro, FontWeight.SemiBold),
-    Font(R.font.source_code_pro, FontWeight.Bold)
-)
+// Keep aliases so existing references compile seamlessly under Google Sans
+val InterFontFamily = GoogleSansFontFamily
+val SourceCodePro = GoogleSansFontFamily
 
 val MonoCodeStyle = TextStyle(
     fontFamily = SourceCodePro,
