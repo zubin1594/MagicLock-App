@@ -8,104 +8,141 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
 
-val PlusJakartaSans = FontFamily(
-    Font(R.font.plus_jakarta_sans, FontWeight.Normal),
-    Font(R.font.plus_jakarta_sans, FontWeight.Medium),
-    Font(R.font.plus_jakarta_sans, FontWeight.SemiBold),
-    Font(R.font.plus_jakarta_sans, FontWeight.Bold),
-    Font(R.font.plus_jakarta_sans, FontWeight.ExtraBold)
+val WixMadeforDisplay = FontFamily(
+    Font(R.font.wix_madefor_display, FontWeight.SemiBold),
+    Font(R.font.wix_madefor_display, FontWeight.Bold),
+    Font(R.font.wix_madefor_display, FontWeight.ExtraBold)
 )
 
-val InterFont = FontFamily(
-    Font(R.font.inter, FontWeight.Normal),
-    Font(R.font.inter, FontWeight.Medium),
-    Font(R.font.inter, FontWeight.SemiBold),
-    Font(R.font.inter, FontWeight.Bold)
+val InstrumentSans = FontFamily(
+    Font(R.font.instrument_sans, FontWeight.Normal),
+    Font(R.font.instrument_sans, FontWeight.Medium),
+    Font(R.font.instrument_sans, FontWeight.SemiBold),
+    Font(R.font.instrument_sans, FontWeight.Bold)
 )
 
-val TabularStyle = TextStyle(
-    fontFamily = PlusJakartaSans,
+val SourceCodePro = FontFamily(
+    Font(R.font.source_code_pro, FontWeight.Normal),
+    Font(R.font.source_code_pro, FontWeight.Medium),
+    Font(R.font.source_code_pro, FontWeight.SemiBold)
+)
+
+val MonoCodeStyle = TextStyle(
+    fontFamily = SourceCodePro,
+    fontWeight = FontWeight.Medium,
+    fontSize = 13.sp,
+    lineHeight = 18.sp,
+    letterSpacing = 0.2.sp,
+    fontFeatureSettings = "tnum"
+)
+
+val KpiNumberStyle = TextStyle(
+    fontFamily = WixMadeforDisplay,
+    fontWeight = FontWeight.Bold,
+    fontSize = 26.sp,
+    lineHeight = 32.sp,
+    letterSpacing = (-0.4).sp,
     fontFeatureSettings = "tnum"
 )
 
 val MagicLockTypography = Typography(
     displayLarge = TextStyle(
-        fontFamily = PlusJakartaSans,
+        fontFamily = WixMadeforDisplay,
         fontWeight = FontWeight.Bold,
-        fontSize = 34.sp,
-        lineHeight = 40.sp,
-        letterSpacing = (-0.8).sp,
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
+        letterSpacing = (-0.5).sp,
+        fontFeatureSettings = "tnum"
+    ),
+    displayMedium = TextStyle(
+        fontFamily = WixMadeforDisplay,
+        fontWeight = FontWeight.Bold,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
+        letterSpacing = (-0.4).sp,
         fontFeatureSettings = "tnum"
     ),
     headlineLarge = TextStyle(
-        fontFamily = PlusJakartaSans,
+        fontFamily = WixMadeforDisplay,
         fontWeight = FontWeight.Bold,
-        fontSize = 26.sp,
-        lineHeight = 32.sp,
-        letterSpacing = (-0.5).sp
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
+        letterSpacing = (-0.25).sp,
+        fontFeatureSettings = "tnum"
     ),
     headlineMedium = TextStyle(
-        fontFamily = PlusJakartaSans,
-        fontWeight = FontWeight.Bold,
-        fontSize = 21.sp,
-        lineHeight = 27.sp,
-        letterSpacing = (-0.3).sp
-    ),
-    titleLarge = TextStyle(
-        fontFamily = PlusJakartaSans,
+        fontFamily = WixMadeforDisplay,
         fontWeight = FontWeight.SemiBold,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+        letterSpacing = (-0.15).sp,
+        fontFeatureSettings = "tnum"
+    ),
+    headlineSmall = TextStyle(
+        fontFamily = WixMadeforDisplay,
+        fontWeight = FontWeight.Bold,
         fontSize = 18.sp,
         lineHeight = 24.sp,
-        letterSpacing = (-0.2).sp
+        letterSpacing = (-0.1).sp,
+        fontFeatureSettings = "tnum"
+    ),
+    titleLarge = TextStyle(
+        fontFamily = InstrumentSans,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 18.sp,
+        lineHeight = 24.sp
     ),
     titleMedium = TextStyle(
-        fontFamily = PlusJakartaSans,
+        fontFamily = InstrumentSans,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 15.sp,
-        lineHeight = 21.sp
+        fontSize = 16.sp,
+        lineHeight = 22.sp
     ),
     titleSmall = TextStyle(
-        fontFamily = InterFont,
+        fontFamily = InstrumentSans,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 13.sp,
-        lineHeight = 18.sp
+        fontSize = 14.sp,
+        lineHeight = 20.sp
     ),
     bodyLarge = TextStyle(
-        fontFamily = InterFont,
+        fontFamily = InstrumentSans,
         fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
         lineHeight = 22.sp
     ),
     bodyMedium = TextStyle(
-        fontFamily = InterFont,
+        fontFamily = InstrumentSans,
         fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
-        lineHeight = 19.sp
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        letterSpacing = 0.1.sp
     ),
     bodySmall = TextStyle(
-        fontFamily = InterFont,
+        fontFamily = InstrumentSans,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
-        lineHeight = 16.sp
+        lineHeight = 16.sp,
+        letterSpacing = 0.15.sp
     ),
     labelLarge = TextStyle(
-        fontFamily = PlusJakartaSans,
+        fontFamily = InstrumentSans,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
-        lineHeight = 18.sp
+        lineHeight = 18.sp,
+        letterSpacing = 0.1.sp
     ),
     labelMedium = TextStyle(
-        fontFamily = InterFont,
+        fontFamily = InstrumentSans,
         fontWeight = FontWeight.SemiBold,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         letterSpacing = 0.2.sp
     ),
     labelSmall = TextStyle(
-        fontFamily = InterFont,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 10.sp,
-        lineHeight = 13.sp,
-        letterSpacing = 0.4.sp
+        fontFamily = InstrumentSans,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 0.25.sp
     )
 )

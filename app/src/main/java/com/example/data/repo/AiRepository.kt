@@ -34,8 +34,7 @@ interface AiRepository {
 
 /**
  * Direct Gemini 2.5 Flash REST API client using OkHttp + BuildConfig.GEMINI_API_KEY.
- * Zero Firebase / FirebaseApp dependency. Gracefully serves verified /knowledge.php answers
- * when no key is configured or when offline.
+ * Zero Firebase / FirebaseApp SDK dependency. Sends key in x-goog-api-key header (never logged).
  */
 class GeminiRestAiRepository : AiRepository {
 
@@ -64,7 +63,7 @@ class GeminiRestAiRepository : AiRepository {
             return@withContext formatKnowledgeBaseFallback(
                 kbMatches = kbMatches,
                 languageLabel = languageLabel,
-                note = "Knowledge Base mode • Add GEMINI_API_KEY in Secrets for live Gemini replies"
+                note = "Knowledge Base mode • Add GEMINI_API_KEY in AI Studio Secrets for live Gemini 2.5 Flash replies"
             )
         }
 
@@ -80,7 +79,7 @@ class GeminiRestAiRepository : AiRepository {
             You are the official multilingual AI assistant for Magic Lock (magiclockdc.com), an Indian smart security lock brand partnered with New India Assurance.
             - Respond strictly in $languageLabel (language code: $languageCode).
             - Ground facts strictly in the provided Magic Lock Knowledge Base (/knowledge.php).
-            - Be concise, accurate, friendly, and practical for Dealers, Distributors, and Customers.
+            - Be concise, accurate, friendly, and practical for Dealers, Distributors, Telecallers, and Customers.
             - Share WhatsApp +91 9167320962 for direct human support.
             - Do not invent policy numbers, prices, or legal guarantees not present in the context.
         """.trimIndent()
@@ -119,19 +118,20 @@ class GeminiRestAiRepository : AiRepository {
 
         return@withContext try {
             val request = Request.Builder()
-                .url("$GEMINI_REST_URL?key=$apiKey")
+                .url(GEMINI_REST_URL)
                 .post(payload.toString().toRequestBody(jsonMediaType))
                 .header("Content-Type", "application/json")
+                .header("x-goog-api-key", apiKey)
                 .build()
 
             client.newCall(request).execute().use { response ->
                 val body = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
-                    Log.w(TAG, "Gemini REST HTTP ${response.code}: $body")
+                    Log.w(TAG, "Gemini REST HTTP ${response.code}")
                     return@use formatKnowledgeBaseFallback(
                         kbMatches = kbMatches,
                         languageLabel = languageLabel,
-                        note = "Showing verified Magic Lock Knowledge Base (HTTP ${response.code})"
+                        note = "Showing verified /knowledge.php guidance (HTTP ${response.code})"
                     )
                 }
                 val parsed = JSONObject(body)
@@ -155,16 +155,16 @@ class GeminiRestAiRepository : AiRepository {
                     formatKnowledgeBaseFallback(
                         kbMatches = kbMatches,
                         languageLabel = languageLabel,
-                        note = "Showing verified Magic Lock Knowledge Base"
+                        note = "Showing verified /knowledge.php guidance"
                     )
                 }
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Gemini REST unavailable; falling back to /knowledge.php matches", e)
+            Log.w(TAG, "Gemini REST unavailable")
             formatKnowledgeBaseFallback(
                 kbMatches = kbMatches,
                 languageLabel = languageLabel,
-                note = "Offline mode • Showing verified Magic Lock Knowledge Base"
+                note = "Offline fallback • Showing verified /knowledge.php results"
             )
         }
     }
@@ -176,7 +176,7 @@ class GeminiRestAiRepository : AiRepository {
     ): AiReplyResult {
         if (kbMatches.isEmpty()) {
             return AiReplyResult(
-                text = "I couldn't find an exact Knowledge Base match for that query right now. For instant assistance in $languageLabel, please message Magic Lock Support on WhatsApp at +91 9167320962 (Mon–Sat, 9:30 AM – 7:00 PM IST) or visit magiclockdc.com.",
+                text = "No matching Magic Lock Knowledge Base entry was returned for that query. For direct assistance in $languageLabel, message Magic Lock Support on WhatsApp at +91 9167320962 or visit magiclockdc.com.",
                 usedKnowledgeBaseFallback = true,
                 statusNote = note
             )
@@ -189,7 +189,7 @@ class GeminiRestAiRepository : AiRepository {
                 append("\n")
                 append(item.answer)
             }
-            append("\n\nNeed personal help? WhatsApp Magic Lock Support: +91 9167320962")
+            append("\n\nNeed human support? WhatsApp Magic Lock: +91 9167320962")
         }
         return AiReplyResult(
             text = formatted,

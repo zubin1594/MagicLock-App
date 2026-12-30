@@ -1,42 +1,38 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderZip
-import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PendingActions
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,288 +43,220 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.data.api.OrderItem
-import com.example.ui.components.BentoCard
-import com.example.ui.components.EmptyStateCard
-import com.example.ui.components.GlossyRedButton
-import com.example.ui.components.InrText
-import com.example.ui.components.SectionHeader
-import com.example.ui.components.SquareShape0
-import com.example.ui.components.SquareShape2
-import com.example.ui.components.StatusPill
-import com.example.ui.components.neoBrutalShadow
+import com.example.ui.components.ClayCard
+import com.example.ui.components.ClayEmptyStateCard
+import com.example.ui.components.ClayFilterChip
+import com.example.ui.components.ClayHeroShape
+import com.example.ui.components.ClayIconBadge
+import com.example.ui.components.ClayInputShape
+import com.example.ui.components.ClayPrimaryButton
+import com.example.ui.components.ClaySecondaryButton
+import com.example.ui.components.ClayStatusPill
+import com.example.ui.components.ClayTopHeader
+import com.example.ui.components.statusPillColors
 import com.example.ui.state.MainUiState
-import com.example.ui.theme.BrandTeal
-import com.example.ui.theme.BrutalBackdropScrim
-import com.example.ui.theme.BrutalBorder
-import com.example.ui.theme.BrutalBorderStrong
-import com.example.ui.theme.CharcoalHigh
-import com.example.ui.theme.CharcoalSurface
-import com.example.ui.theme.CoolGrey
-import com.example.ui.theme.GlossyRed
-import com.example.ui.theme.GlossyRedSoft
-import com.example.ui.theme.ModalOpaqueBg
-import com.example.ui.theme.NeonAqua
-import com.example.ui.theme.NeonAquaBright
-import com.example.ui.theme.NeonAquaSoft
-import com.example.ui.theme.PureWhite
-import com.example.ui.theme.StatusInfoFg
-import com.example.ui.theme.StatusWarnFg
-import com.example.ui.theme.TabularStyle
+import com.example.ui.theme.ClayCanvas
+import com.example.ui.theme.DeepTeal
+import com.example.ui.theme.ErrorCrimson
+import com.example.ui.theme.InkPrimary
+import com.example.ui.theme.InkSecondary
+import com.example.ui.theme.KpiNumberStyle
+import com.example.ui.theme.MonoCodeStyle
+import com.example.ui.theme.RoyalNavy
+import com.example.ui.theme.SoftBlueTint
+import com.example.ui.theme.SuccessGreen
+import com.example.ui.theme.WarmBrassDark
 import com.example.util.PlatformUtils
-import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Reports Tab (Stitch Tactile Clay):
+ * - Territory state strictly locked to `user.state`.
+ * - Multi-report download sheet: Sales, Insurance Regular, Insurance Renewed,
+ *   Pending Payments, Dealer Summary, and Download All.
+ */
 @Composable
 fun ReportsScreen(
     uiState: MainUiState,
+    onOpenAlerts: () -> Unit,
     onRenewOrder: (OrderItem) -> Unit,
     onToast: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val navPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val lockedState = uiState.user?.state?.takeIf { it.isNotBlank() } ?: "UNASSIGNED"
-    var insuranceFilter by remember { mutableStateOf("All") }
-    var paymentFilter by remember { mutableStateOf("All") }
+    val lockedState = uiState.user?.state?.ifBlank { "Assigned Territory" } ?: "Assigned Territory"
+
+    // Lock report scope to user's assigned state when orders specify a state
+    val stateOrders = remember(uiState.scopedOrders, lockedState) {
+        val exact = uiState.scopedOrders.filter {
+            it.customerState.isBlank() || it.customerState.equals(lockedState, ignoreCase = true)
+        }
+        exact
+    }
+
+    var filterMode by remember { mutableStateOf("All") }
     var showDownloadSheet by remember { mutableStateOf(false) }
 
-    // Locked strictly to the logged-in user's assigned state from live /api/v1/auth.php
-    val stateLockedOrders = remember(uiState.scopedOrders, lockedState) {
-        if (lockedState == "UNASSIGNED") uiState.scopedOrders
-        else uiState.scopedOrders.filter { it.customerState.equals(lockedState, ignoreCase = true) }
-    }
-    val filtered = remember(stateLockedOrders, insuranceFilter, paymentFilter) {
-        stateLockedOrders.filter { o ->
-            (insuranceFilter == "All" || o.insuranceType.equals(insuranceFilter, true)) &&
-                (paymentFilter == "All" || o.paymentStatus.equals(paymentFilter, true))
+    val regularPolicies = remember(stateOrders) { stateOrders.filter { it.insuranceType.equals("Regular", true) } }
+    val renewedPolicies = remember(stateOrders) { stateOrders.filter { it.insuranceType.equals("Renewed", true) } }
+    val pendingOrders = remember(stateOrders) { stateOrders.filter { !it.paymentStatus.equals("Paid", true) } }
+
+    val visibleOrders = remember(stateOrders, filterMode) {
+        when (filterMode) {
+            "Regular" -> stateOrders.filter { it.insuranceType.equals("Regular", true) }
+            "Renewed" -> stateOrders.filter { it.insuranceType.equals("Renewed", true) }
+            "Pending" -> stateOrders.filter { !it.paymentStatus.equals("Paid", true) }
+            else -> stateOrders
         }
     }
-    val revenue = remember(filtered) { filtered.sumOf { it.amountCharged } }
-    val renewedCount = remember(filtered) { filtered.count { it.insuranceType.equals("Renewed", true) } }
 
-    LazyColumn(
+    Box(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 116.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentAlignment = Alignment.TopCenter
     ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "REPORTS & EXPORT",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = PureWhite,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.6.sp
-                    )
-                    Text(
-                        "SCOPED TO ASSIGNED STATE",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = CoolGrey
-                    )
-                }
-                Spacer(Modifier.width(10.dp))
-                GlossyRedButton(
-                    text = "EXPORT",
-                    icon = Icons.Rounded.Download,
-                    onClick = { showDownloadSheet = true },
-                    testTag = "download_reports_button"
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 640.dp),
+            contentPadding = PaddingValues(bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                ClayTopHeader(
+                    title = "Reports & Exports",
+                    subtitle = "Territory locked to $lockedState",
+                    unreadCount = uiState.unreadBroadcastCount,
+                    onBellClick = onOpenAlerts
                 )
             }
-        }
 
-        // Locked State Block (non-editable)
-        item {
-            BentoCard(
-                containerColor = NeonAquaSoft,
-                borderColor = NeonAqua,
-                shadowOffset = 3.dp
-            ) {
+            // Locked State Banner + Multi-Report Export Hero Card
+            item {
+                ClayCard(
+                    shape = ClayHeroShape,
+                    elevation = 14.dp,
+                    contentPadding = PaddingValues(20.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                ) {
+                    Surface(
+                        shape = ClayInputShape,
+                        color = SoftBlueTint
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lock,
+                                contentDescription = "State locked",
+                                tint = RoyalNavy,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "State Locked: $lockedState",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = RoyalNavy,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = PlatformUtils.formatInr(stateOrders.sumOf { it.amountCharged }),
+                        style = KpiNumberStyle,
+                        color = RoyalNavy,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${stateOrders.size} Orders · ${regularPolicies.size} Regular · ${renewedPolicies.size} Renewed · ${pendingOrders.size} Pending",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkSecondary
+                    )
+
+                    Spacer(Modifier.height(16.dp))
+                    ClayPrimaryButton(
+                        text = "Download Reports",
+                        icon = Icons.Rounded.Download,
+                        onClick = { showDownloadSheet = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "open_multi_report_sheet"
+                    )
+                }
+            }
+
+            // Filter Chips
+            item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        .padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .background(BrandTeal, SquareShape2)
-                            .border(2.dp, NeonAqua, SquareShape2),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Rounded.Lock,
-                            contentDescription = "State locked",
-                            tint = PureWhite,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "ASSIGNED STATE: ${lockedState.uppercase(Locale.US)}",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = NeonAquaBright,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            "Locked to your account profile — cannot switch states",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = CoolGrey
+                    listOf("All", "Regular", "Renewed", "Pending").forEach { tab ->
+                        ClayFilterChip(
+                            label = tab,
+                            selected = filterMode == tab,
+                            onClick = { filterMode = tab },
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
             }
-        }
 
-        // Brutalist Trio Summary Strip
-        item {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                SummaryBrutalCard(
-                    label = "REVENUE",
-                    value = PlatformUtils.formatInr(revenue),
-                    accent = NeonAqua,
-                    modifier = Modifier.weight(1.35f)
-                )
-                SummaryBrutalCard(
-                    label = "RECORDS",
-                    value = "${filtered.size}",
-                    accent = StatusInfoFg,
-                    modifier = Modifier.weight(0.85f)
-                )
-                SummaryBrutalCard(
-                    label = "RENEWED",
-                    value = "$renewedCount",
-                    accent = GlossyRed,
-                    modifier = Modifier.weight(0.85f)
-                )
-            }
-        }
-
-        // Square Filter Controls (Insurance Type & Payment Status)
-        item {
-            BentoCard(borderColor = BrutalBorderStrong, shadowOffset = 3.dp) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        "INSURANCE TYPE",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = CoolGrey,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp
+            if (visibleOrders.isEmpty()) {
+                item {
+                    ClayEmptyStateCard(
+                        icon = Icons.Rounded.Assessment,
+                        title = "No matching records in $lockedState",
+                        subtitle = "Live order and insurance policy records for your state will populate here.",
+                        modifier = Modifier.padding(horizontal = 20.dp)
                     )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        listOf("All", "Regular", "Renewed").forEach { item ->
-                            BrutalFilterButton(
-                                label = item,
-                                selected = insuranceFilter == item,
-                                accent = StatusInfoFg,
-                                modifier = Modifier.weight(1f),
-                                onClick = { insuranceFilter = item }
-                            )
-                        }
-                    }
-                    Text(
-                        "PAYMENT STATUS",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = CoolGrey,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        listOf("All", "Paid", "Pending", "Partial").forEach { item ->
-                            BrutalFilterButton(
-                                label = item,
-                                selected = paymentFilter == item,
-                                accent = NeonAquaBright,
-                                modifier = Modifier.weight(1f),
-                                onClick = { paymentFilter = item }
-                            )
-                        }
-                    }
                 }
-            }
-        }
-
-        item {
-            SectionHeader(
-                title = "State Ledger (${filtered.size})",
-                accentColor = NeonAqua
-            )
-        }
-
-        if (filtered.isEmpty()) {
-            item {
-                EmptyStateCard(
-                    title = "NO MATCHING RECORDS",
-                    subtitle = if (stateLockedOrders.isEmpty()) {
-                        "No live orders recorded in $lockedState yet."
-                    } else {
-                        "Adjust the insurance or payment filters above."
-                    },
-                    icon = Icons.Rounded.Assessment,
-                    accentColor = NeonAqua
-                )
-            }
-        } else {
-            items(filtered, key = { it.id }) { order ->
-                BentoCard(
-                    borderColor = BrutalBorderStrong,
-                    shadowOffset = 3.dp,
-                    onClick = { onRenewOrder(order) }
-                ) {
-                    Row(
+            } else {
+                items(visibleOrders, key = { it.id }) { order ->
+                    val (pillBg, pillFg) = statusPillColors(order.paymentStatus)
+                    ClayCard(
+                        elevation = 10.dp,
+                        contentPadding = PaddingValues(16.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(horizontal = 20.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                "${order.orderNumber} • ${order.customerName.uppercase(Locale.US)}",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = PureWhite,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                "${order.productName} (${order.customerCity})",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = CoolGrey,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                StatusPill(order.paymentStatus)
-                                StatusPill(order.insuranceType)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(order.customerName, style = MaterialTheme.typography.titleMedium, color = InkPrimary, fontWeight = FontWeight.Bold)
+                                Text("${order.orderNumber} · ${order.insuranceType}", style = MonoCodeStyle, color = InkSecondary)
                             }
+                            ClayStatusPill(text = order.paymentStatus, backgroundColor = pillBg, contentColor = pillFg)
                         }
-                        Spacer(Modifier.width(10.dp))
-                        InrText(order.amountCharged, fontSize = 16, color = NeonAquaBright)
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = PlatformUtils.formatInr(order.amountCharged),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = RoyalNavy,
+                                fontWeight = FontWeight.Bold
+                            )
+                            ClaySecondaryButton(
+                                text = "Renew",
+                                icon = Icons.Rounded.Shield,
+                                contentColor = DeepTeal,
+                                onClick = { onRenewOrder(order) }
+                            )
+                        }
                     }
                 }
             }
@@ -336,334 +264,233 @@ fun ReportsScreen(
     }
 
     if (showDownloadSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showDownloadSheet = false },
-            containerColor = ModalOpaqueBg,
-            scrimColor = BrutalBackdropScrim,
-            shape = SquareShape0,
-            dragHandle = {
-                Box(
-                    modifier = Modifier
-                        .padding(top = 12.dp, bottom = 6.dp)
-                        .width(48.dp)
-                        .height(4.dp)
-                        .background(NeonAqua)
-                )
-            }
+        MultiReportDownloadSheet(
+            stateLabel = lockedState,
+            allOrders = stateOrders,
+            regularOrders = regularPolicies,
+            renewedOrders = renewedPolicies,
+            pendingOrders = pendingOrders,
+            dealers = uiState.dealers,
+            isDistributor = uiState.isDistributorOrAdmin,
+            onDismiss = { showDownloadSheet = false },
+            onToast = onToast
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MultiReportDownloadSheet(
+    stateLabel: String,
+    allOrders: List<OrderItem>,
+    regularOrders: List<OrderItem>,
+    renewedOrders: List<OrderItem>,
+    pendingOrders: List<OrderItem>,
+    dealers: List<com.example.data.api.UserProfile>,
+    isDistributor: Boolean,
+    onDismiss: () -> Unit,
+    onToast: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = ClayCanvas
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(ModalOpaqueBg)
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = navPad + 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        "DOWNLOAD REPORTS",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = PureWhite,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.6.sp
-                    )
-                    Text(
-                        "Export $lockedState live records in CSV or PDF format.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = CoolGrey
-                    )
-                }
+            Text(
+                text = "Download Reports ($stateLabel)",
+                style = MaterialTheme.typography.headlineMedium,
+                color = InkPrimary,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Choose an individual report or export all files at once.",
+                style = MaterialTheme.typography.bodySmall,
+                color = InkSecondary
+            )
 
-                // 1. Full Sales & Orders Report (CSV / PDF)
-                ReportDownloadOptionCard(
-                    title = "Full Sales & Orders Report",
-                    subtitle = "${filtered.size} orders • ${PlatformUtils.formatInr(revenue)}",
-                    icon = Icons.Rounded.ReceiptLong,
-                    accent = NeonAqua,
-                    onCsv = {
-                        val ok = PlatformUtils.exportOrdersCsvAndShare(context, filtered, lockedState)
-                        onToast(if (ok) "SALES CSV EXPORTED" else "EXPORT FAILED")
-                        showDownloadSheet = false
-                    },
-                    onPdf = {
-                        val ok = PlatformUtils.exportTablePdfAndShare(
-                            context = context,
-                            title = "Magic Lock Sales Report",
-                            subtitle = "State: $lockedState (${filtered.size} orders)",
-                            headers = listOf("Order", "Customer", "Product", "Status", "Amount"),
-                            rows = filtered.map {
-                                listOf(
-                                    it.orderNumber,
-                                    it.customerName,
-                                    it.productName,
-                                    it.paymentStatus,
-                                    PlatformUtils.formatInr(it.amountCharged)
-                                )
-                            },
-                            filePrefix = "magiclock_sales"
-                        )
-                        onToast(if (ok) "SALES PDF EXPORTED" else "EXPORT FAILED")
-                        showDownloadSheet = false
-                    }
-                )
-
-                // 2. Insurance Policies Report (CSV / PDF)
-                ReportDownloadOptionCard(
-                    title = "Insurance Policies Report",
-                    subtitle = "Regular vs. Renewed ($renewedCount renewed)",
-                    icon = Icons.Rounded.Shield,
-                    accent = StatusInfoFg,
-                    onCsv = {
-                        val ok = PlatformUtils.exportInsuranceCsvAndShare(context, filtered, lockedState)
-                        onToast(if (ok) "INSURANCE CSV EXPORTED" else "EXPORT FAILED")
-                        showDownloadSheet = false
-                    },
-                    onPdf = {
-                        val ok = PlatformUtils.exportTablePdfAndShare(
-                            context = context,
-                            title = "Magic Lock Insurance Policies",
-                            subtitle = "Regular vs Renewed • $lockedState",
-                            headers = listOf("Policy", "Type", "Customer", "Cover", "Valid Till"),
-                            rows = filtered.map {
-                                listOf(
-                                    it.policyNumber,
-                                    it.insuranceType,
-                                    it.customerName,
-                                    PlatformUtils.formatInr(it.coverageAmount),
-                                    it.endDate
-                                )
-                            },
-                            filePrefix = "magiclock_insurance"
-                        )
-                        onToast(if (ok) "INSURANCE PDF EXPORTED" else "EXPORT FAILED")
-                        showDownloadSheet = false
-                    }
-                )
-
-                // 3. Pending Payments Report (CSV)
-                ReportDownloadOptionCard(
-                    title = "Pending Payments Report",
-                    subtitle = "${filtered.count { !it.paymentStatus.equals("Paid", true) }} unpaid/partial orders",
-                    icon = Icons.Rounded.PendingActions,
-                    accent = StatusWarnFg,
-                    onCsv = {
-                        val ok = PlatformUtils.exportPendingCsvAndShare(context, filtered, lockedState)
-                        onToast(if (ok) "PENDING PAYMENTS CSV EXPORTED" else "EXPORT FAILED")
-                        showDownloadSheet = false
-                    },
-                    onPdf = null
-                )
-
-                // 4. Dealer-wise Performance Summary (CSV — Distributors only)
-                if (uiState.isDistributorOrAdmin) {
-                    ReportDownloadOptionCard(
-                        title = "Dealer-wise Performance Summary",
-                        subtitle = "${uiState.dealers.size} assigned sub-dealers",
-                        icon = Icons.Rounded.Group,
-                        accent = GlossyRed,
-                        onCsv = {
-                            val ok = PlatformUtils.exportDealerSummaryCsvAndShare(
-                                context,
-                                stateLockedOrders,
-                                uiState.dealers
-                            )
-                            onToast(if (ok) "DEALER SUMMARY CSV EXPORTED" else "EXPORT FAILED")
-                            showDownloadSheet = false
+            ReportDownloadRow(
+                title = "Sales Report",
+                subtitle = "${allOrders.size} total orders · CSV & PDF",
+                icon = Icons.Rounded.ReceiptLong,
+                badgeColor = RoyalNavy,
+                onCsv = {
+                    val ok = PlatformUtils.exportOrdersCsvAndShare(context, allOrders, stateLabel)
+                    onToast(if (ok) "Sales CSV ready" else "Export failed")
+                },
+                onPdf = {
+                    val ok = PlatformUtils.exportTablePdfAndShare(
+                        context = context,
+                        title = "Magic Lock Sales Report",
+                        subtitle = "State: $stateLabel",
+                        headers = listOf("Order", "Customer", "Product", "Mode", "Amount"),
+                        rows = allOrders.map {
+                            listOf(it.orderNumber, it.customerName, it.productName, it.paymentMode, PlatformUtils.formatInr(it.amountCharged))
                         },
-                        onPdf = null
+                        filePrefix = "magiclock_sales"
                     )
+                    onToast(if (ok) "Sales PDF ready" else "Export failed")
                 }
+            )
 
-                // 5. Batch Export All Reports
-                GlossyRedButton(
-                    text = "DOWNLOAD ALL REPORTS (BATCH CSV)",
-                    icon = Icons.Rounded.FolderZip,
-                    modifier = Modifier.fillMaxWidth(),
-                    testTag = "download_all_reports_button",
-                    onClick = {
-                        val ok = PlatformUtils.exportAllReportsBatch(
+            ReportDownloadRow(
+                title = "Insurance — Regular",
+                subtitle = "${regularOrders.size} regular policies",
+                icon = Icons.Rounded.Shield,
+                badgeColor = DeepTeal,
+                onCsv = {
+                    val ok = PlatformUtils.exportInsuranceCsvAndShare(context, regularOrders, "Regular", stateLabel)
+                    onToast(if (ok) "Regular Insurance CSV ready" else "Export failed")
+                },
+                onPdf = {
+                    val ok = PlatformUtils.exportTablePdfAndShare(
+                        context = context,
+                        title = "Insurance Report (Regular)",
+                        subtitle = "State: $stateLabel",
+                        headers = listOf("Policy", "Customer", "Order", "Valid Till", "Status"),
+                        rows = regularOrders.map {
+                            listOf(it.policyNumber, it.customerName, it.orderNumber, it.endDate, it.paymentStatus)
+                        },
+                        filePrefix = "magiclock_insurance_regular"
+                    )
+                    onToast(if (ok) "Regular Insurance PDF ready" else "Export failed")
+                }
+            )
+
+            ReportDownloadRow(
+                title = "Insurance — Renewed",
+                subtitle = "${renewedOrders.size} renewed policies",
+                icon = Icons.Rounded.Shield,
+                badgeColor = SuccessGreen,
+                onCsv = {
+                    val ok = PlatformUtils.exportInsuranceCsvAndShare(context, renewedOrders, "Renewed", stateLabel)
+                    onToast(if (ok) "Renewed Insurance CSV ready" else "Export failed")
+                },
+                onPdf = {
+                    val ok = PlatformUtils.exportTablePdfAndShare(
+                        context = context,
+                        title = "Insurance Report (Renewed)",
+                        subtitle = "State: $stateLabel",
+                        headers = listOf("Policy", "Customer", "Order", "Valid Till", "Status"),
+                        rows = renewedOrders.map {
+                            listOf(it.policyNumber, it.customerName, it.orderNumber, it.endDate, it.paymentStatus)
+                        },
+                        filePrefix = "magiclock_insurance_renewed"
+                    )
+                    onToast(if (ok) "Renewed Insurance PDF ready" else "Export failed")
+                }
+            )
+
+            ReportDownloadRow(
+                title = "Pending Payments",
+                subtitle = "${pendingOrders.size} unpaid orders",
+                icon = Icons.Rounded.PendingActions,
+                badgeColor = WarmBrassDark,
+                onCsv = {
+                    val ok = PlatformUtils.exportPendingCsvAndShare(context, pendingOrders, stateLabel)
+                    onToast(if (ok) "Pending Payments CSV ready" else "Export failed")
+                },
+                onPdf = {
+                    val ok = PlatformUtils.exportTablePdfAndShare(
+                        context = context,
+                        title = "Pending Payments Report",
+                        subtitle = "State: $stateLabel",
+                        headers = listOf("Order", "Customer", "Phone", "Mode", "Due"),
+                        rows = pendingOrders.map {
+                            listOf(it.orderNumber, it.customerName, it.customerPhone, it.paymentMode, PlatformUtils.formatInr(it.amountCharged))
+                        },
+                        filePrefix = "magiclock_pending"
+                    )
+                    onToast(if (ok) "Pending Payments PDF ready" else "Export failed")
+                }
+            )
+
+            if (isDistributor) {
+                ReportDownloadRow(
+                    title = "Dealer Summary",
+                    subtitle = "${dealers.size} sub-dealers in network",
+                    icon = Icons.Rounded.Groups,
+                    badgeColor = ErrorCrimson,
+                    onCsv = {
+                        val ok = PlatformUtils.exportDealerSummaryCsvAndShare(context, allOrders, dealers)
+                        onToast(if (ok) "Dealer Summary CSV ready" else "Export failed")
+                    },
+                    onPdf = {
+                        val grouped = allOrders.groupBy { it.createdBy }
+                        val ok = PlatformUtils.exportTablePdfAndShare(
                             context = context,
-                            orders = filtered,
-                            dealers = uiState.dealers,
-                            stateLabel = lockedState,
-                            includeDealers = uiState.isDistributorOrAdmin
+                            title = "Dealer Network Summary",
+                            subtitle = "State: $stateLabel",
+                            headers = listOf("Dealer", "Code", "City", "Orders", "Revenue"),
+                            rows = dealers.map { d ->
+                                val list = grouped[d.id].orEmpty()
+                                listOf(d.fullName, d.userCode, d.city, list.size.toString(), PlatformUtils.formatInr(list.sumOf { it.amountCharged }))
+                            },
+                            filePrefix = "magiclock_dealer_summary"
                         )
-                        onToast(if (ok) "ALL REPORTS BUNDLED FOR SHARING" else "BATCH EXPORT FAILED")
-                        showDownloadSheet = false
+                        onToast(if (ok) "Dealer Summary PDF ready" else "Export failed")
                     }
                 )
             }
+
+            Spacer(Modifier.height(4.dp))
+            ClayPrimaryButton(
+                text = "Download All Reports",
+                icon = Icons.Rounded.FolderZip,
+                onClick = {
+                    val ok = PlatformUtils.exportAllReportsBatch(
+                        context = context,
+                        orders = allOrders,
+                        dealers = dealers,
+                        stateLabel = stateLabel,
+                        includeDealers = isDistributor
+                    )
+                    onToast(if (ok) "All reports bundled for download/share" else "Export failed")
+                    onDismiss()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "download_all_reports_button"
+            )
         }
     }
 }
 
 @Composable
-private fun ReportDownloadOptionCard(
+private fun ReportDownloadRow(
     title: String,
     subtitle: String,
     icon: ImageVector,
-    accent: Color,
+    badgeColor: Color,
     onCsv: () -> Unit,
-    onPdf: (() -> Unit)?
+    onPdf: () -> Unit
 ) {
-    Surface(
-        shape = SquareShape2,
-        color = CharcoalSurface,
-        border = BorderStroke(2.dp, accent.copy(alpha = 0.7f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .neoBrutalShadow(3.dp, 3.dp, Color.Black)
-    ) {
+    ClayCard(elevation = 6.dp, contentPadding = PaddingValues(14.dp), modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .background(CharcoalHigh, SquareShape2)
-                    .border(2.dp, accent, SquareShape2),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    title.uppercase(Locale.US),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = PureWhite,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = CoolGrey,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                ClayIconBadge(icon = icon, backgroundColor = badgeColor, size = 38.dp)
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text(title, style = MaterialTheme.typography.titleSmall, color = InkPrimary, fontWeight = FontWeight.Bold)
+                    Text(subtitle, style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Surface(
-                    modifier = Modifier
-                        .height(48.dp)
-                        .clickable(onClick = onCsv),
-                    shape = SquareShape2,
-                    color = CharcoalHigh,
-                    border = BorderStroke(2.dp, accent)
-                ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            "CSV",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = accent,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                }
-                if (onPdf != null) {
-                    Surface(
-                        modifier = Modifier
-                            .height(48.dp)
-                            .clickable(onClick = onPdf),
-                        shape = SquareShape2,
-                        color = accent,
-                        border = BorderStroke(2.dp, PureWhite.copy(alpha = 0.2f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.PictureAsPdf,
-                                contentDescription = null,
-                                tint = if (accent == GlossyRed) PureWhite else Color.Black,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                "PDF",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (accent == GlossyRed) PureWhite else Color.Black,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                    }
-                }
+                ClaySecondaryButton(text = "CSV", icon = Icons.Rounded.TableChart, onClick = onCsv)
+                ClaySecondaryButton(text = "PDF", icon = Icons.Rounded.PictureAsPdf, contentColor = DeepTeal, onClick = onPdf)
             }
-        }
-    }
-}
-
-@Composable
-private fun SummaryBrutalCard(
-    label: String,
-    value: String,
-    accent: Color,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier
-            .padding(end = 3.dp, bottom = 3.dp)
-            .neoBrutalShadow(3.dp, 3.dp, Color.Black),
-        shape = SquareShape2,
-        color = if (accent == GlossyRed) GlossyRedSoft else CharcoalSurface,
-        border = BorderStroke(2.dp, accent)
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-                label,
-                style = MaterialTheme.typography.labelSmall,
-                color = accent,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.8.sp
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                value,
-                style = TabularStyle.copy(
-                    fontSize = 16.sp,
-                    color = PureWhite,
-                    fontWeight = FontWeight.ExtraBold
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun BrutalFilterButton(
-    label: String,
-    selected: Boolean,
-    accent: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = modifier
-            .height(48.dp)
-            .clickable(onClick = onClick),
-        shape = SquareShape2,
-        color = if (selected) accent else CharcoalHigh,
-        border = BorderStroke(2.dp, if (selected) PureWhite.copy(alpha = 0.4f) else BrutalBorder)
-    ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
-            Text(
-                label.uppercase(Locale.US),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (selected) Color.Black else CoolGrey,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1
-            )
         }
     }
 }

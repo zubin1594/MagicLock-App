@@ -44,10 +44,33 @@ object PlatformUtils {
 
     fun formatInr(amount: Double): String = inrFormat.format(amount)
 
+    fun nowIsoTimestamp(): String =
+        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+
+    fun nowDisplayTime(): String =
+        SimpleDateFormat("dd MMM, hh:mm a", Locale.US).format(Date())
+
     fun openUrl(context: Context, url: String) {
+        val trimmed = url.trim()
+        if (trimmed.isEmpty()) return
+        val safeUrl = when {
+            trimmed.startsWith("https://", ignoreCase = true) -> trimmed
+            trimmed.startsWith("http://", ignoreCase = true) -> trimmed
+            else -> return // Reject unsafe URI schemes (javascript:, file:, content:, etc.)
+        }
         runCatching {
-            val safeUrl = if (url.startsWith("http://") || url.startsWith("https://")) url else "https://$url"
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }
+    }
+
+    fun openDialer(context: Context, phone: String) {
+        val digits = phone.filter { it.isDigit() || it == '+' }
+        if (digits.isBlank()) return
+        runCatching {
+            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$digits")).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
@@ -57,6 +80,7 @@ object PlatformUtils {
     fun openWhatsApp(context: Context, phone: String = ApiConfig.COMPANY_WHATSAPP, message: String) {
         runCatching {
             val digits = phone.filter { it.isDigit() }
+            if (digits.isBlank()) return
             val withCountry = if (digits.length == 10) "91$digits" else digits
             val encoded = URLEncoder.encode(message, "UTF-8")
             val uri = Uri.parse("https://wa.me/$withCountry?text=$encoded")
@@ -82,14 +106,19 @@ object PlatformUtils {
         return runCatching {
             val uri = Uri.parse(uriString)
             val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
-            // Limit encoded payload size safely (~1.5 MB raw)
             if (bytes.size > 1_500_000) null else Base64.encodeToString(bytes, Base64.NO_WRAP)
         }.getOrNull()
     }
 
     private fun escCsv(v: String) = "\"${v.replace("\"", "\"\"")}\""
 
-    private fun writeFileAndShare(context: Context, fileName: String, mimeType: String, subject: String, writer: (File) -> Unit): Boolean {
+    private fun writeFileAndShare(
+        context: Context,
+        fileName: String,
+        mimeType: String,
+        subject: String,
+        writer: (File) -> Unit
+    ): Boolean {
         return runCatching {
             val dir = File(context.cacheDir, "exports").apply { mkdirs() }
             val file = File(dir, fileName)
@@ -170,15 +199,15 @@ object PlatformUtils {
             context,
             "magiclock_sales_${stateLabel.replace(" ", "_")}_${System.currentTimeMillis()}.csv",
             "text/csv",
-            "Full Sales & Orders Report ($stateLabel)"
+            "Sales Report ($stateLabel)"
         ) { it.writeText(buildSalesCsv(orders)) }
 
-    fun exportInsuranceCsvAndShare(context: Context, orders: List<OrderItem>, stateLabel: String): Boolean =
+    fun exportInsuranceCsvAndShare(context: Context, orders: List<OrderItem>, label: String, stateLabel: String): Boolean =
         writeFileAndShare(
             context,
-            "magiclock_insurance_${stateLabel.replace(" ", "_")}_${System.currentTimeMillis()}.csv",
+            "magiclock_insurance_${label.lowercase(Locale.US)}_${stateLabel.replace(" ", "_")}_${System.currentTimeMillis()}.csv",
             "text/csv",
-            "Insurance Policies Report ($stateLabel)"
+            "Insurance $label Report ($stateLabel)"
         ) { it.writeText(buildInsuranceCsv(orders)) }
 
     fun exportPendingCsvAndShare(context: Context, orders: List<OrderItem>, stateLabel: String): Boolean =
@@ -194,7 +223,7 @@ object PlatformUtils {
             context,
             "magiclock_dealer_summary_${System.currentTimeMillis()}.csv",
             "text/csv",
-            "Dealer-wise Performance Summary"
+            "Dealer Summary Report"
         ) { it.writeText(buildDealerSummaryCsv(orders, dealers)) }
 
     fun exportTablePdfAndShare(
@@ -217,7 +246,7 @@ object PlatformUtils {
         var page = doc.startPage(pageInfo)
         var canvas = page.canvas
 
-        val headerBg = Paint().apply { color = 0xFF00635D.toInt() }
+        val headerBg = Paint().apply { color = 0xFF002555.toInt() }
         val titlePaint = Paint().apply {
             color = 0xFFFFFFFF.toInt()
             textSize = 18f
@@ -225,23 +254,23 @@ object PlatformUtils {
             isAntiAlias = true
         }
         val subPaint = Paint().apply {
-            color = 0xFFDCFBF8.toInt()
+            color = 0xFFD8E2FF.toInt()
             textSize = 10f
             isAntiAlias = true
         }
         val colPaint = Paint().apply {
-            color = 0xFF004B46.toInt()
+            color = 0xFF002555.toInt()
             textSize = 9f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             isAntiAlias = true
         }
         val rowPaint = Paint().apply {
-            color = 0xFF0F1F2E.toInt()
+            color = 0xFF1A1B1F.toInt()
             textSize = 8.5f
             isAntiAlias = true
         }
         val linePaint = Paint().apply {
-            color = 0xFFD9E6E5.toInt()
+            color = 0xFFE3E2E7.toInt()
             strokeWidth = 1f
         }
 
@@ -301,11 +330,15 @@ object PlatformUtils {
             val stamp = System.currentTimeMillis()
             val files = mutableListOf<File>()
 
-            File(dir, "1_sales_orders_$stamp.csv").apply { writeText(buildSalesCsv(orders)) }.also { files.add(it) }
-            File(dir, "2_insurance_policies_$stamp.csv").apply { writeText(buildInsuranceCsv(orders)) }.also { files.add(it) }
-            File(dir, "3_pending_payments_$stamp.csv").apply { writeText(buildPendingCsv(orders)) }.also { files.add(it) }
+            val regular = orders.filter { it.insuranceType.equals("Regular", true) }
+            val renewed = orders.filter { it.insuranceType.equals("Renewed", true) }
+
+            File(dir, "1_sales_$stamp.csv").apply { writeText(buildSalesCsv(orders)) }.also { files.add(it) }
+            File(dir, "2_insurance_regular_$stamp.csv").apply { writeText(buildInsuranceCsv(regular)) }.also { files.add(it) }
+            File(dir, "3_insurance_renewed_$stamp.csv").apply { writeText(buildInsuranceCsv(renewed)) }.also { files.add(it) }
+            File(dir, "4_pending_payments_$stamp.csv").apply { writeText(buildPendingCsv(orders)) }.also { files.add(it) }
             if (includeDealers) {
-                File(dir, "4_dealer_summary_$stamp.csv").apply { writeText(buildDealerSummaryCsv(orders, dealers)) }.also { files.add(it) }
+                File(dir, "5_dealer_summary_$stamp.csv").apply { writeText(buildDealerSummaryCsv(orders, dealers)) }.also { files.add(it) }
             }
 
             val uris = ArrayList(files.map { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it) })
@@ -340,16 +373,16 @@ object PlatformUtils {
                 cont.invokeOnCancellation { cts.cancel() }
             } ?: return@runCatching null
 
-            var city = "Mumbai"
-            var state = "Maharashtra"
+            var city = ""
+            var state = ""
             var addressLabel = "${String.format(Locale.US, "%.4f", loc.latitude)}, ${String.format(Locale.US, "%.4f", loc.longitude)}"
             runCatching {
                 @Suppress("DEPRECATION")
                 val addresses = Geocoder(context, Locale.getDefault()).getFromLocation(loc.latitude, loc.longitude, 1)
                 val first = addresses?.firstOrNull()
                 if (first != null) {
-                    city = first.locality ?: first.subAdminArea ?: city
-                    state = first.adminArea ?: state
+                    city = first.locality ?: first.subAdminArea ?: ""
+                    state = first.adminArea ?: ""
                     addressLabel = first.getAddressLine(0) ?: addressLabel
                 }
             }

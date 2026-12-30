@@ -1,3 +1,18 @@
 <resources>
     <string name="app_name">Magic Lock</string>
+    <string name="tagline_brand">magiclockdc.com • Smart Security &amp; Assurance</string>
+    <string name="sign_in">Sign In</string>
+    <string name="continue_as_guest">Continue as Guest Customer</string>
+    <string name="email_label">Email Address</string>
+    <string name="password_label">Password</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_reports">Reports</string>
+    <string name="nav_ai">AI</string>
+    <string name="nav_profile">Profile</string>
+    <string name="nav_leads">Leads</string>
+    <string name="nav_followups">Follow-ups</string>
+    <string name="gps_required_title">Location Access Required</string>
+    <string name="gps_required_desc">Magic Lock requires Precise Location (ACCESS_FINE_LOCATION) to verify territory coverage and record automatic background check-ins.</string>
+    <string name="grant_location">Allow Precise Location</string>
+    <string name="open_settings">Open App Settings</string>
 </resources>

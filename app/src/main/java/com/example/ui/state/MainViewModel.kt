@@ -8,10 +8,17 @@ import com.example.data.api.ApiClient
 import com.example.data.api.BroadcastItem
 import com.example.data.api.CreateOrderRequest
 import com.example.data.api.CreateOrderResponse
+import com.example.data.api.CreateServiceRequest
+import com.example.data.api.GuestRenewInsuranceRequest
+import com.example.data.api.GuestRenewInsuranceResponse
+import com.example.data.api.GuestWarrantyRequest
+import com.example.data.api.GuestWarrantyResponse
 import com.example.data.api.KnowledgeItem
+import com.example.data.api.LeadItem
 import com.example.data.api.LocationPingRequest
 import com.example.data.api.OrderItem
 import com.example.data.api.ProductItem
+import com.example.data.api.RenewOrderResponse
 import com.example.data.api.UpdateProfileRequest
 import com.example.data.api.UserProfile
 import com.example.data.local.SessionStore
@@ -28,8 +35,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-const val TEMP_PREVIEW_TOKEN = "TEMP_LOCAL_PREVIEW_TOKEN"
-
 data class AiLanguageOption(val code: String, val label: String, val nativeName: String)
 
 val SUPPORTED_AI_LANGUAGES = listOf(
@@ -38,7 +43,7 @@ val SUPPORTED_AI_LANGUAGES = listOf(
     AiLanguageOption("mr", "Marathi", "मराठी"),
     AiLanguageOption("gu", "Gujarati", "ગુજરાતી"),
     AiLanguageOption("ta", "Tamil", "தமிழ்"),
-    AiLanguageOption("hinglish", "Hinglish", "HINGLISH")
+    AiLanguageOption("hinglish", "Hinglish", "Hinglish")
 )
 
 data class ChatMessage(
@@ -66,6 +71,7 @@ data class MainUiState(
     val orders: List<OrderItem> = emptyList(),
     val dealers: List<UserProfile> = emptyList(),
     val broadcasts: List<BroadcastItem> = emptyList(),
+    val leads: List<LeadItem> = emptyList(),
     val scopeFilter: String = "ALL", // ALL, DIRECT, or dealer userId string
     val lastCreatedOrder: CreateOrderResponse? = null,
     val selectedAiLanguage: AiLanguageOption = SUPPORTED_AI_LANGUAGES.first(),
@@ -74,16 +80,17 @@ data class MainUiState(
         ChatMessage(
             id = "welcome",
             isUser = false,
-            text = "MAGIC LOCK AI ONLINE. Ask about New India Assurance policies, warranty claims, installations, or orders in English, Hindi, Marathi, Gujarati, Tamil, or Hinglish."
+            text = "Hello! I am the Magic Lock AI Assistant grounded in magiclockdc.com Knowledge Base. Ask about products, warranty registration, New India Assurance policies, or installation in English, Hindi, Marathi, Gujarati, Tamil, or Hinglish."
         )
     )
 ) {
     val user: UserProfile? get() = session.user
-    val isTempPreview: Boolean get() = session.token == TEMP_PREVIEW_TOKEN
     val isAuthenticated: Boolean get() = !session.token.isNullOrBlank() && session.user != null
+    val isTelecaller: Boolean get() = user?.role.equals("Telecaller", ignoreCase = true)
     val isDistributorOrAdmin: Boolean
         get() = user?.role.equals("Distributor", true) || user?.role.equals("Admin", true)
     val unreadBroadcastCount: Int get() = broadcasts.count { !it.isRead }
+
     val scopedOrders: List<OrderItem>
         get() = when {
             !isDistributorOrAdmin || scopeFilter == "ALL" -> orders
@@ -91,9 +98,6 @@ data class MainUiState(
             else -> scopeFilter.toIntOrNull()?.let { id -> orders.filter { it.createdBy == id } } ?: orders
         }
 
-    /**
-     * Computes real monthly sales series directly from live orders returned by the API.
-     */
     val liveMonthlySales: List<Pair<String, Float>>
         get() {
             if (scopedOrders.isEmpty()) return emptyList()
@@ -103,8 +107,8 @@ data class MainUiState(
                 .groupBy { order ->
                     runCatching {
                         val d = inputFmt.parse(order.orderDate.take(10))
-                        if (d != null) labelFmt.format(d).uppercase(Locale.US) else order.orderDate.take(7)
-                    }.getOrDefault(order.orderDate.take(7).ifBlank { "NOW" })
+                        if (d != null) labelFmt.format(d) else order.orderDate.take(7)
+                    }.getOrDefault(order.orderDate.take(7).ifBlank { "Now" })
                 }
                 .entries
                 .take(6)
@@ -118,9 +122,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
     private val apiClient = ApiClient(
-        tokenProvider = { _uiState.value.session.token?.takeUnless { it == TEMP_PREVIEW_TOKEN } },
+        tokenProvider = { _uiState.value.session.token },
         onUnauthorized = {
-            if (_uiState.value.isTempPreview) return@ApiClient
             viewModelScope.launch {
                 sessionStore.clearSession()
                 _uiState.update {
@@ -129,6 +132,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         orders = emptyList(),
                         dealers = emptyList(),
                         broadcasts = emptyList(),
+                        leads = emptyList(),
                         toastMessage = "Session expired. Please sign in again."
                     )
                 }
@@ -150,28 +154,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val wasAuth = _uiState.value.isAuthenticated
                 _uiState.update { it.copy(session = stored, isBootstrapped = true) }
                 val nowAuth = !stored.token.isNullOrBlank() && stored.user != null
-                val isTemp = stored.token == TEMP_PREVIEW_TOKEN
                 if (nowAuth && !wasAuth && stored.user != null) {
-                    if (isTemp) {
-                        _uiState.update {
-                            it.copy(
-                                igStepDone = true,
-                                ytStepDone = true,
-                                showSocialGate = false
-                            )
-                        }
-                        refreshAllData()
-                    } else {
-                        val (igDone, ytDone) = sessionStore.getSocialGateState(stored.user.id)
-                        _uiState.update {
-                            it.copy(
-                                igStepDone = igDone,
-                                ytStepDone = ytDone,
-                                showSocialGate = !(igDone && ytDone)
-                            )
-                        }
-                        refreshAllData()
+                    val (igDone, ytDone) = sessionStore.getSocialGateState(stored.user.id)
+                    _uiState.update {
+                        it.copy(
+                            igStepDone = igDone,
+                            ytStepDone = ytDone,
+                            showSocialGate = !(igDone && ytDone)
+                        )
                     }
+                    // Verify live session via /auth.php?action=me and hydrate role workspace
+                    launch { repository.fetchMe() }
+                    refreshAllData()
                 }
             }
         }
@@ -200,8 +194,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun login(email: String, password: String) {
         val cleanEmail = email.trim()
-        if (cleanEmail.isBlank() || password.isBlank()) {
-            _uiState.update { it.copy(authError = "ENTER REGISTERED EMAIL AND PASSWORD.") }
+        if (cleanEmail.isBlank() || !cleanEmail.contains("@") || password.isBlank()) {
+            _uiState.update { it.copy(authError = "Please enter a valid registered email and password.") }
             return
         }
         viewModelScope.launch {
@@ -216,7 +210,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         igStepDone = igDone,
                         ytStepDone = ytDone,
                         showSocialGate = !(igDone && ytDone),
-                        toastMessage = "WELCOME, ${user.fullName.substringBefore(" ").uppercase(Locale.US)}"
+                        toastMessage = "Welcome, ${user.fullName.substringBefore(" ")}"
                     )
                 }
                 refreshAllData()
@@ -225,52 +219,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        authError = err.message ?: "LOGIN FAILED. CHECK CREDENTIALS OR NETWORK."
+                        authError = err.message ?: "Sign in failed. Please check credentials or server connection."
                     )
                 }
             }
-        }
-    }
-
-    /**
-     * Explicit temporary local test login requested by user so all screens can be previewed
-     * without waiting for live Hostinger credentials. Marked clearly in UI.
-     */
-    fun loginTemporary(role: String) {
-        val isDistributor = role.equals("Distributor", ignoreCase = true)
-        val tempUser = UserProfile(
-            id = if (isDistributor) 9001 else 9002,
-            fullName = if (isDistributor) "Temp Distributor" else "Temp Dealer",
-            email = if (isDistributor) "distributor.temp@magiclockdc.com" else "dealer.temp@magiclockdc.com",
-            phone = "9999999999",
-            role = if (isDistributor) "Distributor" else "Dealer",
-            state = "Maharashtra",
-            city = "Mumbai",
-            address = "Temporary Preview Account",
-            dob = "1995-01-01",
-            bloodGroup = "O+",
-            parentName = if (isDistributor) "" else "Magic Lock HQ"
-        )
-        viewModelScope.launch {
-            sessionStore.saveSession(
-                token = TEMP_PREVIEW_TOKEN,
-                expiresAt = "TEMP_SESSION",
-                user = tempUser
-            )
-            _uiState.update {
-                it.copy(
-                    isLoading = false,
-                    isGuestMode = false,
-                    authError = null,
-                    dataError = null,
-                    igStepDone = true,
-                    ytStepDone = true,
-                    showSocialGate = false,
-                    toastMessage = "TEMP ${tempUser.role.uppercase(Locale.US)} LOGIN ACTIVE"
-                )
-            }
-            refreshAllData()
-            syncPreciseGpsAutomatically("TempLogin")
         }
     }
 
@@ -294,7 +246,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     ytStepDone = true,
                     showSocialGate = !(igDone && true),
-                    toastMessage = if (igDone) "ONBOARDING COMPLETE" else null
+                    toastMessage = if (igDone) "Welcome to Magic Lock!" else null
                 )
             }
         }
@@ -302,67 +254,47 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshAllData(syncGps: Boolean = true) {
         viewModelScope.launch {
-            if (_uiState.value.isTempPreview) {
-                // Keep temp session free of 401 notices; still try public products catalog.
-                val productsRes = repository.getProducts()
+            if (!_uiState.value.isAuthenticated) return@launch
+            _uiState.update { it.copy(isRefreshing = true, dataError = null) }
+
+            if (_uiState.value.isTelecaller) {
+                val leadsRes = repository.getLeads()
+                val broadcastsRes = repository.getBroadcasts()
                 _uiState.update { state ->
                     state.copy(
                         isRefreshing = false,
-                        dataError = null,
-                        products = productsRes.getOrDefault(state.products).ifEmpty {
-                            listOf(
-                                ProductItem(
-                                    id = 1,
-                                    sku = "ML-BIO-X9",
-                                    name = "Magic Lock Biometric Pro X9",
-                                    category = "Smart Door Locks",
-                                    description = "Preview catalog item for temporary test login.",
-                                    price = 12999.0,
-                                    mrp = 15999.0,
-                                    warrantyMonths = 24,
-                                    insuranceCoverAmount = 100000.0,
-                                    stockQty = 15
-                                ),
-                                ProductItem(
-                                    id = 2,
-                                    sku = "ML-SH-500",
-                                    name = "Magic Lock Shutter Guard Pro",
-                                    category = "Shutter Locks",
-                                    description = "Preview catalog item for temporary test login.",
-                                    price = 8499.0,
-                                    mrp = 10999.0,
-                                    warrantyMonths = 12,
-                                    insuranceCoverAmount = 75000.0,
-                                    stockQty = 20
-                                )
-                            )
-                        }
+                        dataError = leadsRes.exceptionOrNull()?.message,
+                        leads = leadsRes.getOrDefault(state.leads),
+                        broadcasts = broadcastsRes.getOrDefault(state.broadcasts)
                     )
                 }
-                if (syncGps) syncPreciseGpsAutomatically("HeaderRefresh")
-                return@launch
+            } else {
+                val productsRes = repository.getProducts()
+                val ordersRes = repository.getOrders(limit = 100)
+                val dealersRes = if (_uiState.value.isDistributorOrAdmin) {
+                    repository.getDealers()
+                } else {
+                    Result.success(emptyList())
+                }
+                val broadcastsRes = repository.getBroadcasts()
+                val firstError = listOfNotNull(
+                    ordersRes.exceptionOrNull()?.message,
+                    productsRes.exceptionOrNull()?.message
+                ).firstOrNull()
+                _uiState.update { state ->
+                    state.copy(
+                        isRefreshing = false,
+                        dataError = firstError,
+                        products = productsRes.getOrDefault(state.products),
+                        orders = ordersRes.getOrDefault(state.orders),
+                        dealers = dealersRes.getOrDefault(state.dealers),
+                        broadcasts = broadcastsRes.getOrDefault(state.broadcasts)
+                    )
+                }
             }
-            _uiState.update { it.copy(isRefreshing = true, dataError = null) }
-            val productsRes = repository.getProducts()
-            val ordersRes = repository.getOrders(limit = 100)
-            val dealersRes = if (_uiState.value.isDistributorOrAdmin) repository.getDealers() else Result.success(emptyList())
-            val broadcastsRes = repository.getBroadcasts()
-            val firstError = listOfNotNull(
-                ordersRes.exceptionOrNull()?.message,
-                productsRes.exceptionOrNull()?.message
-            ).firstOrNull()
-            _uiState.update { state ->
-                state.copy(
-                    isRefreshing = false,
-                    dataError = firstError,
-                    products = productsRes.getOrDefault(state.products),
-                    orders = ordersRes.getOrDefault(state.orders),
-                    dealers = dealersRes.getOrDefault(state.dealers),
-                    broadcasts = broadcastsRes.getOrDefault(state.broadcasts)
-                )
-            }
+
             if (syncGps && _uiState.value.isAuthenticated) {
-                syncPreciseGpsAutomatically("HeaderRefresh")
+                syncPreciseGpsAutomatically("AutoSync")
             }
         }
     }
@@ -371,7 +303,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.getProducts()
                 .onSuccess { list -> _uiState.update { it.copy(products = list) } }
-                .onFailure { err -> _uiState.update { it.copy(toastMessage = err.message ?: "Failed to load products") } }
+                .onFailure { err -> _uiState.update { it.copy(toastMessage = err.message ?: "Unable to load products") } }
         }
     }
 
@@ -398,56 +330,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         notes: String,
         onComplete: (CreateOrderResponse) -> Unit
     ) {
-        if (_uiState.value.isTempPreview) {
-            val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-            val num = (1000..9999).random()
-            val orderNo = "TEMP-$num"
-            val policyNo = "POL-TEMP-$num"
-            val created = CreateOrderResponse(
-                success = true,
-                orderId = num,
-                orderNumber = orderNo,
-                policyNumber = policyNo,
-                message = "Saved in temporary local session"
-            )
-            val localOrder = OrderItem(
-                id = num,
-                orderNumber = orderNo,
-                productName = product.name,
-                sku = product.sku,
-                amountCharged = amountCharged,
-                orderDate = today,
-                createdBy = _uiState.value.user?.id ?: 0,
-                createdByName = _uiState.value.user?.fullName ?: "Temp User",
-                createdByRole = _uiState.value.user?.role ?: "Dealer",
-                customerName = customerName.trim(),
-                customerPhone = customerPhone.trim(),
-                customerEmail = customerEmail.trim(),
-                customerAddress = customerAddress.trim(),
-                customerCity = customerCity.trim(),
-                customerPin = customerPin.trim(),
-                customerState = customerState.trim(),
-                customerAadhaarMasked = "XXXX-XXXX-${customerAadhaar.takeLast(4)}",
-                paymentMode = paymentMode,
-                paymentStatus = paymentStatus,
-                policyNumber = policyNo,
-                insuranceType = "Regular",
-                coverageAmount = product.insuranceCoverAmount,
-                startDate = today,
-                endDate = today,
-                pdfUrl = ""
-            )
-            _uiState.update { state ->
-                state.copy(
-                    isLoading = false,
-                    lastCreatedOrder = created,
-                    orders = listOf(localOrder) + state.orders,
-                    toastMessage = "TEMP ORDER $orderNo SAVED LOCALLY"
-                )
-            }
-            onComplete(created)
-            return
-        }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             val res = repository.createOrder(
@@ -476,7 +358,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         isLoading = false,
                         lastCreatedOrder = created,
-                        toastMessage = "ORDER ${created.orderNumber} CREATED"
+                        toastMessage = "Order ${created.orderNumber} punched successfully"
                     )
                 }
                 refreshAllData(syncGps = false)
@@ -495,20 +377,204 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         gatewayName: String,
         txnId: String,
         premiumAmount: Double,
-        onSuccess: (String) -> Unit
+        onSuccess: (RenewOrderResponse) -> Unit
     ) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             val res = repository.renewOrder(orderId, gatewayName, txnId, premiumAmount)
             res.onSuccess { renewed ->
                 _uiState.update {
-                    it.copy(isLoading = false, toastMessage = "POLICY RENEWED: ${renewed.policyNumber}")
+                    it.copy(isLoading = false, toastMessage = "Policy renewed: ${renewed.policyNumber}")
                 }
                 refreshAllData(syncGps = false)
-                onSuccess(renewed.policyNumber)
+                onSuccess(renewed)
             }.onFailure { err ->
                 _uiState.update {
                     it.copy(isLoading = false, toastMessage = err.message ?: "Renewal failed")
+                }
+            }
+        }
+    }
+
+    fun submitServiceTicket(
+        requestType: String,
+        orderOrSerial: String,
+        customerName: String,
+        customerPhone: String,
+        customerCity: String,
+        customerState: String,
+        issue: String,
+        extensionYears: Int = 0,
+        onSuccess: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            val res = repository.createService(
+                CreateServiceRequest(
+                    requestType = requestType,
+                    orderOrSerial = orderOrSerial.trim(),
+                    customerName = customerName.trim(),
+                    customerPhone = customerPhone.trim(),
+                    customerCity = customerCity.trim(),
+                    customerState = customerState.trim(),
+                    issue = issue.trim(),
+                    extensionYears = extensionYears
+                )
+            )
+            res.onSuccess { created ->
+                val ref = created.ticketNumber.ifBlank { orderOrSerial }
+                _uiState.update {
+                    it.copy(isLoading = false, toastMessage = "Submitted successfully: $ref")
+                }
+                onSuccess(ref)
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(isLoading = false, toastMessage = err.message ?: "Request submission failed")
+                }
+            }
+        }
+    }
+
+    // Guest Public Endpoints (/guest_warranty.php)
+    fun submitGuestWarranty(
+        request: GuestWarrantyRequest,
+        onSuccess: (GuestWarrantyResponse) -> Unit
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            val res = repository.registerGuestWarranty(request)
+            res.onSuccess { created ->
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        toastMessage = "Warranty registered: ${created.warrantyCode.ifBlank { "Confirmed" }}"
+                    )
+                }
+                onSuccess(created)
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(isLoading = false, toastMessage = err.message ?: "Warranty registration failed")
+                }
+            }
+        }
+    }
+
+    fun submitGuestInsuranceRenewal(
+        request: GuestRenewInsuranceRequest,
+        onSuccess: (GuestRenewInsuranceResponse) -> Unit
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            val res = repository.renewGuestInsurance(request)
+            res.onSuccess { renewed ->
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        toastMessage = "Insurance renewed: ${renewed.policyNumber}"
+                    )
+                }
+                onSuccess(renewed)
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(isLoading = false, toastMessage = err.message ?: "Insurance renewal failed")
+                }
+            }
+        }
+    }
+
+    // Telecaller Meta Ads CRM (/leads.php)
+    fun refreshLeads(status: String? = null, query: String? = null) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isRefreshing = true, dataError = null) }
+            val res = repository.getLeads(status = status, query = query)
+            res.onSuccess { list ->
+                _uiState.update { it.copy(isRefreshing = false, leads = list) }
+            }.onFailure { err ->
+                _uiState.update { it.copy(isRefreshing = false, dataError = err.message ?: "Unable to fetch leads") }
+            }
+        }
+    }
+
+    fun logLeadInteraction(leadId: Int, interactionType: String) {
+        val timestamp = PlatformUtils.nowIsoTimestamp()
+        viewModelScope.launch {
+            val res = repository.logLeadInteraction(leadId, interactionType, timestamp)
+            res.onSuccess { updatedLead ->
+                _uiState.update { state ->
+                    val newList = if (updatedLead != null) {
+                        state.leads.map { if (it.id == leadId) updatedLead else it }
+                    } else {
+                        state.leads.map { lead ->
+                            if (lead.id != leadId) lead
+                            else if (interactionType == "call_attempted") {
+                                lead.copy(
+                                    callAttempted = true,
+                                    callCount = lead.callCount + 1,
+                                    lastCallAt = timestamp,
+                                    status = if (lead.status.equals("Unattended", true)) "Attended" else lead.status
+                                )
+                            } else {
+                                lead.copy(
+                                    whatsappSent = true,
+                                    whatsappCount = lead.whatsappCount + 1,
+                                    lastWhatsappAt = timestamp,
+                                    status = if (lead.status.equals("Unattended", true)) "Attended" else lead.status
+                                )
+                            }
+                        }
+                    }
+                    state.copy(
+                        leads = newList,
+                        toastMessage = if (interactionType == "call_attempted") {
+                            "Call logged at ${PlatformUtils.nowDisplayTime()}"
+                        } else {
+                            "WhatsApp interaction logged"
+                        }
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(toastMessage = err.message ?: "Unable to sync interaction log")
+                }
+            }
+        }
+    }
+
+    fun updateLeadDetails(
+        leadId: Int,
+        status: String,
+        nextFollowupAt: String,
+        notes: String,
+        onDone: () -> Unit
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            val res = repository.updateLead(leadId, status, nextFollowupAt.trim(), notes.trim())
+            res.onSuccess { updatedLead ->
+                _uiState.update { state ->
+                    val updatedList = if (updatedLead != null) {
+                        state.leads.map { if (it.id == leadId) updatedLead else it }
+                    } else {
+                        state.leads.map { lead ->
+                            if (lead.id == leadId) {
+                                lead.copy(
+                                    status = status,
+                                    nextFollowupAt = nextFollowupAt.trim(),
+                                    notes = notes.trim()
+                                )
+                            } else lead
+                        }
+                    }
+                    state.copy(
+                        isLoading = false,
+                        leads = updatedList,
+                        toastMessage = "Follow-up summary updated"
+                    )
+                }
+                onDone()
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(isLoading = false, toastMessage = err.message ?: "Could not update lead")
                 }
             }
         }
@@ -526,17 +592,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun updateWidgetVisibility(graph: Boolean, orders: Boolean, topProduct: Boolean, pending: Boolean) {
-        viewModelScope.launch {
-            sessionStore.updateWidgets(graph, orders, topProduct, pending)
-            _uiState.update { it.copy(toastMessage = "DASHBOARD LAYOUT SAVED") }
-        }
-    }
-
     fun saveAvatarUri(uriString: String) {
         viewModelScope.launch {
             sessionStore.setAvatarUri(uriString)
-            _uiState.update { it.copy(toastMessage = "PROFILE PHOTO UPDATED") }
+            _uiState.update { it.copy(toastMessage = "Profile photo updated") }
         }
     }
 
@@ -558,21 +617,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (!newPhotoUri.isNullOrBlank()) {
                 sessionStore.setAvatarUri(newPhotoUri)
             }
-            if (_uiState.value.isTempPreview) {
-                val updated = current.copy(
-                    fullName = fullName.trim().ifBlank { current.fullName },
-                    email = email.trim().ifBlank { current.email },
-                    phone = phone.trim().ifBlank { current.phone },
-                    dob = dob.trim(),
-                    bloodGroup = bloodGroup.trim(),
-                    address = address.trim(),
-                    state = state.trim().ifBlank { current.state }
-                )
-                sessionStore.updateUser(updated)
-                _uiState.update { it.copy(isLoading = false, toastMessage = "TEMP PROFILE UPDATED LOCALLY") }
-                onDone()
-                return@launch
-            }
             val photoBase64 = PlatformUtils.encodeUriToBase64(ctx, newPhotoUri ?: _uiState.value.session.avatarUri)
             val res = repository.updateProfile(
                 currentUser = current,
@@ -588,7 +632,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             )
             res.onSuccess {
-                _uiState.update { it.copy(isLoading = false, toastMessage = "PROFILE UPDATED") }
+                _uiState.update { it.copy(isLoading = false, toastMessage = "Profile saved") }
                 onDone()
             }.onFailure { err ->
                 _uiState.update {
@@ -598,9 +642,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun changePassword(
+        currentPassword: String,
+        newPassword: String,
+        confirmPassword: String,
+        onDone: () -> Unit
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            val res = repository.changePassword(currentPassword, newPassword, confirmPassword)
+            res.onSuccess { msg ->
+                _uiState.update { it.copy(isLoading = false, toastMessage = msg) }
+                onDone()
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(isLoading = false, toastMessage = err.message ?: "Could not change password")
+                }
+            }
+        }
+    }
+
     /**
-     * Automatically traces and syncs precise GPS coordinates to POST /api/v1/locations.php
-     * on login, header refresh, and order punch (no manual button needed).
+     * Silent background GPS telemetry synced automatically to /locations.php
+     * on login, app resume, refresh, and order punch (no manual sync button).
      */
     fun syncPreciseGpsAutomatically(activityType: String = "CheckIn") {
         val ctx = getApplication<Application>()
@@ -609,7 +673,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val nowLabel = SimpleDateFormat("hh:mm a", Locale.US).format(Date())
             val coordsLabel = "${String.format(Locale.US, "%.4f", loc.latitude)}, ${String.format(Locale.US, "%.4f", loc.longitude)}"
             sessionStore.saveLastGps(nowLabel, coordsLabel, loc.city, loc.state, loc.latitude, loc.longitude)
-            if (_uiState.value.isAuthenticated && !_uiState.value.isTempPreview) {
+            if (_uiState.value.isAuthenticated) {
                 val battery = PlatformUtils.batteryPercent(ctx)
                 repository.postLocation(
                     LocationPingRequest(
@@ -683,7 +747,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     dealers = emptyList(),
                     broadcasts = emptyList(),
                     products = emptyList(),
-                    toastMessage = "SIGNED OUT"
+                    leads = emptyList(),
+                    toastMessage = "Signed out"
                 )
             }
         }

@@ -7,11 +7,13 @@ import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 object ApiConfig {
-    const val DEFAULT_BASE_URL = "https://magiclockdc.com/api/v1/"
+    const val BASE_URL = "https://your-domain.com/api/v1/"
     const val COMPANY_WHATSAPP = "919167320962"
+    const val COMPANY_WHATSAPP_DISPLAY = "+91 9167320962"
     const val COMPANY_INSTAGRAM = "https://www.instagram.com/magiclockdc/"
     const val COMPANY_YOUTUBE = "https://www.youtube.com/@magiclockdc"
     const val COMPANY_FACEBOOK = "https://www.facebook.com/magiclockdc/"
@@ -19,7 +21,7 @@ object ApiConfig {
 
     fun normalizeBaseUrl(raw: String): String {
         val trimmed = raw.trim()
-        if (trimmed.isEmpty()) return DEFAULT_BASE_URL
+        if (trimmed.isEmpty()) return BASE_URL
         val withScheme = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
             trimmed
         } else {
@@ -27,12 +29,29 @@ object ApiConfig {
         }
         return if (withScheme.endsWith("/")) withScheme else "$withScheme/"
     }
+
+    fun insurancePdfUrl(pdfUrl: String?, pdfToken: String?, baseUrl: String = BASE_URL): String {
+        val direct = pdfUrl?.trim().orEmpty()
+        if (direct.startsWith("https://") || direct.startsWith("http://")) {
+            return direct
+        }
+        val token = pdfToken?.trim().orEmpty()
+        if (token.isNotEmpty()) {
+            val encoded = URLEncoder.encode(token, "UTF-8")
+            return "${normalizeBaseUrl(baseUrl)}insurance_pdf.php?token=$encoded"
+        }
+        if (direct.isNotEmpty()) {
+            val cleaned = direct.removePrefix("/")
+            return "${normalizeBaseUrl(baseUrl)}$cleaned"
+        }
+        return ""
+    }
 }
 
 class ApiClient(
     private val tokenProvider: () -> String?,
     private val onUnauthorized: () -> Unit,
-    baseUrlProvider: () -> String
+    baseUrlProvider: () -> String = { ApiConfig.BASE_URL }
 ) {
     private var currentBaseUrl: String = ApiConfig.normalizeBaseUrl(baseUrlProvider())
     private var cachedApi: MagicLockApi? = null
@@ -61,11 +80,15 @@ class ApiClient(
         response
     }
 
+    private val safeLogger = HttpLoggingInterceptor().apply {
+        redactHeader("Authorization")
+        redactHeader("Cookie")
+        level = HttpLoggingInterceptor.Level.NONE
+    }
+
     private val okHttpClient: OkHttpClient = OkHttpClient.Builder()
         .addInterceptor(authInterceptor)
-        .addInterceptor(HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BASIC
-        })
+        .addInterceptor(safeLogger)
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
         .writeTimeout(25, TimeUnit.SECONDS)

@@ -3,23 +3,33 @@ package com.example.data.repo
 import android.os.Build
 import com.example.data.api.ApiClient
 import com.example.data.api.BroadcastItem
+import com.example.data.api.ChangePasswordRequest
 import com.example.data.api.CreateOrderRequest
 import com.example.data.api.CreateOrderResponse
+import com.example.data.api.CreateServiceRequest
+import com.example.data.api.GuestRenewInsuranceRequest
+import com.example.data.api.GuestRenewInsuranceResponse
+import com.example.data.api.GuestWarrantyRequest
+import com.example.data.api.GuestWarrantyResponse
 import com.example.data.api.KnowledgeItem
+import com.example.data.api.LeadItem
 import com.example.data.api.LocationPingRequest
+import com.example.data.api.LogLeadInteractionRequest
 import com.example.data.api.LoginRequest
 import com.example.data.api.OrderItem
 import com.example.data.api.ProductItem
 import com.example.data.api.ReadBroadcastRequest
 import com.example.data.api.RenewOrderRequest
 import com.example.data.api.RenewOrderResponse
+import com.example.data.api.ServiceResponse
+import com.example.data.api.UpdateLeadRequest
 import com.example.data.api.UpdateProfileRequest
 import com.example.data.api.UserProfile
 import com.example.data.local.SessionStore
 
 /**
- * 100% Live Hostinger PHP REST API v1 Repository.
- * Zero demo data, zero mock records, zero offline preview stubs.
+ * 100% Live Magic Lock PHP REST API v1 Repository.
+ * Zero demo data, zero mock records, zero hardcoded fallbacks.
  */
 class MagicLockRepository(
     private val apiClient: ApiClient,
@@ -35,8 +45,7 @@ class MagicLockRepository(
                 LoginRequest(
                     email = email.trim(),
                     password = password,
-                    deviceName = "${Build.MANUFACTURER} ${Build.MODEL}",
-                    fcmToken = ""
+                    deviceName = "${Build.MANUFACTURER} ${Build.MODEL}"
                 )
             )
             if (!res.success || res.auth?.token.isNullOrBlank() || res.user == null) {
@@ -44,6 +53,15 @@ class MagicLockRepository(
             }
             sessionStore.saveSession(res.auth.token, res.auth.expiresAt, res.user)
             res.auth.token to res.user
+        }
+    }
+
+    suspend fun fetchMe(): Result<UserProfile> {
+        return runCatching {
+            val res = api().me()
+            if (!res.success || res.user == null) error(res.message ?: "Unable to verify session")
+            sessionStore.updateUser(res.user)
+            res.user
         }
     }
 
@@ -68,12 +86,21 @@ class MagicLockRepository(
         }
     }
 
-    suspend fun fetchMe(): Result<UserProfile> {
+    suspend fun changePassword(
+        currentPassword: String,
+        newPassword: String,
+        confirmPassword: String
+    ): Result<String> {
         return runCatching {
-            val res = api().me()
-            if (!res.success || res.user == null) error(res.message ?: "Unable to fetch profile")
-            sessionStore.updateUser(res.user)
-            res.user
+            val res = api().changePassword(
+                ChangePasswordRequest(
+                    currentPassword = currentPassword,
+                    newPassword = newPassword,
+                    confirmPassword = confirmPassword
+                )
+            )
+            if (!res.success) error(res.message ?: "Unable to change password")
+            res.message ?: "Password updated successfully"
         }
     }
 
@@ -111,7 +138,7 @@ class MagicLockRepository(
     suspend fun createOrder(request: CreateOrderRequest): Result<CreateOrderResponse> {
         return runCatching {
             val res = api().createOrder(request)
-            if (!res.success) error(res.message ?: "Order creation failed")
+            if (!res.success) error(res.message ?: "Order submission failed")
             res
         }
     }
@@ -131,7 +158,31 @@ class MagicLockRepository(
                     premiumAmount = premiumAmount
                 )
             )
-            if (!res.success) error(res.message ?: "Policy renewal failed")
+            if (!res.success) error(res.message ?: "Insurance renewal failed")
+            res
+        }
+    }
+
+    suspend fun registerGuestWarranty(request: GuestWarrantyRequest): Result<GuestWarrantyResponse> {
+        return runCatching {
+            val res = api().registerGuestWarranty(request)
+            if (!res.success) error(res.message ?: "Warranty registration failed")
+            res
+        }
+    }
+
+    suspend fun renewGuestInsurance(request: GuestRenewInsuranceRequest): Result<GuestRenewInsuranceResponse> {
+        return runCatching {
+            val res = api().renewGuestInsurance(request)
+            if (!res.success) error(res.message ?: "Guest insurance renewal failed")
+            res
+        }
+    }
+
+    suspend fun createService(request: CreateServiceRequest): Result<ServiceResponse> {
+        return runCatching {
+            val res = api().createService(request)
+            if (!res.success) error(res.message ?: "Failed to submit request")
             res
         }
     }
@@ -139,7 +190,7 @@ class MagicLockRepository(
     suspend fun getDealers(): Result<List<UserProfile>> {
         return runCatching {
             val res = api().getUsers()
-            if (!res.success) error(res.message ?: "Failed to load sub-dealers")
+            if (!res.success) error(res.message ?: "Failed to load dealer network")
             res.data
         }
     }
@@ -162,7 +213,7 @@ class MagicLockRepository(
     suspend fun markBroadcastRead(id: Int): Result<Unit> {
         return runCatching {
             val res = api().markBroadcastRead(ReadBroadcastRequest(broadcastId = id))
-            if (!res.success) error(res.message ?: "Could not mark read")
+            if (!res.success) error(res.message ?: "Could not mark broadcast read")
         }
     }
 
@@ -185,5 +236,55 @@ class MagicLockRepository(
             languageLabel = langLabel,
             kbMatches = kbMatches
         )
+    }
+
+    // Telecaller Meta Ads CRM (/leads.php)
+    suspend fun getLeads(status: String? = null, query: String? = null): Result<List<LeadItem>> {
+        return runCatching {
+            val res = api().getLeads(
+                status = status?.takeIf { it != "All" && it.isNotBlank() },
+                query = query?.takeIf { it.isNotBlank() }
+            )
+            if (!res.success) error(res.message ?: "Failed to load leads")
+            res.data
+        }
+    }
+
+    suspend fun logLeadInteraction(
+        leadId: Int,
+        interactionType: String,
+        timestamp: String
+    ): Result<LeadItem?> {
+        return runCatching {
+            val res = api().logLeadInteraction(
+                LogLeadInteractionRequest(
+                    leadId = leadId,
+                    interactionType = interactionType,
+                    timestamp = timestamp
+                )
+            )
+            if (!res.success) error(res.message ?: "Could not log interaction")
+            res.data
+        }
+    }
+
+    suspend fun updateLead(
+        leadId: Int,
+        status: String,
+        nextFollowupAt: String,
+        notes: String
+    ): Result<LeadItem?> {
+        return runCatching {
+            val res = api().updateLead(
+                UpdateLeadRequest(
+                    leadId = leadId,
+                    status = status,
+                    nextFollowupAt = nextFollowupAt,
+                    notes = notes
+                )
+            )
+            if (!res.success) error(res.message ?: "Could not update lead")
+            res.data
+        }
     }
 }

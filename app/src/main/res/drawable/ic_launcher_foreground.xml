@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/magic_lock_flame_logo_1798569596682"
+        android:drawable="@drawable/ic_magic_lock_logo"
         android:gravity="center" />
 </layer-list>

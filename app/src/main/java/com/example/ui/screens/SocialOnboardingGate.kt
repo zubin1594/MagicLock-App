@@ -1,49 +1,59 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Verified
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.api.ApiConfig
-import com.example.ui.components.SquareShape2
-import com.example.ui.components.neoBrutalShadow
-import com.example.ui.theme.BrandTeal
-import com.example.ui.theme.CharcoalHigh
-import com.example.ui.theme.CoolGrey
-import com.example.ui.theme.GlossyRed
+import com.example.ui.components.ClayCard
+import com.example.ui.components.ClayHeroShape
+import com.example.ui.components.ClayPrimaryButton
+import com.example.ui.components.ClayStatusPill
+import com.example.ui.components.MagicLockLogoTile
+import com.example.ui.theme.InkPrimary
+import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.InstagramRose
-import com.example.ui.theme.ModalOpaqueBg
-import com.example.ui.theme.NeonAqua
-import com.example.ui.theme.PureWhite
+import com.example.ui.theme.OnSuccessContainer
+import com.example.ui.theme.RoyalNavy
+import com.example.ui.theme.SuccessContainer
+import com.example.ui.theme.SuccessGreen
+import com.example.ui.theme.YouTubeRed
 import com.example.util.PlatformUtils
 
+/**
+ * Compulsory First-Login Social Gate:
+ * User must Follow Magic Lock on Instagram & Subscribe on YouTube before accessing workspace.
+ */
 @Composable
 fun SocialOnboardingGateDialog(
     userName: String,
@@ -55,74 +65,96 @@ fun SocialOnboardingGateDialog(
     val context = LocalContext.current
 
     Dialog(
-        onDismissRequest = { /* Compulsory onboarding gate */ },
-        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false, usePlatformDefaultWidth = false)
+        onDismissRequest = { /* Compulsory gate: cannot dismiss until both actions are completed */ },
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false
+        )
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .neoBrutalShadow(5.dp, 5.dp, NeonAqua)
-                .background(ModalOpaqueBg, SquareShape2)
-                .border(2.dp, NeonAqua, SquareShape2)
+                .fillMaxSize()
+                .background(RoyalNavy.copy(alpha = 0.45f))
+                .padding(horizontal = 20.dp, vertical = 24.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Column {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(BrandTeal)
-                        .padding(18.dp)
-                ) {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Rounded.Verified, contentDescription = null, tint = NeonAqua, modifier = Modifier.size(22.dp))
-                            Text(
-                                "PARTNER ONBOARDING",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = PureWhite,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "Welcome ${userName.substringBefore(" ")}! Complete both official channels once to unlock the portal.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = PureWhite.copy(alpha = 0.9f)
-                        )
-                    }
-                }
-
+            ClayCard(
+                shape = ClayHeroShape,
+                contentPadding = PaddingValues(22.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 460.dp)
+            ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    BrutalSocialStep(
-                        step = "01",
-                        title = "FOLLOW @MAGICLOCKDC",
-                        subtitle = "Instagram — launches & partner schemes",
-                        accent = InstagramRose,
-                        done = igDone,
-                        buttonLabel = "OPEN INSTAGRAM",
-                        tag = "social_ig_button",
-                        onClick = {
+                    MagicLockLogoTile(size = 64.dp)
+
+                    Text(
+                        text = "Welcome, ${userName.substringBefore(" ")}!",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = InkPrimary,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Text(
+                        text = "Complete these two quick steps to stay updated on Magic Lock launches, dealer schemes, and installation guides.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = InkSecondary,
+                        textAlign = TextAlign.Center
+                    )
+
+                    // Step 1: Instagram
+                    SocialStepCard(
+                        stepNumber = "1",
+                        title = "Follow Magic Lock on Instagram",
+                        subtitle = "@magiclockdc",
+                        accentColor = InstagramRose,
+                        completed = igDone,
+                        buttonLabel = "Follow Instagram",
+                        testTag = "social_gate_instagram_button",
+                        onAction = {
                             PlatformUtils.openUrl(context, ApiConfig.COMPANY_INSTAGRAM)
                             onIgConfirmed()
                         }
                     )
-                    BrutalSocialStep(
-                        step = "02",
-                        title = "SUBSCRIBE ON YOUTUBE",
-                        subtitle = "Installation videos & warranty demos",
-                        accent = GlossyRed,
-                        done = ytDone,
-                        enabled = igDone,
-                        buttonLabel = "OPEN YOUTUBE",
-                        tag = "social_yt_button",
-                        onClick = {
+
+                    // Step 2: YouTube
+                    SocialStepCard(
+                        stepNumber = "2",
+                        title = "Subscribe on YouTube",
+                        subtitle = "@magiclockdc",
+                        accentColor = YouTubeRed,
+                        completed = ytDone,
+                        buttonLabel = "Subscribe YouTube",
+                        testTag = "social_gate_youtube_button",
+                        onAction = {
                             PlatformUtils.openUrl(context, ApiConfig.COMPANY_YOUTUBE)
                             onYtConfirmed()
                         }
                     )
+
+                    Spacer(Modifier.height(2.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Verified,
+                            contentDescription = null,
+                            tint = RoyalNavy,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Unlocks automatically once both steps are complete",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InkSecondary
+                        )
+                    }
                 }
             }
         }
@@ -130,55 +162,88 @@ fun SocialOnboardingGateDialog(
 }
 
 @Composable
-private fun BrutalSocialStep(
-    step: String,
+private fun SocialStepCard(
+    stepNumber: String,
     title: String,
     subtitle: String,
-    accent: Color,
-    done: Boolean,
+    accentColor: Color,
+    completed: Boolean,
     buttonLabel: String,
-    tag: String,
-    enabled: Boolean = true,
-    onClick: () -> Unit
+    testTag: String,
+    onAction: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(CharcoalHigh, SquareShape2)
-            .border(2.dp, if (done) NeonAqua else accent, SquareShape2)
-            .padding(14.dp)
+    ClayCard(
+        elevation = 6.dp,
+        contentPadding = PaddingValues(14.dp),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .background(if (done) NeonAqua else accent, SquareShape2),
-                contentAlignment = Alignment.Center
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                if (done) {
-                    Icon(Icons.Rounded.CheckCircle, contentDescription = "Done", tint = ModalOpaqueBg, modifier = Modifier.size(18.dp))
-                } else {
-                    Text(step, color = PureWhite, fontWeight = FontWeight.ExtraBold)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(if (completed) SuccessGreen else accentColor),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (completed) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = "Completed",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        } else {
+                            Text(
+                                text = stepNumber,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = InkPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkSecondary
+                        )
+                    }
+                }
+                if (completed) {
+                    ClayStatusPill(
+                        text = "Done",
+                        backgroundColor = SuccessContainer,
+                        contentColor = OnSuccessContainer
+                    )
                 }
             }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, color = PureWhite, fontWeight = FontWeight.ExtraBold)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = CoolGrey)
-            }
-        }
-        if (!done) {
-            Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = onClick,
-                enabled = enabled,
-                shape = SquareShape2,
-                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = PureWhite),
-                modifier = Modifier.fillMaxWidth().height(48.dp).testTag(tag)
-            ) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(buttonLabel, fontWeight = FontWeight.ExtraBold)
+
+            if (!completed) {
+                ClayPrimaryButton(
+                    text = buttonLabel,
+                    icon = if (stepNumber == "2") Icons.Rounded.PlayArrow else Icons.Rounded.OpenInNew,
+                    containerTop = accentColor,
+                    containerBottom = accentColor.copy(alpha = 0.88f),
+                    onClick = onAction,
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = testTag
+                )
             }
         }
     }

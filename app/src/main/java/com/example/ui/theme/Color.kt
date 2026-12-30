@@ -2,87 +2,48 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Complete Dark Mode Neo-Brutalism Palette
-val ObsidianBg = Color(0xFF09090B)
-val CharcoalSurface = Color(0xFF141418)
-val CharcoalHigh = Color(0xFF1B1B21)
-val ModalOpaqueBg = Color(0xFF0D0D10)
-val BrutalBorder = Color(0xFF27272A)
-val BrutalBorderStrong = Color(0xFF3F3F46)
-val BrutalBackdropScrim = Color(0xD9000000) // rgba(0,0,0,0.85)
+// Stitch Tactile Clay Design Tokens — Magic Lock (magiclockdc.com)
+val RoyalNavy = Color(0xFF002555)
+val BrandNavy = Color(0xFF1B3B6F)
+val SoftBlueTint = Color(0xFFD8E2FF)
+val WarmBrass = Color(0xFFFDAD55)
+val WarmBrassDark = Color(0xFF8A5100)
+val WarmBrassOnContainer = Color(0xFF492900)
+val DeepTeal = Color(0xFF005046)
+val DeepTealContainer = Color(0xFF006B5E)
+val DeepTealTint = Color(0xFFE0F2EF)
+val OnDeepTealContainer = Color(0xFFF3FFFB)
 
-// Primary Accents
-val GlossyRed = Color(0xFFFF2438)
-val GlossyRedTop = Color(0xFFFF4757)
-val GlossyRedBottom = Color(0xFFD90429)
-val GlossyRedSoft = Color(0xFF2A0D12)
+val ClayCanvas = Color(0xFFFAF9FE)
+val ClayCardTop = Color(0xFFFFFFFF)
+val ClayCardBottom = Color(0xFFF6F7FC)
+val ClayInputSurface = Color(0xFFF4F3F8)
+val ClaySurfaceContainer = Color(0xFFEEEDF2)
+val ClaySurfaceHigh = Color(0xFFE9E7ED)
+val ClaySurfaceHighest = Color(0xFFE3E2E7)
 
-val BrandTeal = Color(0xFF00635D)
-val BrandTealDark = Color(0xFF004541)
-val BrandTealLight = Color(0xFF0E8A82)
-val NeonAqua = Color(0xFF2ED1C6)
-val NeonAquaBright = Color(0xFF00F5D4)
-val NeonAquaSoft = Color(0xFF0C2624)
+val InkPrimary = Color(0xFF1A1B1F)
+val InkSecondary = Color(0xFF43474F)
+val InkMuted = Color(0xFF747780)
+val HairlineSoft = Color(0xFFC4C6D1)
 
-// Text Hierarchy (Dark Mode Only)
-val PureWhite = Color(0xFFFFFFFF)
-val CoolGrey = Color(0xFFA1A1AA)
-val MutedGrey = Color(0xFF71717A)
+// Semantic Status Tokens
+val SuccessGreen = Color(0xFF006E2D)
+val SuccessContainer = Color(0xFF7FFC97)
+val SuccessSoftBg = Color(0xFFDCFCE7)
+val OnSuccessContainer = Color(0xFF002109)
 
-// Semantic Status (High-Contrast Brutalist Dark)
-val StatusOkBg = Color(0xFF0A2922)
-val StatusOkFg = Color(0xFF00F5D4)
-val StatusWarnBg = Color(0xFF2B2006)
-val StatusWarnFg = Color(0xFFFBBF24)
-val StatusAlertBg = Color(0xFF2F0C12)
-val StatusAlertFg = Color(0xFFFF2438)
-val StatusInfoBg = Color(0xFF0C1E33)
-val StatusInfoFg = Color(0xFF38BDF8)
+val WarningAmber = Color(0xFF904D00)
+val WarningContainer = Color(0xFFFFDCBD)
+val OnWarningContainer = Color(0xFF2C1600)
 
-// Social / Brand Utility Colors
-val WhatsAppGreen = Color(0xFF22C55E)
-val InstagramRose = Color(0xFFE11D48)
-val YouTubeRed = Color(0xFFFF2438)
-val FacebookBlue = Color(0xFF3B82F6)
-val SlateTeal = Color(0xFF4D8187)
+val ErrorCrimson = Color(0xFFBA1A1A)
+val ErrorContainer = Color(0xFFFFDAD6)
+val OnErrorContainer = Color(0xFF93000A)
 
-// Compatibility aliases mapped strictly to Dark Mode Neo-Brutalism tokens
-val CanvasBg = ObsidianBg
-val CardWhite = CharcoalSurface
-val CardBorder = BrutalBorder
-val SurfaceMuted = CharcoalHigh
-val InkPrimary = PureWhite
-val InkSecondary = CoolGrey
-val AccentAqua = NeonAqua
-val EmeraldMint = NeonAquaBright
-val EmeraldMintSoft = NeonAquaSoft
-val RoyalBlue = Color(0xFF38BDF8)
-val ElectricViolet = NeonAqua
-val ElectricVioletSoft = NeonAquaSoft
-val VibrantIndigo = BrandTeal
-val VibrantIndigoSoft = Color(0xFF0E2926)
-val SunsetCoral = GlossyRed
-val SunsetCoralSoft = GlossyRedSoft
-val BerryRose = GlossyRed
-val SkyCyan = NeonAqua
-val StatusUrgentBg = StatusAlertBg
-val StatusUrgentFg = StatusAlertFg
-val StatusPaidBg = StatusOkBg
-val StatusPaidFg = StatusOkFg
-val StatusRenewedBg = StatusInfoBg
-val StatusRenewedFg = StatusInfoFg
-val StatusPendingBg = StatusWarnBg
-val StatusPendingFg = StatusWarnFg
-val StatusPartialBg = Color(0xFF1E1B3A)
-val StatusPartialFg = Color(0xFFA78BFA)
-val StatusHighBg = GlossyRedSoft
-val StatusHighFg = GlossyRed
-
-val MultiAccentPalette = listOf(
-    NeonAqua,
-    GlossyRed,
-    Color(0xFF38BDF8),
-    Color(0xFFFBBF24),
-    Color(0xFFA78BFA),
-    BrandTealLight
-)
+// WhatsApp & Social Brand Accents
+val WhatsAppGreen = Color(0xFF16A34A)
+val WhatsAppSoft = Color(0xFFDCFCE7)
+val InstagramRose = Color(0xFFE1306C)
+val YouTubeRed = Color(0xFFDC2626)
+val FacebookBlue = Color(0xFF1877F2)

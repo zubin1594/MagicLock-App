@@ -16,18 +16,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
-private val Context.magicLockDataStore: DataStore<Preferences> by preferencesDataStore(name = "magic_lock_prefs")
+private val Context.magicLockDataStore: DataStore<Preferences> by preferencesDataStore(name = "magic_lock_session_v2")
 
 data class StoredSession(
     val token: String? = null,
     val expiresAt: String? = null,
     val user: UserProfile? = null,
-    val baseUrl: String = ApiConfig.DEFAULT_BASE_URL,
+    val baseUrl: String = ApiConfig.BASE_URL,
     val avatarUri: String? = null,
-    val showSalesGraphTile: Boolean = true,
-    val showOrdersTile: Boolean = true,
-    val showTopProductTile: Boolean = true,
-    val showPendingTile: Boolean = true,
     val lastGpsTime: String? = null,
     val lastGpsCoords: String? = null,
     val lastGpsCity: String? = null,
@@ -44,12 +40,7 @@ class SessionStore(private val context: Context) {
         val TOKEN = stringPreferencesKey("auth_token")
         val EXPIRES_AT = stringPreferencesKey("auth_expires_at")
         val USER_JSON = stringPreferencesKey("user_profile_json")
-        val BASE_URL = stringPreferencesKey("api_base_url")
         val AVATAR_URI = stringPreferencesKey("profile_avatar_uri")
-        val SHOW_GRAPH = booleanPreferencesKey("widget_show_graph")
-        val SHOW_ORDERS = booleanPreferencesKey("widget_show_orders")
-        val SHOW_TOP_PRODUCT = booleanPreferencesKey("widget_show_top_product")
-        val SHOW_PENDING = booleanPreferencesKey("widget_show_pending")
         val LAST_GPS_TIME = stringPreferencesKey("last_gps_time")
         val LAST_GPS_COORDS = stringPreferencesKey("last_gps_coords")
         val LAST_GPS_CITY = stringPreferencesKey("last_gps_city")
@@ -69,12 +60,8 @@ class SessionStore(private val context: Context) {
             token = prefs[Keys.TOKEN],
             expiresAt = prefs[Keys.EXPIRES_AT],
             user = user,
-            baseUrl = prefs[Keys.BASE_URL] ?: ApiConfig.DEFAULT_BASE_URL,
+            baseUrl = ApiConfig.BASE_URL,
             avatarUri = prefs[Keys.AVATAR_URI],
-            showSalesGraphTile = prefs[Keys.SHOW_GRAPH] ?: true,
-            showOrdersTile = prefs[Keys.SHOW_ORDERS] ?: true,
-            showTopProductTile = prefs[Keys.SHOW_TOP_PRODUCT] ?: true,
-            showPendingTile = prefs[Keys.SHOW_PENDING] ?: true,
             lastGpsTime = prefs[Keys.LAST_GPS_TIME],
             lastGpsCoords = prefs[Keys.LAST_GPS_COORDS],
             lastGpsCity = prefs[Keys.LAST_GPS_CITY],
@@ -109,15 +96,6 @@ class SessionStore(private val context: Context) {
     suspend fun setAvatarUri(uri: String?) {
         context.magicLockDataStore.edit {
             if (uri == null) it.remove(Keys.AVATAR_URI) else it[Keys.AVATAR_URI] = uri
-        }
-    }
-
-    suspend fun updateWidgets(graph: Boolean, orders: Boolean, topProduct: Boolean, pending: Boolean) {
-        context.magicLockDataStore.edit { prefs ->
-            prefs[Keys.SHOW_GRAPH] = graph
-            prefs[Keys.SHOW_ORDERS] = orders
-            prefs[Keys.SHOW_TOP_PRODUCT] = topProduct
-            prefs[Keys.SHOW_PENDING] = pending
         }
     }
 
