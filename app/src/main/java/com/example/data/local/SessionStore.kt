@@ -1,6 +1,7 @@
 package com.example.data.local
 
 import android.content.Context
+import android.util.Base64
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -14,6 +15,8 @@ import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.Locale
 
 private val Context.magicLockDataStore: DataStore<Preferences> by preferencesDataStore(name = "magic_lock_session_v2")
@@ -56,7 +59,11 @@ data class StoredSession(
     val user: UserProfile? = null,
     val baseUrl: String = ApiConfig.BASE_URL,
     val avatarUri: String? = null,
-    val isDarkMode: Boolean = false,
+    val isDarkMode: Boolean = true,
+    val isBiometricEnabled: Boolean = false,
+    val isPasscodeEnabled: Boolean = false,
+    val passcodeHash: String? = null,
+    val passcodeSalt: String? = null,
     val dealerWidgets: List<String> = DashboardWidgetIds.DEFAULT_DEALER_WIDGETS,
     val telecallerWidgets: List<String> = DashboardWidgetIds.DEFAULT_TELECALLER_WIDGETS,
     val lastGpsTime: String? = null,
@@ -65,14 +72,46 @@ data class StoredSession(
     val lastGpsState: String? = null,
     val lastGpsLat: Double? = null,
     val lastGpsLng: Double? = null
-)
+) {
+    val hasAppLockConfigured: Boolean
+        get() = isBiometricEnabled || (isPasscodeEnabled && !passcodeHash.isNullOrBlank() && !passcodeSalt.isNullOrBlank())
+}
+
+/**
+ * Cryptographic helper for local 4-digit passcode (salted SHA-256 + constant-time compare).
+ * Never stores plaintext PINs.
+ */
+object PasscodeCrypto {
+    fun generateSaltBase64(): String {
+        val salt = ByteArray(16)
+        SecureRandom().nextBytes(salt)
+        return Base64.encodeToString(salt, Base64.NO_WRAP)
+    }
+
+    fun hashPin(pin: String, saltBase64: String): String {
+        val saltBytes = Base64.decode(saltBase64, Base64.NO_WRAP)
+        val digest = MessageDigest.getInstance("SHA-256")
+        digest.update(saltBytes)
+        digest.update(pin.toByteArray(Charsets.UTF_8))
+        return Base64.encodeToString(digest.digest(), Base64.NO_WRAP)
+    }
+
+    fun verifyPin(pin: String, saltBase64: String?, expectedHashBase64: String?): Boolean {
+        if (saltBase64.isNullOrBlank() || expectedHashBase64.isNullOrBlank()) return false
+        return runCatching {
+            val actual = Base64.decode(hashPin(pin, saltBase64), Base64.NO_WRAP)
+            val expected = Base64.decode(expectedHashBase64, Base64.NO_WRAP)
+            MessageDigest.isEqual(actual, expected)
+        }.getOrDefault(false)
+    }
+}
 
 class SessionStore(private val context: Context) {
     private val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
     private val userAdapter = moshi.adapter(UserProfile::class.java)
 
-    // Synchronous SharedPreferences strictly for first-login social gate durability across logouts & restarts
-    private val gatePrefs = context.getSharedPreferences("magic_lock_social_gate_v3", Context.MODE_PRIVATE)
+    // Synchronous SharedPreferences strictly for one-time social gate persistence keyed by user.id
+    private val gatePrefs = context.getSharedPreferences("magic_lock_social_gate_prefs", Context.MODE_PRIVATE)
 
     private object Keys {
         val TOKEN = stringPreferencesKey("auth_token")
@@ -80,6 +119,10 @@ class SessionStore(private val context: Context) {
         val USER_JSON = stringPreferencesKey("user_profile_json")
         val AVATAR_URI = stringPreferencesKey("profile_avatar_uri")
         val IS_DARK_MODE = booleanPreferencesKey("ui_dark_mode")
+        val BIOMETRIC_ENABLED = booleanPreferencesKey("app_lock_biometric_enabled")
+        val PASSCODE_ENABLED = booleanPreferencesKey("app_lock_passcode_enabled")
+        val PASSCODE_HASH = stringPreferencesKey("app_lock_passcode_hash")
+        val PASSCODE_SALT = stringPreferencesKey("app_lock_passcode_salt")
         val DEALER_WIDGETS = stringPreferencesKey("dashboard_dealer_widgets")
         val TELECALLER_WIDGETS = stringPreferencesKey("dashboard_telecaller_widgets")
         val LAST_GPS_TIME = stringPreferencesKey("last_gps_time")
@@ -114,7 +157,11 @@ class SessionStore(private val context: Context) {
             user = user,
             baseUrl = ApiConfig.BASE_URL,
             avatarUri = prefs[Keys.AVATAR_URI],
-            isDarkMode = prefs[Keys.IS_DARK_MODE] ?: false,
+            isDarkMode = prefs[Keys.IS_DARK_MODE] ?: true, // Default Pitch Black matching uploaded HTML
+            isBiometricEnabled = prefs[Keys.BIOMETRIC_ENABLED] ?: false,
+            isPasscodeEnabled = prefs[Keys.PASSCODE_ENABLED] ?: false,
+            passcodeHash = prefs[Keys.PASSCODE_HASH],
+            passcodeSalt = prefs[Keys.PASSCODE_SALT],
             dealerWidgets = parsedDealerWidgets,
             telecallerWidgets = parsedTelecallerWidgets,
             lastGpsTime = prefs[Keys.LAST_GPS_TIME],
@@ -160,6 +207,30 @@ class SessionStore(private val context: Context) {
         }
     }
 
+    suspend fun setBiometricEnabled(enabled: Boolean) {
+        context.magicLockDataStore.edit { prefs ->
+            prefs[Keys.BIOMETRIC_ENABLED] = enabled
+        }
+    }
+
+    suspend fun enablePasscode(pin: String) {
+        val salt = PasscodeCrypto.generateSaltBase64()
+        val hash = PasscodeCrypto.hashPin(pin, salt)
+        context.magicLockDataStore.edit { prefs ->
+            prefs[Keys.PASSCODE_SALT] = salt
+            prefs[Keys.PASSCODE_HASH] = hash
+            prefs[Keys.PASSCODE_ENABLED] = true
+        }
+    }
+
+    suspend fun disablePasscode() {
+        context.magicLockDataStore.edit { prefs ->
+            prefs[Keys.PASSCODE_ENABLED] = false
+            prefs.remove(Keys.PASSCODE_HASH)
+            prefs.remove(Keys.PASSCODE_SALT)
+        }
+    }
+
     suspend fun setDealerWidgets(widgets: List<String>) {
         val valid = widgets.distinct().filter { it in DashboardWidgetIds.ALL_DEALER_WIDGETS }
         if (valid.size !in 4..6) return
@@ -196,36 +267,63 @@ class SessionStore(private val context: Context) {
 
     private fun emailNorm(email: String) = email.trim().lowercase(Locale.US)
 
-    /**
-     * Strictly first-login-only check persisted synchronously by both user.id and user.email.
-     */
-    fun getSocialGateState(user: UserProfile): Pair<Boolean, Boolean> {
-        val e = emailNorm(user.email)
-        val completed = (user.id > 0 && gatePrefs.getBoolean("gate_done_id_${user.id}", false)) ||
-            (e.isNotEmpty() && gatePrefs.getBoolean("gate_done_email_$e", false))
-        if (completed) return true to true
+    private fun gateDoneKeyForId(id: Int) = "social_gate_done_$id"
+    private fun gateDoneKeyForEmail(email: String) = "social_gate_done_email_${emailNorm(email)}"
 
-        val igDone = (user.id > 0 && gatePrefs.getBoolean("ig_id_${user.id}", false)) ||
-            (e.isNotEmpty() && gatePrefs.getBoolean("ig_email_$e", false))
-        val ytDone = (user.id > 0 && gatePrefs.getBoolean("yt_id_${user.id}", false)) ||
-            (e.isNotEmpty() && gatePrefs.getBoolean("yt_email_$e", false))
+    /**
+     * Strictly ONE-TIME social gate check keyed by `social_gate_done_${user.id}`
+     * (plus normalized email & userCode fallback so it never reappears across logout/restart).
+     */
+    fun isSocialGateDone(user: UserProfile): Boolean {
+        val e = emailNorm(user.email)
+        val code = user.userCode.trim().lowercase(Locale.US)
+        if (user.id > 0 && gatePrefs.getBoolean(gateDoneKeyForId(user.id), false)) return true
+        if (e.isNotEmpty() && gatePrefs.getBoolean(gateDoneKeyForEmail(e), false)) return true
+        if (code.isNotEmpty() && gatePrefs.getBoolean("social_gate_done_code_$code", false)) return true
+        return false
+    }
+
+    fun getSocialGateState(user: UserProfile): Pair<Boolean, Boolean> {
+        if (isSocialGateDone(user)) return true to true
+        val e = emailNorm(user.email)
+        val code = user.userCode.trim().lowercase(Locale.US)
+        val igDone = (user.id > 0 && gatePrefs.getBoolean("social_ig_${user.id}", false)) ||
+            (e.isNotEmpty() && gatePrefs.getBoolean("social_ig_email_$e", false)) ||
+            (code.isNotEmpty() && gatePrefs.getBoolean("social_ig_code_$code", false))
+        val ytDone = (user.id > 0 && gatePrefs.getBoolean("social_yt_${user.id}", false)) ||
+            (e.isNotEmpty() && gatePrefs.getBoolean("social_yt_email_$e", false)) ||
+            (code.isNotEmpty() && gatePrefs.getBoolean("social_yt_code_$code", false))
+        if (igDone && ytDone) {
+            markSocialGateDone(user)
+            return true to true
+        }
         return igDone to ytDone
     }
 
     fun setSocialStep(user: UserProfile, instagramDone: Boolean, youtubeDone: Boolean) {
         val e = emailNorm(user.email)
+        val code = user.userCode.trim().lowercase(Locale.US)
         val bothDone = instagramDone && youtubeDone
         gatePrefs.edit().apply {
             if (user.id > 0) {
-                putBoolean("ig_id_${user.id}", instagramDone)
-                putBoolean("yt_id_${user.id}", youtubeDone)
-                if (bothDone) putBoolean("gate_done_id_${user.id}", true)
+                putBoolean("social_ig_${user.id}", instagramDone)
+                putBoolean("social_yt_${user.id}", youtubeDone)
+                if (bothDone) putBoolean(gateDoneKeyForId(user.id), true)
             }
             if (e.isNotEmpty()) {
-                putBoolean("ig_email_$e", instagramDone)
-                putBoolean("yt_email_$e", youtubeDone)
-                if (bothDone) putBoolean("gate_done_email_$e", true)
+                putBoolean("social_ig_email_$e", instagramDone)
+                putBoolean("social_yt_email_$e", youtubeDone)
+                if (bothDone) putBoolean(gateDoneKeyForEmail(e), true)
+            }
+            if (code.isNotEmpty()) {
+                putBoolean("social_ig_code_$code", instagramDone)
+                putBoolean("social_yt_code_$code", youtubeDone)
+                if (bothDone) putBoolean("social_gate_done_code_$code", true)
             }
         }.commit()
+    }
+
+    fun markSocialGateDone(user: UserProfile) {
+        setSocialStep(user, instagramDone = true, youtubeDone = true)
     }
 }

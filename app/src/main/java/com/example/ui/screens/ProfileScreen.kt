@@ -3,7 +3,9 @@ package com.example.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,26 +23,31 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Campaign
-import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Pin
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -53,10 +59,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -65,13 +73,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.example.data.api.ApiConfig
 import com.example.data.api.UserProfile
 import com.example.data.local.DashboardWidgetIds
+import com.example.ui.components.AccentGradientIconBadge
 import com.example.ui.components.ClayCard
-import com.example.ui.components.ClayFilterChip
 import com.example.ui.components.ClayHeroShape
 import com.example.ui.components.ClayIconBadge
 import com.example.ui.components.ClayPrimaryButton
@@ -79,58 +90,57 @@ import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.ClayStatusPill
 import com.example.ui.components.ClayTextField
 import com.example.ui.components.ClayTopHeader
-import com.example.ui.components.IndianStateDropdown
 import com.example.ui.state.MainUiState
-import com.example.ui.theme.BrandNavy
-import com.example.ui.theme.BrightNavyAccent
+import com.example.ui.theme.AccentCrimson
+import com.example.ui.theme.AccentDeepRed
+import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.ClayTheme
-import com.example.ui.theme.DeepTeal
 import com.example.ui.theme.FacebookBlue
 import com.example.ui.theme.InstagramRose
 import com.example.ui.theme.MonoCodeStyle
-import com.example.ui.theme.RoyalNavy
-import com.example.ui.theme.WarmBrassDark
-import com.example.ui.theme.WhatsAppGreen
 import com.example.ui.theme.YouTubeRed
-import com.example.util.BLOOD_GROUPS
-import com.example.util.INDIAN_STATES_AND_UTS
 import com.example.util.PlatformUtils
+import kotlinx.coroutines.launch
 
 /**
- * Profile Screen (Tactile Clay Light & Dark Mode):
- * - Dark / Light Mode Toggle (persisted locally)
- * - Customize Dashboard (select 4–6 KPI widgets for user's role)
- * - Media & Docs Downloads Center (GET /downloads.php + Android DownloadManager)
- * - Edit Profile, Change Password, Broadcast Alerts, Company Contact, Sign Out
+ * Profile Screen (Monochrome Peeled Glassmorphism Dark/Light Mode):
+ * - Pitch Black Dark / Minimal Light Mode Toggle
+ * - Sleek Magic Lock Digital ID Card preview + "Share ID Card PDF" generator
+ * - Security & App Lock: Biometric Unlock + 4-Digit Passcode (PIN)
+ * - Edit Profile opens dedicated full-screen EditProfileScreen (no bottom sheet)
  */
 @Composable
 fun ProfileScreen(
     uiState: MainUiState,
     onOpenAlerts: () -> Unit,
     onOpenDownloads: () -> Unit,
+    onOpenEditProfile: () -> Unit,
     onToggleDarkMode: (Boolean) -> Unit,
+    onToggleBiometric: (Boolean) -> Unit,
+    onEnablePasscode: (String) -> Unit,
+    onDisablePasscode: () -> Unit,
     onUpdateDashboardWidgets: (isTelecaller: Boolean, widgets: List<String>) -> Unit,
     onAvatarPicked: (String) -> Unit,
-    onUpdateProfileFull: (
-        fullName: String,
-        email: String,
-        phone: String,
-        dob: String,
-        bloodGroup: String,
-        address: String,
-        state: String,
-        newPhotoUri: String?,
-        onDone: () -> Unit
-    ) -> Unit,
     onChangePassword: (current: String, newPass: String, confirm: String, onDone: () -> Unit) -> Unit,
+    onToast: (String) -> Unit,
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val palette = ClayTheme.colors
     val user = uiState.user
-    var showEditProfile by remember { mutableStateOf(false) }
+
     var showChangePassword by remember { mutableStateOf(false) }
     var showCustomizeDashboard by remember { mutableStateOf(false) }
+    var showSetupPinDialog by remember { mutableStateOf(false) }
+    var isSharingIdPdf by remember { mutableStateOf(false) }
+
+    val biometricAvailable = remember(context) {
+        BiometricManager.from(context).canAuthenticate(
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.BIOMETRIC_WEAK
+        ) == BiometricManager.BIOMETRIC_SUCCESS
+    }
 
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -163,7 +173,7 @@ fun ProfileScreen(
                 )
             }
 
-            // Profile Identity Card
+            // Profile Identity Header Card
             item {
                 ClayCard(
                     shape = ClayHeroShape,
@@ -182,6 +192,7 @@ fun ProfileScreen(
                                 .size(74.dp)
                                 .clip(CircleShape)
                                 .background(palette.accentSoftBg)
+                                .border(1.5.dp, palette.accentRing, CircleShape)
                                 .clickable {
                                     photoPicker.launch(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -209,7 +220,7 @@ fun ProfileScreen(
                                     .align(Alignment.BottomEnd)
                                     .size(24.dp)
                                     .clip(CircleShape)
-                                    .background(RoyalNavy),
+                                    .background(Brush.linearGradient(listOf(AccentOrange, AccentCrimson))),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -244,7 +255,7 @@ fun ProfileScreen(
                                 if (!user?.state.isNullOrBlank()) {
                                     ClayStatusPill(
                                         text = user!!.state,
-                                        backgroundColor = palette.inputSurface,
+                                        backgroundColor = palette.trackBg,
                                         contentColor = palette.inkSecondary
                                     )
                                 }
@@ -263,7 +274,37 @@ fun ProfileScreen(
                 }
             }
 
-            // Dark / Light Mode Toggle Card
+            // Sleek Magic Lock Digital ID Card Preview + Share ID Card PDF
+            if (user != null) {
+                item {
+                    DigitalIdCardSection(
+                        user = user,
+                        avatarModel = avatarModel,
+                        isSharing = isSharingIdPdf,
+                        onSharePdf = {
+                            if (!isSharingIdPdf) {
+                                isSharingIdPdf = true
+                                scope.launch {
+                                    val ok = PlatformUtils.generateAndShareDigitalIdCardPdf(
+                                        context = context,
+                                        user = user,
+                                        avatarUri = uiState.session.avatarUri
+                                    )
+                                    isSharingIdPdf = false
+                                    if (!ok) {
+                                        onToast("Could not generate Digital ID Card PDF.")
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                    )
+                }
+            }
+
+            // Appearance (Pitch Black Dark / Minimal Light)
             item {
                 ClayCard(
                     elevation = 10.dp,
@@ -278,21 +319,20 @@ fun ProfileScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            ClayIconBadge(
+                            AccentGradientIconBadge(
                                 icon = if (uiState.isDarkMode) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
-                                backgroundColor = if (uiState.isDarkMode) BrightNavyAccent else WarmBrassDark,
                                 size = 42.dp
                             )
                             Spacer(Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = if (uiState.isDarkMode) "Dark Mode" else "Light Mode",
+                                    text = if (uiState.isDarkMode) "Pitch Black (Dark)" else "Minimal Light",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = palette.inkPrimary,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Switch Tactile Clay theme appearance",
+                                    text = "Monochrome peeled-glass theme",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.inkSecondary
                                 )
@@ -303,12 +343,138 @@ fun ProfileScreen(
                             onCheckedChange = onToggleDarkMode,
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = Color.White,
-                                checkedTrackColor = BrightNavyAccent,
-                                uncheckedThumbColor = RoyalNavy,
-                                uncheckedTrackColor = palette.inputSurface
+                                checkedTrackColor = AccentOrange,
+                                uncheckedThumbColor = palette.inkPrimary,
+                                uncheckedTrackColor = palette.trackBg
                             ),
                             modifier = Modifier.testTag("profile_dark_mode_switch")
                         )
+                    }
+                }
+            }
+
+            // Security & App Lock Card (Biometric Unlock + 4-Digit Passcode)
+            item {
+                ClayCard(
+                    elevation = 10.dp,
+                    contentPadding = PaddingValues(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = "Security & App Lock",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.inkPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        // Biometric Toggle
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                ClayIconBadge(
+                                    icon = Icons.Rounded.Fingerprint,
+                                    backgroundColor = palette.accentSoftBg,
+                                    iconTint = palette.accentPrimary,
+                                    size = 40.dp
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = "Biometric Unlock",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = palette.inkPrimary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = if (biometricAvailable) "Use Fingerprint or Face on open" else "Not enrolled on this device",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.inkSecondary
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = uiState.session.isBiometricEnabled,
+                                onCheckedChange = { wantEnable ->
+                                    if (wantEnable && !biometricAvailable) {
+                                        onToast("Enroll Fingerprint or Face in device settings first.")
+                                    } else {
+                                        onToggleBiometric(wantEnable)
+                                    }
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = AccentOrange,
+                                    uncheckedThumbColor = palette.inkPrimary,
+                                    uncheckedTrackColor = palette.trackBg
+                                ),
+                                modifier = Modifier.testTag("profile_biometric_switch")
+                            )
+                        }
+
+                        HorizontalDivider(color = palette.divider)
+
+                        // 4-Digit Passcode Toggle
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                ClayIconBadge(
+                                    icon = Icons.Rounded.Pin,
+                                    backgroundColor = palette.accentSoftBg,
+                                    iconTint = palette.accentPrimary,
+                                    size = 40.dp
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = "4-Digit Passcode (PIN)",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = palette.inkPrimary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = if (uiState.session.isPasscodeEnabled) "Passcode lock is active" else "Lock app with a 4-digit PIN",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.inkSecondary
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = uiState.session.isPasscodeEnabled,
+                                onCheckedChange = { wantEnable ->
+                                    if (wantEnable) {
+                                        showSetupPinDialog = true
+                                    } else {
+                                        onDisablePasscode()
+                                    }
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = AccentOrange,
+                                    uncheckedThumbColor = palette.inkPrimary,
+                                    uncheckedTrackColor = palette.trackBg
+                                ),
+                                modifier = Modifier.testTag("profile_passcode_switch")
+                            )
+                        }
+
+                        if (uiState.session.isPasscodeEnabled) {
+                            ClaySecondaryButton(
+                                text = "Change 4-Digit PIN",
+                                icon = Icons.Rounded.Pin,
+                                onClick = { showSetupPinDialog = true },
+                                modifier = Modifier.fillMaxWidth(),
+                                testTag = "profile_change_pin_button"
+                            )
+                        }
                     }
                 }
             }
@@ -322,10 +488,16 @@ fun ProfileScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     ProfileActionRow(
+                        title = "Edit Profile",
+                        subtitle = "Full-page editor · Photo, Name, Email, Phone, Address, State",
+                        icon = Icons.Rounded.Edit,
+                        testTag = "profile_edit_button",
+                        onClick = onOpenEditProfile
+                    )
+                    ProfileActionRow(
                         title = "Customize Dashboard",
                         subtitle = "${currentWidgets.size} of 6 KPI widgets active on your home screen",
                         icon = Icons.Rounded.DashboardCustomize,
-                        badgeColor = DeepTeal,
                         testTag = "profile_customize_dashboard_button",
                         onClick = { showCustomizeDashboard = true }
                     )
@@ -333,23 +505,13 @@ fun ProfileScreen(
                         title = "Downloads (Media & Docs)",
                         subtitle = "Official Magic Lock videos, brochures & PDF manuals",
                         icon = Icons.Rounded.DownloadForOffline,
-                        badgeColor = BrandNavy,
                         testTag = "profile_downloads_button",
                         onClick = onOpenDownloads
-                    )
-                    ProfileActionRow(
-                        title = "Edit Profile",
-                        subtitle = "Photo, Name, Email, Phone, DOB, Blood Group, Address, State",
-                        icon = Icons.Rounded.Edit,
-                        badgeColor = RoyalNavy,
-                        testTag = "profile_edit_button",
-                        onClick = { showEditProfile = true }
                     )
                     ProfileActionRow(
                         title = "Change Password",
                         subtitle = "Update your Magic Lock account password",
                         icon = Icons.Rounded.LockReset,
-                        badgeColor = DeepTeal,
                         testTag = "profile_change_password_button",
                         onClick = { showChangePassword = true }
                     )
@@ -357,14 +519,13 @@ fun ProfileScreen(
                         title = "Broadcast Alerts",
                         subtitle = "${uiState.unreadBroadcastCount} unread · Company announcements",
                         icon = Icons.Rounded.Campaign,
-                        badgeColor = WarmBrassDark,
                         testTag = "profile_broadcasts_button",
                         onClick = onOpenAlerts
                     )
                 }
             }
 
-            // Company Contact (IG / FB / YT / WhatsApp +91 9167320962)
+            // Official Social Channels
             item {
                 ClayCard(
                     elevation = 10.dp,
@@ -374,34 +535,16 @@ fun ProfileScreen(
                         .padding(horizontal = 20.dp)
                 ) {
                     Text(
-                        text = "Company Contact & Social",
+                        text = "Official Magic Lock Channels",
                         style = MaterialTheme.typography.titleMedium,
                         color = palette.inkPrimary,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Official Magic Lock support (${ApiConfig.COMPANY_WHATSAPP_DISPLAY})",
+                        text = "Follow updates, product launches & tutorials on magiclockdc.com",
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.inkSecondary
                     )
-                    Spacer(Modifier.height(14.dp))
-
-                    ClayPrimaryButton(
-                        text = "WhatsApp Support (${ApiConfig.COMPANY_WHATSAPP_DISPLAY})",
-                        icon = Icons.Rounded.Chat,
-                        containerTop = WhatsAppGreen,
-                        containerBottom = WhatsAppGreen,
-                        onClick = {
-                            PlatformUtils.openWhatsApp(
-                                context,
-                                ApiConfig.COMPANY_WHATSAPP,
-                                "Hello Magic Lock Support, I need assistance."
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        testTag = "profile_whatsapp_support"
-                    )
-
                     Spacer(Modifier.height(12.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -468,20 +611,6 @@ fun ProfileScreen(
         )
     }
 
-    if (showEditProfile && user != null) {
-        EditProfileSheet(
-            user = user,
-            currentAvatarUri = uiState.session.avatarUri,
-            isLoading = uiState.isLoading,
-            onDismiss = { showEditProfile = false },
-            onSave = { n, e, p, dob, bg, addr, st, uri ->
-                onUpdateProfileFull(n, e, p, dob, bg, addr, st, uri) {
-                    showEditProfile = false
-                }
-            }
-        )
-    }
-
     if (showChangePassword) {
         ChangePasswordSheet(
             isLoading = uiState.isLoading,
@@ -493,6 +622,252 @@ fun ProfileScreen(
             }
         )
     }
+
+    if (showSetupPinDialog) {
+        SetupPasscodeDialog(
+            onDismiss = { showSetupPinDialog = false },
+            onConfirmPin = { pin ->
+                onEnablePasscode(pin)
+                showSetupPinDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun DigitalIdCardSection(
+    user: UserProfile,
+    avatarModel: Any?,
+    isSharing: Boolean,
+    onSharePdf: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = ClayTheme.colors
+    val cardShape = RoundedCornerShape(22.dp)
+
+    ClayCard(
+        shape = ClayHeroShape,
+        elevation = 14.dp,
+        contentPadding = PaddingValues(18.dp),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.Badge,
+                    contentDescription = null,
+                    tint = palette.accentPrimary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = "Magic Lock Digital ID Card",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = palette.inkPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            ClayStatusPill(
+                text = user.role.ifBlank { "Partner" },
+                backgroundColor = palette.accentSoftBg,
+                contentColor = palette.accentPrimary
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // Sleek Pitch-Black Printable ID Preview
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(cardShape)
+                .background(Color(0xFF0A0A0A))
+                .border(1.dp, Color(0x33FFFFFF), cardShape)
+        ) {
+            // Fiery orange -> dark red header strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.linearGradient(
+                            0f to AccentOrange,
+                            0.58f to AccentCrimson,
+                            1f to AccentDeepRed
+                        )
+                    )
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "MAGIC LOCK",
+                        style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.2.sp),
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "AUTHORIZED DIGITAL ID • magiclockdc.com",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                        color = Color(0xFFFFE6DC)
+                    )
+                }
+                Text(
+                    text = user.userCode.ifBlank { "ML-${user.id}" },
+                    style = MonoCodeStyle.copy(fontSize = 11.sp),
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White)
+                            .border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (avatarModel != null) {
+                            AsyncImage(
+                                model = avatarModel,
+                                contentDescription = "ID card photo",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Person,
+                                contentDescription = null,
+                                tint = AccentCrimson,
+                                modifier = Modifier.size(30.dp)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = user.fullName.ifBlank { "Magic Lock Partner" },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color(0xFFF5F5F5),
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = listOf(user.city, user.state).filter { it.isNotBlank() }.joinToString(", ").ifBlank { "India" },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFA1A1AA),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = user.phone.ifBlank { "—" },
+                            style = MonoCodeStyle.copy(fontSize = 11.sp),
+                            color = AccentOrange
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = Color(0x26FFFFFF))
+
+                // Compact ID details preview covering all 9 required fields
+                IdPreviewRow("Area / City", user.city.ifBlank { "—" }, "Aadhaar", formatAadhaarCompact(user.aadhaar))
+                IdPreviewRow("State", user.state.ifBlank { "—" }, "Email", user.email.ifBlank { "—" })
+                Column {
+                    Text(
+                        text = "FULL ADDRESS",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                        color = Color(0xFF71717A),
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = user.address.ifBlank { "—" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFE4E4E7),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+        ClayPrimaryButton(
+            text = if (isSharing) "Generating PDF..." else "Share ID Card PDF",
+            icon = Icons.Rounded.Share,
+            isLoading = isSharing,
+            enabled = !isSharing,
+            onClick = onSharePdf,
+            modifier = Modifier.fillMaxWidth(),
+            testTag = "share_id_card_pdf_button"
+        )
+    }
+}
+
+@Composable
+private fun IdPreviewRow(
+    labelLeft: String,
+    valueLeft: String,
+    labelRight: String,
+    valueRight: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = labelLeft.uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                color = Color(0xFF71717A),
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = valueLeft,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFE4E4E7),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = labelRight.uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                color = Color(0xFF71717A),
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = valueRight,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFE4E4E7),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+private fun formatAadhaarCompact(raw: String): String {
+    val digits = raw.filter { it.isDigit() }
+    return if (digits.length == 12) {
+        "${digits.substring(0, 4)} ${digits.substring(4, 8)} ${digits.substring(8, 12)}"
+    } else {
+        raw.ifBlank { "—" }
+    }
 }
 
 @Composable
@@ -500,7 +875,6 @@ private fun ProfileActionRow(
     title: String,
     subtitle: String,
     icon: ImageVector,
-    badgeColor: Color,
     testTag: String,
     onClick: () -> Unit
 ) {
@@ -518,7 +892,12 @@ private fun ProfileActionRow(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                ClayIconBadge(icon = icon, backgroundColor = badgeColor, size = 42.dp)
+                ClayIconBadge(
+                    icon = icon,
+                    backgroundColor = palette.accentSoftBg,
+                    iconTint = palette.accentPrimary,
+                    size = 42.dp
+                )
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(title, style = MaterialTheme.typography.titleMedium, color = palette.inkPrimary, fontWeight = FontWeight.Bold)
@@ -530,6 +909,75 @@ private fun ProfileActionRow(
                 contentDescription = null,
                 tint = palette.inkMuted
             )
+        }
+    }
+}
+
+@Composable
+private fun SetupPasscodeDialog(
+    onDismiss: () -> Unit,
+    onConfirmPin: (String) -> Unit
+) {
+    val palette = ClayTheme.colors
+    var pin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+    val mismatch = confirmPin.length == 4 && pin != confirmPin
+    val valid = pin.length == 4 && confirmPin.length == 4 && pin == confirmPin
+
+    Dialog(onDismissRequest = onDismiss) {
+        ClayCard(
+            shape = ClayHeroShape,
+            contentPadding = PaddingValues(22.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Set 4-Digit Passcode",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = palette.inkPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Stored securely using salted SHA-256 hashing on this device.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.inkSecondary
+                )
+                ClayTextField(
+                    value = pin,
+                    onValueChange = { pin = it.filter { c -> c.isDigit() }.take(4) },
+                    label = "New 4-Digit PIN *",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    visualTransformation = PasswordVisualTransformation(),
+                    testTag = "setup_pin_input"
+                )
+                ClayTextField(
+                    value = confirmPin,
+                    onValueChange = { confirmPin = it.filter { c -> c.isDigit() }.take(4) },
+                    label = "Confirm 4-Digit PIN *",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    visualTransformation = PasswordVisualTransformation(),
+                    isError = mismatch,
+                    supportingText = if (mismatch) "PINs do not match" else "${confirmPin.length}/4 digits",
+                    testTag = "setup_pin_confirm_input"
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ClaySecondaryButton(
+                        text = "Cancel",
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(0.48f)
+                    )
+                    ClayPrimaryButton(
+                        text = "Enable PIN",
+                        enabled = valid,
+                        onClick = { onConfirmPin(pin) },
+                        modifier = Modifier.weight(1f),
+                        testTag = "setup_pin_save_button"
+                    )
+                }
+            }
         }
     }
 }
@@ -569,7 +1017,7 @@ private fun CustomizeDashboardSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = palette.canvas
+        containerColor = palette.surfaceSheet
     ) {
         Column(
             modifier = Modifier
@@ -620,7 +1068,10 @@ private fun CustomizeDashboardSheet(
                             modifier = Modifier
                                 .size(26.dp)
                                 .clip(CircleShape)
-                                .background(if (isSelected) RoyalNavy else palette.inputSurface),
+                                .background(
+                                    if (isSelected) Brush.linearGradient(listOf(AccentOrange, AccentCrimson))
+                                    else Brush.linearGradient(listOf(palette.trackBg, palette.trackBg))
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             if (isSelected) {
@@ -650,125 +1101,6 @@ private fun CustomizeDashboardSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EditProfileSheet(
-    user: UserProfile,
-    currentAvatarUri: String?,
-    isLoading: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (String, String, String, String, String, String, String, String?) -> Unit
-) {
-    val palette = ClayTheme.colors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var name by remember { mutableStateOf(user.fullName) }
-    var email by remember { mutableStateOf(user.email) }
-    var phone by remember { mutableStateOf(user.phone) }
-    var dob by remember { mutableStateOf(user.dob) }
-    var bloodGroup by remember { mutableStateOf(user.bloodGroup) }
-    var address by remember { mutableStateOf(user.address) }
-    var state by remember { mutableStateOf(user.state.takeIf { it in INDIAN_STATES_AND_UTS } ?: "Maharashtra") }
-    var pickedPhotoUri by remember { mutableStateOf(currentAvatarUri) }
-
-    val picker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) pickedPhotoUri = uri.toString()
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = palette.canvas
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text("Edit Profile", style = MaterialTheme.typography.headlineMedium, color = palette.inkPrimary, fontWeight = FontWeight.Bold)
-
-            ClaySecondaryButton(
-                text = if (pickedPhotoUri != null) "Change Profile Photo" else "Pick Profile Photo",
-                icon = Icons.Rounded.CameraAlt,
-                onClick = {
-                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            ClayTextField(value = name, onValueChange = { name = it }, label = "Full Name *")
-            ClayTextField(
-                value = email,
-                onValueChange = { email = it },
-                label = "Email *",
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
-            )
-            ClayTextField(
-                value = phone,
-                onValueChange = { phone = it.filter { c -> c.isDigit() }.take(10) },
-                label = "Phone (10 digits) *",
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-            )
-            ClayTextField(
-                value = dob,
-                onValueChange = { dob = it },
-                label = "Date of Birth (YYYY-MM-DD)",
-                placeholder = "1992-05-14"
-            )
-
-            Text("Blood Group", style = MaterialTheme.typography.labelMedium, color = palette.inkSecondary)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                BLOOD_GROUPS.take(4).forEach { bg ->
-                    ClayFilterChip(
-                        label = bg,
-                        selected = bloodGroup == bg,
-                        onClick = { bloodGroup = bg },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                BLOOD_GROUPS.drop(4).forEach { bg ->
-                    ClayFilterChip(
-                        label = bg,
-                        selected = bloodGroup == bg,
-                        onClick = { bloodGroup = bg },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            ClayTextField(value = address, onValueChange = { address = it }, label = "Address", singleLine = false, maxLines = 2)
-            IndianStateDropdown(
-                label = "State / Union Territory",
-                selectedState = state,
-                options = INDIAN_STATES_AND_UTS,
-                onSelect = { state = it }
-            )
-
-            ClayPrimaryButton(
-                text = "Save Profile",
-                isLoading = isLoading,
-                enabled = !isLoading && name.trim().length >= 2 && email.contains("@"),
-                onClick = { onSave(name, email, phone, dob, bloodGroup, address, state, pickedPhotoUri) },
-                modifier = Modifier.fillMaxWidth(),
-                testTag = "save_profile_button"
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
 private fun ChangePasswordSheet(
     isLoading: Boolean,
     onDismiss: () -> Unit,
@@ -786,12 +1118,11 @@ private fun ChangePasswordSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = palette.canvas
+        containerColor = palette.surfaceSheet
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),

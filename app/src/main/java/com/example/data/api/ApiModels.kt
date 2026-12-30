@@ -188,7 +188,19 @@ data class RenewOrderRequest(
     @Json(name = "order_id") val orderId: Int,
     @Json(name = "gateway_name") val gatewayName: String,
     @Json(name = "gateway_txn_id") val gatewayTxnId: String,
-    @Json(name = "premium_amount") val premiumAmount: Double
+    @Json(name = "premium_amount") val premiumAmount: Double,
+    @Json(name = "customer_email") val customerEmail: String = ""
+)
+
+@JsonClass(generateAdapter = true)
+data class SendEmailPdfRequest(
+    @Json(name = "order_id") val orderId: Int = 0,
+    @Json(name = "order_number") val orderNumber: String = "",
+    @Json(name = "policy_number") val policyNumber: String = "",
+    @Json(name = "customer_email") val customerEmail: String,
+    @Json(name = "pdf_url") val pdfUrl: String = "",
+    @Json(name = "pdf_token") val pdfToken: String = "",
+    @Json(name = "document_type") val documentType: String = "invoice_and_insurance"
 )
 
 @JsonClass(generateAdapter = true)

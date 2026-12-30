@@ -22,6 +22,7 @@ import com.example.data.api.ProductItem
 import com.example.data.api.ReadBroadcastRequest
 import com.example.data.api.RenewOrderRequest
 import com.example.data.api.RenewOrderResponse
+import com.example.data.api.SendEmailPdfRequest
 import com.example.data.api.UpdateLeadRequest
 import com.example.data.api.UpdateProfileRequest
 import com.example.data.api.UserProfile
@@ -172,7 +173,8 @@ class MagicLockRepository(
         orderId: Int,
         gatewayName: String,
         gatewayTxnId: String,
-        premiumAmount: Double
+        premiumAmount: Double,
+        customerEmail: String = ""
     ): Result<RenewOrderResponse> {
         return runCatching {
             val res = api().renewOrder(
@@ -180,12 +182,39 @@ class MagicLockRepository(
                     orderId = orderId,
                     gatewayName = gatewayName,
                     gatewayTxnId = gatewayTxnId,
-                    premiumAmount = premiumAmount
+                    premiumAmount = premiumAmount,
+                    customerEmail = customerEmail.trim()
                 )
             )
             if (!res.success) error(res.message ?: res.error ?: "Insurance renewal failed")
             res
         }.recoverCatching { throw IllegalStateException(extractError(it, "Insurance renewal failed")) }
+    }
+
+    suspend fun sendEmailPdf(
+        orderId: Int = 0,
+        orderNumber: String = "",
+        policyNumber: String = "",
+        customerEmail: String,
+        pdfUrl: String = "",
+        pdfToken: String = "",
+        documentType: String = "invoice_and_insurance"
+    ): Result<String> {
+        return runCatching {
+            val res = api().sendEmailPdf(
+                SendEmailPdfRequest(
+                    orderId = orderId,
+                    orderNumber = orderNumber,
+                    policyNumber = policyNumber,
+                    customerEmail = customerEmail.trim(),
+                    pdfUrl = pdfUrl,
+                    pdfToken = pdfToken,
+                    documentType = documentType
+                )
+            )
+            if (!res.success) error(res.message ?: res.error ?: "Failed to email PDF")
+            res.message?.takeIf { it.isNotBlank() } ?: "PDF emailed to ${customerEmail.trim()}"
+        }.recoverCatching { throw IllegalStateException(extractError(it, "Unable to send email PDF")) }
     }
 
     suspend fun registerGuestWarranty(request: GuestWarrantyRequest): Result<GuestWarrantyResponse> {

@@ -16,7 +16,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
-val LocalClayPalette = staticCompositionLocalOf { LightClayPalette }
+val LocalClayPalette = staticCompositionLocalOf { DarkClayPalette }
 
 object ClayTheme {
     val colors: ClayPalette
@@ -25,68 +25,64 @@ object ClayTheme {
         get() = LocalClayPalette.current
 }
 
-private val MagicLockClayLightScheme = lightColorScheme(
-    primary = RoyalNavy,
+private val MagicLockMinimalLightScheme = lightColorScheme(
+    primary = AccentOrange,
     onPrimary = Color.White,
-    primaryContainer = BrandNavy,
-    onPrimaryContainer = SoftBlueTint,
-    secondary = WarmBrassDark,
+    primaryContainer = AccentCrimson,
+    onPrimaryContainer = Color.White,
+    secondary = AccentCrimson,
     onSecondary = Color.White,
-    secondaryContainer = WarmBrass,
-    onSecondaryContainer = WarmBrassOnContainer,
-    tertiary = DeepTeal,
+    secondaryContainer = Color(0xFFFFEDD5),
+    onSecondaryContainer = Color(0xFF7C2D12),
+    tertiary = AccentDeepRed,
     onTertiary = Color.White,
-    tertiaryContainer = DeepTealContainer,
-    onTertiaryContainer = OnDeepTealContainer,
     error = ErrorCrimson,
     onError = Color.White,
     errorContainer = ErrorContainer,
     onErrorContainer = OnErrorContainer,
-    background = ClayCanvas,
-    onBackground = InkPrimary,
-    surface = ClayCanvas,
-    onSurface = InkPrimary,
-    surfaceVariant = SoftBlueTint,
-    onSurfaceVariant = InkSecondary,
-    surfaceContainerLowest = ClayCardTop,
-    surfaceContainerLow = ClayInputSurface,
-    surfaceContainer = ClaySurfaceContainer,
-    surfaceContainerHigh = ClaySurfaceHigh,
-    surfaceContainerHighest = ClaySurfaceHighest,
-    outline = InkMuted,
-    outlineVariant = HairlineSoft
+    background = MinimalLightCanvas,
+    onBackground = LightTextPrimary,
+    surface = MinimalLightCanvas,
+    onSurface = LightTextPrimary,
+    surfaceVariant = Color(0xFFE4E6EB),
+    onSurfaceVariant = LightTextSecondary,
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF9FAFB),
+    surfaceContainer = Color(0xFFF0F1F4),
+    surfaceContainerHigh = Color(0xFFE8EAEE),
+    surfaceContainerHighest = Color(0xFFDFE1E6),
+    outline = LightTextMuted,
+    outlineVariant = LightRimBorder
 )
 
-private val MagicLockClayDarkScheme = darkColorScheme(
-    primary = DarkAccentBlue,
-    onPrimary = Color(0xFF092856),
-    primaryContainer = BrandNavy,
-    onPrimaryContainer = SoftBlueTint,
-    secondary = DarkWarmBrass,
-    onSecondary = WarmBrassOnContainer,
-    secondaryContainer = Color(0xFF8C5100),
-    onSecondaryContainer = Color(0xFFFFE8D5),
-    tertiary = DarkTealAccent,
-    onTertiary = Color(0xFF003730),
-    tertiaryContainer = Color(0xFF00473E),
-    onTertiaryContainer = Color(0xFF9FF2E1),
+private val MagicLockPitchBlackScheme = darkColorScheme(
+    primary = AccentOrange,
+    onPrimary = Color.White,
+    primaryContainer = AccentCrimson,
+    onPrimaryContainer = Color.White,
+    secondary = AccentCrimson,
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFF431407),
+    onSecondaryContainer = Color(0xFFFDBA74),
+    tertiary = AccentDeepRed,
+    onTertiary = Color.White,
     error = ErrorBright,
-    onError = Color(0xFF690005),
+    onError = Color(0xFF450A0A),
     errorContainer = DarkErrorContainer,
     onErrorContainer = ErrorContainer,
-    background = DarkClayCanvas,
-    onBackground = DarkInkPrimary,
-    surface = DarkClayCanvas,
-    onSurface = DarkInkPrimary,
-    surfaceVariant = DarkClaySurfaceHigh,
-    onSurfaceVariant = DarkInkSecondary,
-    surfaceContainerLowest = Color(0xFF0D0E12),
-    surfaceContainerLow = DarkClayInputSurface,
-    surfaceContainer = DarkClaySurfaceContainer,
-    surfaceContainerHigh = DarkClaySurfaceHigh,
-    surfaceContainerHighest = DarkClaySurfaceHighest,
-    outline = DarkInkMuted,
-    outlineVariant = DarkHairlineSoft
+    background = PitchBlackCanvas,
+    onBackground = DarkTextPrimary,
+    surface = PitchBlackCanvas,
+    onSurface = DarkTextPrimary,
+    surfaceVariant = Color(0xFF141414),
+    onSurfaceVariant = DarkTextSecondary,
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF0A0A0A),
+    surfaceContainer = Color(0xFF121212),
+    surfaceContainerHigh = Color(0xFF1A1A1A),
+    surfaceContainerHighest = Color(0xFF242424),
+    outline = DarkTextMuted,
+    outlineVariant = DarkRimBorder
 )
 
 val MagicLockShapes = Shapes(
@@ -94,12 +90,12 @@ val MagicLockShapes = Shapes(
     small = RoundedCornerShape(14.dp),
     medium = RoundedCornerShape(18.dp),
     large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    extraLarge = RoundedCornerShape(30.dp)
 )
 
 @Composable
 fun MagicLockTheme(
-    darkTheme: Boolean = false,
+    darkTheme: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val view = LocalView.current
@@ -114,7 +110,7 @@ fun MagicLockTheme(
     }
 
     val clayPalette = if (darkTheme) DarkClayPalette else LightClayPalette
-    val colorScheme = if (darkTheme) MagicLockClayDarkScheme else MagicLockClayLightScheme
+    val colorScheme = if (darkTheme) MagicLockPitchBlackScheme else MagicLockMinimalLightScheme
 
     CompositionLocalProvider(LocalClayPalette provides clayPalette) {
         MaterialTheme(

@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.api.ApiClient
+import com.example.data.api.ApiConfig
 import com.example.data.api.BroadcastItem
 import com.example.data.api.CreateOrderRequest
 import com.example.data.api.CreateOrderResponse
@@ -21,6 +22,7 @@ import com.example.data.api.ProductItem
 import com.example.data.api.RenewOrderResponse
 import com.example.data.api.UpdateProfileRequest
 import com.example.data.api.UserProfile
+import com.example.data.local.PasscodeCrypto
 import com.example.data.local.SessionStore
 import com.example.data.local.StoredSession
 import com.example.data.repo.BackendAiRepository
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -74,6 +77,8 @@ data class MainUiState(
     val showSocialGate: Boolean = false,
     val igStepDone: Boolean = false,
     val ytStepDone: Boolean = false,
+    val isAppLocked: Boolean = false,
+    val isSendingEmailPdf: Boolean = false,
     val products: List<ProductItem> = emptyList(),
     val orders: List<OrderItem> = emptyList(),
     val dealers: List<UserProfile> = emptyList(),
@@ -108,6 +113,25 @@ data class MainUiState(
             else -> scopeFilter.toIntOrNull()?.let { id -> orders.filter { it.createdBy == id } } ?: orders
         }
 
+    val liveWeeklySales: List<Pair<String, Float>>
+        get() {
+            if (scopedOrders.isEmpty()) return emptyList()
+            val inputFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val dayFmt = SimpleDateFormat("EEE", Locale.US)
+            val totals = linkedMapOf(
+                "Mon" to 0f, "Tue" to 0f, "Wed" to 0f, "Thu" to 0f,
+                "Fri" to 0f, "Sat" to 0f, "Sun" to 0f
+            )
+            scopedOrders.forEach { order ->
+                val day = runCatching {
+                    val d = inputFmt.parse(order.orderDate.take(10))
+                    if (d != null) dayFmt.format(d) else "Mon"
+                }.getOrDefault("Mon")
+                totals[day] = (totals[day] ?: 0f) + order.amountCharged.toFloat()
+            }
+            return totals.entries.map { it.key to it.value }
+        }
+
     val liveMonthlySales: List<Pair<String, Float>>
         get() {
             if (scopedOrders.isEmpty()) return emptyList()
@@ -121,7 +145,7 @@ data class MainUiState(
                     }.getOrDefault(order.orderDate.take(7).ifBlank { "Now" })
                 }
                 .entries
-                .take(6)
+                .take(7)
                 .map { (month, list) -> month to list.sumOf { it.amountCharged }.toFloat() }
         }
 }
@@ -162,19 +186,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         baseUrlProvider = { _uiState.value.session.baseUrl }
     )
 
+    private var initialBootstrapHandled = false
+    private var unlockedThisLaunch = false
+
     init {
         viewModelScope.launch {
             sessionStore.sessionFlow.collect { stored ->
                 val wasAuth = _uiState.value.isAuthenticated
-                _uiState.update { it.copy(session = stored, isBootstrapped = true) }
+                val isFirstEmission = !initialBootstrapHandled
+                initialBootstrapHandled = true
+
                 val nowAuth = !stored.token.isNullOrBlank() && stored.user != null
+                val shouldLockOnOpen = isFirstEmission && nowAuth && stored.hasAppLockConfigured && !unlockedThisLaunch
+
+                _uiState.update {
+                    it.copy(
+                        session = stored,
+                        isBootstrapped = true,
+                        isAppLocked = if (shouldLockOnOpen) true else it.isAppLocked
+                    )
+                }
+
                 if (nowAuth && !wasAuth && stored.user != null) {
-                    val (igDone, ytDone) = sessionStore.getSocialGateState(stored.user)
+                    val gateDone = sessionStore.isSocialGateDone(stored.user)
+                    val (igDone, ytDone) = if (gateDone) true to true else sessionStore.getSocialGateState(stored.user)
                     _uiState.update {
                         it.copy(
                             igStepDone = igDone,
                             ytStepDone = ytDone,
-                            showSocialGate = !(igDone && ytDone)
+                            showSocialGate = !gateDone && !(igDone && ytDone)
                         )
                     }
                     launch { repository.fetchMe() }
@@ -199,6 +239,65 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleDarkMode(enabled: Boolean) {
         viewModelScope.launch {
             sessionStore.setDarkMode(enabled)
+        }
+    }
+
+    fun setBiometricEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            sessionStore.setBiometricEnabled(enabled)
+            _uiState.update {
+                it.copy(toastMessage = if (enabled) "Biometric unlock enabled" else "Biometric unlock disabled")
+            }
+        }
+    }
+
+    fun enablePasscode(pin: String) {
+        if (pin.length != 4 || !pin.all { it.isDigit() }) {
+            _uiState.update { it.copy(toastMessage = "Passcode must be exactly 4 digits") }
+            return
+        }
+        viewModelScope.launch {
+            sessionStore.enablePasscode(pin)
+            _uiState.update { it.copy(toastMessage = "4-digit passcode lock enabled") }
+        }
+    }
+
+    fun disablePasscode() {
+        viewModelScope.launch {
+            sessionStore.disablePasscode()
+            _uiState.update { it.copy(toastMessage = "4-digit passcode lock disabled") }
+        }
+    }
+
+    fun unlockApp() {
+        unlockedThisLaunch = true
+        _uiState.update { it.copy(isAppLocked = false) }
+    }
+
+    fun verifyPasscode(pin: String): Boolean {
+        val session = _uiState.value.session
+        val ok = PasscodeCrypto.verifyPin(pin, session.passcodeSalt, session.passcodeHash)
+        if (ok) unlockApp()
+        return ok
+    }
+
+    fun bypassLockToPasswordLogin() {
+        unlockedThisLaunch = false
+        viewModelScope.launch {
+            repository.logout()
+            _uiState.update {
+                it.copy(
+                    isAppLocked = false,
+                    showSocialGate = false,
+                    isGuestMode = false,
+                    orders = emptyList(),
+                    dealers = emptyList(),
+                    broadcasts = emptyList(),
+                    products = emptyList(),
+                    downloads = emptyList(),
+                    leads = emptyList()
+                )
+            }
         }
     }
 
@@ -236,14 +335,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(isLoading = true, authError = null) }
             val result = repository.login(cleanEmail, password)
             result.onSuccess { (_, user) ->
-                val (igDone, ytDone) = sessionStore.getSocialGateState(user)
+                unlockedThisLaunch = true
+                val gateDone = sessionStore.isSocialGateDone(user)
+                val (igDone, ytDone) = if (gateDone) true to true else sessionStore.getSocialGateState(user)
                 _uiState.update {
                     it.copy(
                         isLoading = false,
                         isGuestMode = false,
+                        isAppLocked = false,
                         igStepDone = igDone,
                         ytStepDone = ytDone,
-                        showSocialGate = !(igDone && ytDone),
+                        showSocialGate = !gateDone && !(igDone && ytDone),
                         toastMessage = "Welcome, ${user.fullName.substringBefore(" ")}"
                     )
                 }
@@ -439,8 +541,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         isLoading = false,
                         orderSubmitError = null,
                         lastCreatedOrder = created,
-                        toastMessage = "Order ${created.orderNumber} created successfully"
+                        toastMessage = "Order ${created.orderNumber} punched · PDF emailed to ${customerEmail.trim()}"
                     )
+                }
+                // Fire automated email PDF delivery endpoint in background
+                val resolvedPdf = ApiConfig.insurancePdfUrl(created.pdfUrl, created.pdfToken, _uiState.value.session.baseUrl)
+                if (PlatformUtils.isValidEmail(customerEmail)) {
+                    launch {
+                        repository.sendEmailPdf(
+                            orderId = created.orderId,
+                            orderNumber = created.orderNumber,
+                            policyNumber = created.policyNumber,
+                            customerEmail = customerEmail.trim(),
+                            pdfUrl = resolvedPdf,
+                            pdfToken = created.pdfToken,
+                            documentType = "invoice_and_insurance"
+                        )
+                    }
                 }
                 refreshAllData(syncGps = false)
                 onComplete(created)
@@ -462,20 +579,72 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         gatewayName: String,
         txnId: String,
         premiumAmount: Double,
+        customerEmail: String,
         onSuccess: (RenewOrderResponse) -> Unit
     ) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            val res = repository.renewOrder(orderId, gatewayName, txnId, premiumAmount)
+            val res = repository.renewOrder(orderId, gatewayName, txnId, premiumAmount, customerEmail)
             res.onSuccess { renewed ->
                 _uiState.update {
-                    it.copy(isLoading = false, toastMessage = "Policy renewed: ${renewed.policyNumber}")
+                    it.copy(
+                        isLoading = false,
+                        toastMessage = "Policy renewed · PDF emailed to ${customerEmail.trim()}"
+                    )
+                }
+                if (PlatformUtils.isValidEmail(customerEmail)) {
+                    val resolvedPdf = ApiConfig.insurancePdfUrl(renewed.pdfUrl, renewed.pdfToken, _uiState.value.session.baseUrl)
+                    launch {
+                        repository.sendEmailPdf(
+                            orderId = orderId,
+                            policyNumber = renewed.policyNumber,
+                            customerEmail = customerEmail.trim(),
+                            pdfUrl = resolvedPdf,
+                            pdfToken = renewed.pdfToken,
+                            documentType = "insurance_renewal"
+                        )
+                    }
                 }
                 refreshAllData(syncGps = false)
                 onSuccess(renewed)
             }.onFailure { err ->
                 _uiState.update {
                     it.copy(isLoading = false, toastMessage = err.message ?: "Renewal failed")
+                }
+            }
+        }
+    }
+
+    fun sendOrderPdfByEmail(
+        orderId: Int = 0,
+        orderNumber: String = "",
+        policyNumber: String = "",
+        customerEmail: String,
+        pdfUrl: String = "",
+        pdfToken: String = "",
+        documentType: String = "invoice_and_insurance"
+    ) {
+        val cleanEmail = customerEmail.trim()
+        if (!PlatformUtils.isValidEmail(cleanEmail)) {
+            _uiState.update { it.copy(toastMessage = "Valid customer email is required to send PDF.") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSendingEmailPdf = true) }
+            val res = repository.sendEmailPdf(
+                orderId = orderId,
+                orderNumber = orderNumber,
+                policyNumber = policyNumber,
+                customerEmail = cleanEmail,
+                pdfUrl = pdfUrl,
+                pdfToken = pdfToken,
+                documentType = documentType
+            )
+            res.onSuccess { msg ->
+                _uiState.update { it.copy(isSendingEmailPdf = false, toastMessage = msg) }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(isSendingEmailPdf = false, toastMessage = err.message ?: "Could not email PDF")
                 }
             }
         }
@@ -785,11 +954,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun logout() {
+        unlockedThisLaunch = false
         viewModelScope.launch {
             repository.logout()
             _uiState.update {
                 it.copy(
                     isGuestMode = false,
+                    isAppLocked = false,
                     showSocialGate = false,
                     scopeFilter = "ALL",
                     orders = emptyList(),

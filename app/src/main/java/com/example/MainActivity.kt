@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -15,6 +14,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -71,7 +71,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -83,25 +83,28 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.api.OrderItem
+import com.example.ui.components.AccentGradientIconBadge
 import com.example.ui.components.ClayCanvasBackdrop
 import com.example.ui.components.ClayCard
 import com.example.ui.components.ClayHeroShape
-import com.example.ui.components.ClayIconBadge
 import com.example.ui.components.ClayPillShape
 import com.example.ui.components.ClayPrimaryButton
 import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.MagicLockLogoTile
 import com.example.ui.screens.AiAssistantScreen
 import com.example.ui.screens.AlertsCenterScreen
+import com.example.ui.screens.AppLockScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.DownloadsCenterScreen
+import com.example.ui.screens.EditProfileScreen
 import com.example.ui.screens.GuestHomeScreen
 import com.example.ui.screens.NewOrderScreen
 import com.example.ui.screens.ProfileScreen
@@ -112,18 +115,16 @@ import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.SocialOnboardingGateDialog
 import com.example.ui.screens.TelecallerCrmScreen
 import com.example.ui.state.MainViewModel
-import com.example.ui.theme.BrandNavy
-import com.example.ui.theme.BrightNavyAccent
+import com.example.ui.theme.AccentCrimson
+import com.example.ui.theme.AccentDeepRed
+import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.ClayTheme
-import com.example.ui.theme.DeepTeal
-import com.example.ui.theme.DeepTealContainer
 import com.example.ui.theme.MagicLockTheme
-import com.example.ui.theme.RoyalNavy
 
 private enum class DealerTab { HOME, REPORTS, SURAKSHA, PROFILE }
 private enum class TelecallerTab { LEADS, FOLLOWUPS, SURAKSHA, PROFILE }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -153,6 +154,7 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
     var telecallerTab by remember { mutableStateOf(TelecallerTab.LEADS) }
     var showAlerts by remember { mutableStateOf(false) }
     var showDownloads by remember { mutableStateOf(false) }
+    var showEditProfileScreen by remember { mutableStateOf(false) }
     var showQuickActions by remember { mutableStateOf(false) }
     var showNewOrderScreen by remember { mutableStateOf(false) }
     var renewTargetOrder by remember { mutableStateOf<OrderItem?>(null) }
@@ -172,7 +174,7 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasFineLocation = granted
-        if (granted) {
+        if (granted && !uiState.isAppLocked) {
             viewModel.syncPreciseGpsAutomatically("PermissionGranted")
         }
     }
@@ -185,7 +187,7 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                     Manifest.permission.ACCESS_FINE_LOCATION
                 ) == PackageManager.PERMISSION_GRANTED
                 hasFineLocation = nowGranted
-                if (nowGranted && uiState.isAuthenticated) {
+                if (nowGranted && uiState.isAuthenticated && !uiState.isAppLocked) {
                     viewModel.syncPreciseGpsAutomatically("Resume")
                 }
             }
@@ -194,11 +196,13 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(uiState.isAuthenticated) {
-        if (uiState.isAuthenticated && !hasFineLocation) {
-            fineLocationLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
-        } else if (uiState.isAuthenticated && hasFineLocation) {
-            viewModel.syncPreciseGpsAutomatically("Login")
+    LaunchedEffect(uiState.isAuthenticated, uiState.isAppLocked) {
+        if (uiState.isAuthenticated && !uiState.isAppLocked) {
+            if (!hasFineLocation) {
+                fineLocationLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+            } else {
+                viewModel.syncPreciseGpsAutomatically("Login")
+            }
         }
     }
 
@@ -221,11 +225,11 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                     Text(
                         text = "Magic Lock",
                         style = MaterialTheme.typography.headlineLarge,
-                        color = palette.accentPrimary,
+                        color = palette.inkPrimary,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(20.dp))
-                    CircularProgressIndicator(color = palette.accentPrimary, strokeWidth = 3.dp)
+                    CircularProgressIndicator(color = AccentOrange, strokeWidth = 3.dp)
                 }
             }
 
@@ -252,6 +256,17 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                 )
             }
 
+            uiState.isAppLocked -> {
+                AppLockScreen(
+                    userName = uiState.user?.fullName.orEmpty(),
+                    isBiometricEnabled = uiState.session.isBiometricEnabled,
+                    isPasscodeEnabled = uiState.session.isPasscodeEnabled,
+                    onVerifyPasscode = { pin -> viewModel.verifyPasscode(pin) },
+                    onBiometricUnlocked = { viewModel.unlockApp() },
+                    onFallbackPasswordLogin = { viewModel.bypassLockToPasswordLogin() }
+                )
+            }
+
             !hasFineLocation -> {
                 MandatoryLocationGate(
                     onGrantClick = {
@@ -270,7 +285,7 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
             else -> {
                 val statusPad = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                 val isTelecaller = uiState.isTelecaller
-                val isFullScreenOverlay = showAlerts || showDownloads || showNewOrderScreen
+                val isFullScreenOverlay = showAlerts || showDownloads || showNewOrderScreen || showEditProfileScreen
 
                 BoxWithConstraints(
                     modifier = Modifier
@@ -302,6 +317,19 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                 .fillMaxHeight()
                         ) {
                             when {
+                                showEditProfileScreen && uiState.user != null -> {
+                                    EditProfileScreen(
+                                        user = uiState.user!!,
+                                        currentAvatarUri = uiState.session.avatarUri,
+                                        isLoading = uiState.isLoading,
+                                        onBack = { showEditProfileScreen = false },
+                                        onSave = { n, e, p, dob, bg, addr, st, uri ->
+                                            viewModel.updateProfileFull(n, e, p, dob, bg, addr, st, uri) {
+                                                showEditProfileScreen = false
+                                            }
+                                        }
+                                    )
+                                }
                                 showNewOrderScreen -> {
                                     NewOrderScreen(
                                         products = uiState.products,
@@ -309,6 +337,7 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                         baseUrl = uiState.session.baseUrl,
                                         authToken = uiState.session.token,
                                         isLoading = uiState.isLoading,
+                                        isSendingEmailPdf = uiState.isSendingEmailPdf,
                                         submitError = uiState.orderSubmitError,
                                         onClearError = { viewModel.clearOrderSubmitError() },
                                         onClose = {
@@ -317,6 +346,17 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                         },
                                         onRefreshProducts = { viewModel.refreshProductsOnly() },
                                         onToast = { viewModel.showToast(it) },
+                                        onSendEmailPdf = { oid, ordNum, polNum, email, pdfUrl, pdfToken ->
+                                            viewModel.sendOrderPdfByEmail(
+                                                orderId = oid,
+                                                orderNumber = ordNum,
+                                                policyNumber = polNum,
+                                                customerEmail = email,
+                                                pdfUrl = pdfUrl,
+                                                pdfToken = pdfToken,
+                                                documentType = "invoice_and_insurance"
+                                            )
+                                        },
                                         onCreateOrder = { prod, qty, amt, name, phone, email, addr, city, pin, state, aadhaar, mode, status, ref, serial, notes, done ->
                                             viewModel.submitOrder(
                                                 prod, qty, amt, name, phone, email, addr, city, pin, state, aadhaar,
@@ -379,15 +419,17 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                                 viewModel.loadDownloads()
                                                 showDownloads = true
                                             },
+                                            onOpenEditProfile = { showEditProfileScreen = true },
                                             onToggleDarkMode = { viewModel.toggleDarkMode(it) },
+                                            onToggleBiometric = { viewModel.setBiometricEnabled(it) },
+                                            onEnablePasscode = { viewModel.enablePasscode(it) },
+                                            onDisablePasscode = { viewModel.disablePasscode() },
                                             onUpdateDashboardWidgets = { tc, list -> viewModel.updateDashboardWidgets(tc, list) },
                                             onAvatarPicked = { viewModel.saveAvatarUri(it) },
-                                            onUpdateProfileFull = { n, e, p, dob, bg, addr, st, uri, done ->
-                                                viewModel.updateProfileFull(n, e, p, dob, bg, addr, st, uri, done)
-                                            },
                                             onChangePassword = { c, n, cf, done ->
                                                 viewModel.changePassword(c, n, cf, done)
                                             },
+                                            onToast = { viewModel.showToast(it) },
                                             onLogout = { viewModel.logout() }
                                         )
                                     }
@@ -402,6 +444,17 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                             onRenewOrder = { order ->
                                                 renewTargetOrder = order
                                                 showRenewSheet = true
+                                            },
+                                            onSendEmailPdf = { order, pdfUrl ->
+                                                viewModel.sendOrderPdfByEmail(
+                                                    orderId = order.id,
+                                                    orderNumber = order.orderNumber,
+                                                    policyNumber = order.policyNumber,
+                                                    customerEmail = order.customerEmail,
+                                                    pdfUrl = pdfUrl,
+                                                    pdfToken = order.pdfToken,
+                                                    documentType = "invoice_and_insurance"
+                                                )
                                             },
                                             onToast = { viewModel.showToast(it) }
                                         )
@@ -429,22 +482,24 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                                 viewModel.loadDownloads()
                                                 showDownloads = true
                                             },
+                                            onOpenEditProfile = { showEditProfileScreen = true },
                                             onToggleDarkMode = { viewModel.toggleDarkMode(it) },
+                                            onToggleBiometric = { viewModel.setBiometricEnabled(it) },
+                                            onEnablePasscode = { viewModel.enablePasscode(it) },
+                                            onDisablePasscode = { viewModel.disablePasscode() },
                                             onUpdateDashboardWidgets = { tc, list -> viewModel.updateDashboardWidgets(tc, list) },
                                             onAvatarPicked = { viewModel.saveAvatarUri(it) },
-                                            onUpdateProfileFull = { n, e, p, dob, bg, addr, st, uri, done ->
-                                                viewModel.updateProfileFull(n, e, p, dob, bg, addr, st, uri, done)
-                                            },
                                             onChangePassword = { c, n, cf, done ->
                                                 viewModel.changePassword(c, n, cf, done)
                                             },
+                                            onToast = { viewModel.showToast(it) },
                                             onLogout = { viewModel.logout() }
                                         )
                                     }
                                 }
                             }
 
-                            // Floating Pill Bar + Dual Side FABs (Left: Suraksha AI, Right: + Quick Actions)
+                            // Floating Peeled-Glass Pill Bar + Dual Side FABs (Left: Suraksha AI orb ring, Right: +)
                             if (!useNavRail && !isFullScreenOverlay) {
                                 if (isTelecaller) {
                                     FloatingPillWithDualFabs(
@@ -516,7 +571,7 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                     }
                 }
 
-                // Compulsory First-Login Social Gate (Strictly First Login Only)
+                // Compulsory Strictly One-Time First-Login Social Gate (keyed per user.id)
                 if (uiState.showSocialGate && uiState.user != null) {
                     SocialOnboardingGateDialog(
                         userName = uiState.user!!.fullName,
@@ -555,17 +610,28 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                         baseUrl = uiState.session.baseUrl,
                         authToken = uiState.session.token,
                         isLoading = uiState.isLoading,
+                        isSendingEmailPdf = uiState.isSendingEmailPdf,
                         onDismiss = { showRenewSheet = false },
                         onToast = { viewModel.showToast(it) },
-                        onRenew = { oid, mode, txn, amt, done ->
-                            viewModel.renewPolicy(oid, mode, txn, amt, done)
+                        onSendEmailPdf = { oid, polNum, email, pdfUrl, pdfToken ->
+                            viewModel.sendOrderPdfByEmail(
+                                orderId = oid,
+                                policyNumber = polNum,
+                                customerEmail = email,
+                                pdfUrl = pdfUrl,
+                                pdfToken = pdfToken,
+                                documentType = "insurance_renewal"
+                            )
+                        },
+                        onRenew = { oid, mode, txn, amt, email, done ->
+                            viewModel.renewPolicy(oid, mode, txn, amt, email, done)
                         }
                     )
                 }
             }
         }
 
-        // Floating Tactile Clay Snackbar
+        // Floating Monochrome Peeled-Glass Snackbar
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
@@ -574,8 +640,9 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
         ) { data ->
             Snackbar(
                 shape = RoundedCornerShape(18.dp),
-                containerColor = if (palette.isDark) BrightNavyAccent else RoyalNavy,
-                contentColor = Color.White
+                containerColor = if (palette.isDark) Color(0xFF141414) else Color(0xFF111111),
+                contentColor = Color.White,
+                modifier = Modifier.border(1.dp, palette.accentRing, RoundedCornerShape(18.dp))
             ) {
                 Text(
                     text = data.visuals.message,
@@ -587,10 +654,10 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
 }
 
 /**
- * Overhauled Bottom Dock:
- * - Left Floating FAB: Suraksha AI Assistant (Deep Teal clay orb)
- * - Center Floating Pill Bar: Primary role tabs with WindowInsets safe-area padding
- * - Right Floating FAB: `+` Quick Action Menu (Royal Navy clay orb)
+ * Floating Bottom Dock (Exact match to uploaded HTML):
+ * - Left Floating Orb: Suraksha AI with fiery orange -> dark red `.ai-orb-ring`
+ * - Center Floating Pill Bar: `.peeled-pill` glass dock with fiery orange -> dark red `.pill-active`
+ * - Right Floating Orb: `+` Quick Action Button (fiery orange -> dark red gradient)
  */
 @Composable
 private fun FloatingPillWithDualFabs(
@@ -608,7 +675,7 @@ private fun FloatingPillWithDualFabs(
     val aiScale by animateFloatAsState(
         targetValue = if (aiPressed) 0.92f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-        label = "surakshaFabScale"
+        label = "surakshaOrbScale"
     )
 
     val plusInteraction = remember { MutableInteractionSource() }
@@ -617,6 +684,12 @@ private fun FloatingPillWithDualFabs(
         targetValue = if (plusPressed) 0.92f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
         label = "plusFabScale"
+    )
+
+    val accentBrush = Brush.linearGradient(
+        0f to AccentOrange,
+        0.58f to AccentCrimson,
+        1f to AccentDeepRed
     )
 
     Box(
@@ -632,7 +705,7 @@ private fun FloatingPillWithDualFabs(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Left Floating Button: Suraksha AI
+            // Left Floating Suraksha AI Orb with fiery orange -> dark red ring (`.ai-orb-ring`)
             Box(
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
@@ -644,27 +717,18 @@ private fun FloatingPillWithDualFabs(
                     .shadow(
                         elevation = 16.dp,
                         shape = CircleShape,
-                        ambientColor = DeepTeal.copy(alpha = 0.36f),
-                        spotColor = DeepTeal.copy(alpha = 0.48f),
+                        ambientColor = palette.accentGlow,
+                        spotColor = palette.accentGlow,
                         clip = false
                     )
                     .clip(CircleShape)
+                    .background(accentBrush)
+                    .padding(2.5.dp)
+                    .clip(CircleShape)
                     .background(
-                        Brush.verticalGradient(
-                            if (isSurakshaSelected) listOf(BrightNavyAccent, RoyalNavy)
-                            else listOf(DeepTealContainer, DeepTeal)
-                        )
+                        if (isSurakshaSelected) accentBrush
+                        else Brush.linearGradient(listOf(palette.surfaceSheet, palette.surfaceSheet))
                     )
-                    .drawBehind {
-                        drawRoundRect(
-                            brush = Brush.verticalGradient(
-                                0f to Color.White.copy(alpha = 0.25f),
-                                0.4f to Color.Transparent,
-                                1f to Color.Black.copy(alpha = 0.20f)
-                            ),
-                            cornerRadius = CornerRadius(size.width / 2f, size.height / 2f)
-                        )
-                    }
                     .clickable(
                         interactionSource = aiInteraction,
                         indication = null,
@@ -676,12 +740,12 @@ private fun FloatingPillWithDualFabs(
                 Icon(
                     imageVector = Icons.Rounded.AutoAwesome,
                     contentDescription = "Open Suraksha AI",
-                    tint = Color.White,
+                    tint = if (isSurakshaSelected) Color.White else AccentOrange,
                     modifier = Modifier.size(24.dp)
                 )
             }
 
-            // Center Floating Pill Bar
+            // Center Floating Peeled-Glass Pill Bar
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -694,14 +758,13 @@ private fun FloatingPillWithDualFabs(
                     )
                     .clip(ClayPillShape)
                     .background(palette.dockSurface)
+                    .border(width = 1.dp, color = palette.rimBorder, shape = ClayPillShape)
                     .drawBehind {
-                        drawRoundRect(
-                            brush = Brush.verticalGradient(
-                                0f to palette.innerTopHighlight,
-                                0.25f to Color.Transparent,
-                                1f to palette.innerBottomBevel
-                            ),
-                            cornerRadius = CornerRadius(size.height / 2f, size.height / 2f)
+                        drawLine(
+                            color = palette.innerTopHighlight,
+                            start = Offset(28f, 1.2f),
+                            end = Offset(size.width - 28f, 1.2f),
+                            strokeWidth = 1.2f
                         )
                     }
                     .padding(horizontal = 6.dp, vertical = 6.dp),
@@ -710,7 +773,7 @@ private fun FloatingPillWithDualFabs(
                 content = pillTabs
             )
 
-            // Right Floating Button: + Quick Actions
+            // Right Floating Button: + Quick Actions (Fiery Orange -> Dark Red gradient)
             Box(
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
@@ -722,27 +785,13 @@ private fun FloatingPillWithDualFabs(
                     .shadow(
                         elevation = 16.dp,
                         shape = CircleShape,
-                        ambientColor = RoyalNavy.copy(alpha = 0.36f),
-                        spotColor = RoyalNavy.copy(alpha = 0.48f),
+                        ambientColor = palette.accentGlow,
+                        spotColor = palette.accentGlow,
                         clip = false
                     )
                     .clip(CircleShape)
-                    .background(
-                        Brush.verticalGradient(
-                            if (palette.isDark) listOf(BrightNavyAccent, BrandNavy)
-                            else listOf(BrandNavy, RoyalNavy)
-                        )
-                    )
-                    .drawBehind {
-                        drawRoundRect(
-                            brush = Brush.verticalGradient(
-                                0f to Color.White.copy(alpha = 0.26f),
-                                0.4f to Color.Transparent,
-                                1f to Color.Black.copy(alpha = 0.20f)
-                            ),
-                            cornerRadius = CornerRadius(size.width / 2f, size.height / 2f)
-                        )
-                    }
+                    .background(accentBrush)
+                    .border(width = 1.dp, color = Color.White.copy(alpha = 0.16f), shape = CircleShape)
                     .clickable(
                         interactionSource = plusInteraction,
                         indication = null,
@@ -790,9 +839,8 @@ private fun MandatoryLocationGate(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 MagicLockLogoTile(size = 64.dp)
-                ClayIconBadge(
+                AccentGradientIconBadge(
                     icon = Icons.Rounded.LocationOn,
-                    backgroundColor = DeepTeal,
                     size = 56.dp
                 )
                 Text(
@@ -837,12 +885,30 @@ private fun ClayNavItem(
     modifier: Modifier = Modifier
 ) {
     val palette = ClayTheme.colors
+    val activeBrush = Brush.linearGradient(
+        0f to AccentOrange,
+        0.58f to AccentCrimson,
+        1f to AccentDeepRed
+    )
     Column(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .height(48.dp)
+            .then(
+                if (selected) {
+                    Modifier.shadow(
+                        elevation = 8.dp,
+                        shape = ClayPillShape,
+                        ambientColor = palette.accentGlow,
+                        spotColor = palette.accentGlow
+                    )
+                } else Modifier
+            )
             .clip(ClayPillShape)
-            .background(if (selected) palette.accentSoftBg else Color.Transparent)
+            .background(
+                brush = if (selected) activeBrush
+                else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+            )
             .clickable(onClick = onClick)
             .testTag(tag),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -851,13 +917,13 @@ private fun ClayNavItem(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (selected) palette.accentPrimary else palette.inkSecondary,
+            tint = if (selected) Color.White else palette.inkSecondary,
             modifier = Modifier.size(20.dp)
         )
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            color = if (selected) palette.accentPrimary else palette.inkSecondary,
+            color = if (selected) Color.White else palette.inkSecondary,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
             maxLines = 1
         )
@@ -872,7 +938,7 @@ private fun DealerNavigationRail(
 ) {
     val palette = ClayTheme.colors
     NavigationRail(
-        containerColor = palette.cardTop,
+        containerColor = palette.surfaceSheet,
         header = {
             Spacer(Modifier.height(12.dp))
             Box(
@@ -880,7 +946,7 @@ private fun DealerNavigationRail(
                     .minimumInteractiveComponentSize()
                     .size(52.dp)
                     .clip(CircleShape)
-                    .background(if (palette.isDark) BrightNavyAccent else RoyalNavy)
+                    .background(Brush.linearGradient(listOf(AccentOrange, AccentCrimson, AccentDeepRed)))
                     .clickable(onClick = onPlusClick),
                 contentAlignment = Alignment.Center
             ) {
@@ -889,9 +955,9 @@ private fun DealerNavigationRail(
         }
     ) {
         val colors = NavigationRailItemDefaults.colors(
-            selectedIconColor = palette.accentPrimary,
-            selectedTextColor = palette.accentPrimary,
-            indicatorColor = palette.accentSoftBg,
+            selectedIconColor = Color.White,
+            selectedTextColor = AccentOrange,
+            indicatorColor = AccentCrimson,
             unselectedIconColor = palette.inkSecondary,
             unselectedTextColor = palette.inkSecondary
         )
@@ -910,7 +976,7 @@ private fun TelecallerNavigationRail(
 ) {
     val palette = ClayTheme.colors
     NavigationRail(
-        containerColor = palette.cardTop,
+        containerColor = palette.surfaceSheet,
         header = {
             Spacer(Modifier.height(12.dp))
             Box(
@@ -918,7 +984,7 @@ private fun TelecallerNavigationRail(
                     .minimumInteractiveComponentSize()
                     .size(52.dp)
                     .clip(CircleShape)
-                    .background(if (palette.isDark) BrightNavyAccent else RoyalNavy)
+                    .background(Brush.linearGradient(listOf(AccentOrange, AccentCrimson, AccentDeepRed)))
                     .clickable(onClick = onPlusClick),
                 contentAlignment = Alignment.Center
             ) {
@@ -927,9 +993,9 @@ private fun TelecallerNavigationRail(
         }
     ) {
         val colors = NavigationRailItemDefaults.colors(
-            selectedIconColor = palette.accentPrimary,
-            selectedTextColor = palette.accentPrimary,
-            indicatorColor = palette.accentSoftBg,
+            selectedIconColor = Color.White,
+            selectedTextColor = AccentOrange,
+            indicatorColor = AccentCrimson,
             unselectedIconColor = palette.inkSecondary,
             unselectedTextColor = palette.inkSecondary
         )

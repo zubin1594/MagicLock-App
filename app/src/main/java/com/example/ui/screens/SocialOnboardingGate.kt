@@ -73,7 +73,7 @@ fun SocialOnboardingGateDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(RoyalNavy.copy(alpha = 0.55f))
+                .background(Color.Black.copy(alpha = 0.72f))
                 .padding(horizontal = 20.dp, vertical = 24.dp),
             contentAlignment = Alignment.Center
         ) {

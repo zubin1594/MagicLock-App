@@ -47,6 +47,9 @@ interface MagicLockApi {
     @POST("orders.php?action=renew")
     suspend fun renewOrder(@Body request: RenewOrderRequest): RenewOrderResponse
 
+    @POST("orders.php?action=send_email_pdf")
+    suspend fun sendEmailPdf(@Body request: SendEmailPdfRequest): GenericResponse
+
     // 4. Public Guest Warranty & Insurance Renewal (/guest_warranty.php)
     @POST("guest_warranty.php?action=register_warranty")
     suspend fun registerGuestWarranty(@Body request: GuestWarrantyRequest): GuestWarrantyResponse

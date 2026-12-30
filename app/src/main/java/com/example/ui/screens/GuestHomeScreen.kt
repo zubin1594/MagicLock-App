@@ -408,11 +408,12 @@ private fun GuestInsuranceRenewalFlow(
     val aadhaarDigits = aadhaar.filter { it.isDigit() }
     val pinDigits = pin.filter { it.isDigit() }
     val emailTrim = email.trim()
+    val isEmailValid = PlatformUtils.isValidEmail(emailTrim)
     val kycValid = existingPolicy.trim().length >= 3 &&
         name.trim().length >= 2 &&
         phoneDigits.length == 10 &&
         aadhaarDigits.length == 12 &&
-        (emailTrim.isEmpty() || emailTrim.contains("@")) &&
+        isEmailValid &&
         address.trim().length >= 4 &&
         city.trim().length >= 2 &&
         pinDigits.length == 6 &&
@@ -463,7 +464,6 @@ private fun GuestInsuranceRenewalFlow(
                         ClaySecondaryButton(
                             text = "Share PDF",
                             icon = Icons.Rounded.Share,
-                            contentColor = palette.whatsAppText,
                             onClick = {
                                 scope.launch {
                                     PlatformUtils.downloadAndSharePdf(
@@ -471,7 +471,6 @@ private fun GuestInsuranceRenewalFlow(
                                         pdfUrl = pdfUrl,
                                         fileName = "MagicLock_Policy_${done.policyNumber}.pdf",
                                         subject = "Magic Lock Policy ${done.policyNumber}",
-                                        fallbackPhone = phoneDigits.ifBlank { ApiConfig.COMPANY_WHATSAPP },
                                         fallbackMessage = "Magic Lock Renewed Policy #${done.policyNumber}\nValid until: ${done.endDate}\nPDF: $pdfUrl"
                                     )
                                 }
@@ -526,9 +525,15 @@ private fun GuestInsuranceRenewalFlow(
                     ClayTextField(
                         value = email,
                         onValueChange = { email = it },
-                        label = "Email (Optional)",
+                        label = "Email Address (For Policy PDF) *",
+                        placeholder = "customer@example.com",
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                        isError = emailTrim.isNotEmpty() && !emailTrim.contains("@")
+                        isError = email.isNotEmpty() && !isEmailValid,
+                        supportingText = if (email.isNotEmpty() && !isEmailValid) {
+                            "Enter a valid email address"
+                        } else {
+                            "Required — renewed policy PDF will be emailed here"
+                        }
                     )
                     ClayTextField(value = address, onValueChange = { address = it }, label = "Address *", singleLine = false, maxLines = 2)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

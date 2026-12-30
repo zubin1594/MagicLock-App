@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Payments
@@ -55,7 +56,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -111,11 +111,20 @@ fun NewOrderScreen(
     baseUrl: String,
     authToken: String?,
     isLoading: Boolean,
+    isSendingEmailPdf: Boolean = false,
     submitError: String?,
     onClearError: () -> Unit,
     onClose: () -> Unit,
     onRefreshProducts: () -> Unit,
     onToast: (String) -> Unit,
+    onSendEmailPdf: (
+        orderId: Int,
+        orderNumber: String,
+        policyNumber: String,
+        customerEmail: String,
+        pdfUrl: String,
+        pdfToken: String
+    ) -> Unit,
     onCreateOrder: (
         product: ProductItem,
         qty: Int,
@@ -187,8 +196,7 @@ fun NewOrderScreen(
     val isNameValid = customerName.trim().length >= 2
     val isPhoneValid = phoneDigits.length == 10
     val isAadhaarValid = aadhaarDigits.length == 12
-    val isEmailValid = emailTrimmed.isEmpty() ||
-        (emailTrimmed.contains("@") && emailTrimmed.indexOf("@") > 0 && emailTrimmed.indexOf("@") < emailTrimmed.lastIndex)
+    val isEmailValid = PlatformUtils.isValidEmail(emailTrimmed)
     val isAddressValid = customerAddress.trim().length >= 4
     val isCityValid = customerCity.trim().length >= 2
     val isPinValid = pinDigits.length == 6
@@ -330,13 +338,37 @@ fun NewOrderScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = palette.inkSecondary
                             )
+                            Text(
+                                text = "Invoice & Insurance PDF sent to $emailTrimmed",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.accentPrimary,
+                                fontWeight = FontWeight.SemiBold
+                            )
 
                             Spacer(Modifier.height(6.dp))
+                            ClayPrimaryButton(
+                                text = if (isSendingEmailPdf) "Emailing PDF..." else "Email PDF",
+                                icon = Icons.Rounded.Email,
+                                isLoading = isSendingEmailPdf,
+                                enabled = !isSendingEmailPdf,
+                                onClick = {
+                                    onSendEmailPdf(
+                                        done.orderId,
+                                        done.orderNumber,
+                                        done.policyNumber,
+                                        emailTrimmed,
+                                        pdfUrl,
+                                        done.pdfToken
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                testTag = "order_success_email_pdf"
+                            )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                ClayPrimaryButton(
+                                ClaySecondaryButton(
                                     text = "Download PDF",
                                     icon = Icons.Rounded.Download,
                                     enabled = pdfUrl.isNotBlank(),
@@ -356,7 +388,6 @@ fun NewOrderScreen(
                                 ClaySecondaryButton(
                                     text = "Share PDF",
                                     icon = Icons.Rounded.Share,
-                                    contentColor = palette.whatsAppText,
                                     onClick = {
                                         val msg = "Magic Lock Order Confirmed!\nOrder: ${done.orderNumber}\nPolicy: ${done.policyNumber}\nCustomer: $customerName\nAmount: ${PlatformUtils.formatInr(effectiveAmount)} ($paymentMode)" +
                                             if (pdfUrl.isNotBlank()) "\nPDF: $pdfUrl" else ""
@@ -368,11 +399,15 @@ fun NewOrderScreen(
                                                     fileName = "MagicLock_Order_${done.orderNumber}.pdf",
                                                     subject = "Magic Lock Invoice & Policy ${done.orderNumber}",
                                                     authToken = authToken,
-                                                    fallbackPhone = phoneDigits,
                                                     fallbackMessage = msg
                                                 )
                                             } else {
-                                                PlatformUtils.openWhatsApp(context, phoneDigits, msg)
+                                                val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                                    type = "text/plain"
+                                                    putExtra(android.content.Intent.EXTRA_SUBJECT, "Magic Lock Order ${done.orderNumber}")
+                                                    putExtra(android.content.Intent.EXTRA_TEXT, msg)
+                                                }
+                                                context.startActivity(android.content.Intent.createChooser(shareIntent, "Share Order Details"))
                                             }
                                         }
                                     },
@@ -448,34 +483,32 @@ fun NewOrderScreen(
                             }
 
                             // Sticky Floating Bottom Bar with EXACT button label: "Continue to next step"
-                            Box(
+                            Column(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
                                     .fillMaxWidth()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(
-                                                palette.canvas.copy(alpha = 0f),
-                                                palette.canvas.copy(alpha = 0.94f),
-                                                palette.canvas
-                                            )
-                                        )
-                                    )
-                                    .padding(horizontal = 20.dp)
-                                    .padding(top = 18.dp, bottom = navPad + 16.dp)
+                                    .background(palette.canvas)
                             ) {
-                                ClayPrimaryButton(
-                                    text = "Continue to next step",
-                                    enabled = selectedProduct != null,
-                                    onClick = {
-                                        if (customAmountText.isBlank() && selectedProduct != null) {
-                                            customAmountText = (selectedProduct!!.price * quantity).toLong().toString()
-                                        }
-                                        step = 2
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    testTag = "wizard_step1_continue"
-                                )
+                                HorizontalDivider(color = palette.divider)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp)
+                                        .padding(top = 14.dp, bottom = navPad + 16.dp)
+                                ) {
+                                    ClayPrimaryButton(
+                                        text = "Continue to next step",
+                                        enabled = selectedProduct != null,
+                                        onClick = {
+                                            if (customAmountText.isBlank() && selectedProduct != null) {
+                                                customAmountText = (selectedProduct!!.price * quantity).toLong().toString()
+                                            }
+                                            step = 2
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        testTag = "wizard_step1_continue"
+                                    )
+                                }
                             }
                         }
                     }
@@ -525,11 +558,15 @@ fun NewOrderScreen(
                                     ClayTextField(
                                         value = customerEmail,
                                         onValueChange = { customerEmail = it },
-                                        label = "Email Address (Optional)",
+                                        label = "Email Address (For Invoice & Policy PDF) *",
                                         placeholder = "customer@example.com",
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                                        isError = emailTrimmed.isNotEmpty() && !isEmailValid,
-                                        supportingText = if (emailTrimmed.isNotEmpty() && !isEmailValid) "Must contain '@' if provided" else "Optional — leave blank or enter valid email",
+                                        isError = customerEmail.isNotEmpty() && !isEmailValid,
+                                        supportingText = if (customerEmail.isNotEmpty() && !isEmailValid) {
+                                            "Enter a valid email address for PDF delivery"
+                                        } else {
+                                            "Required — invoice & insurance PDF will be emailed here"
+                                        },
                                         testTag = "kyc_email_input"
                                     )
                                     ClayTextField(
@@ -750,7 +787,7 @@ fun NewOrderScreen(
                                 SummaryRow("Customer", customerName.trim())
                                 SummaryRow("Phone", phoneDigits)
                                 SummaryRow("Aadhaar", "XXXX-XXXX-${aadhaarDigits.takeLast(4)}")
-                                if (emailTrimmed.isNotEmpty()) SummaryRow("Email", emailTrimmed)
+                                SummaryRow("Email (PDF Delivery)", emailTrimmed)
                                 SummaryRow("Address", "$customerAddress, $customerCity, $customerState - $pinDigits")
                                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = palette.divider)
                                 SummaryRow("Payment Mode", "$paymentMode ($paymentStatus)")

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddShoppingCart
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,10 +47,10 @@ import com.example.ui.components.ClayIconBadge
 import com.example.ui.components.ClayPrimaryButton
 import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.ClayTextField
+import com.example.ui.theme.AccentCrimson
+import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.ClayTheme
-import com.example.ui.theme.DeepTeal
 import com.example.ui.theme.MonoCodeStyle
-import com.example.ui.theme.RoyalNavy
 import com.example.ui.theme.SuccessGreen
 import com.example.util.PlatformUtils
 import kotlinx.coroutines.launch
@@ -74,7 +75,7 @@ fun QuickActionSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = palette.canvas
+        containerColor = palette.surfaceSheet
     ) {
         Column(
             modifier = Modifier
@@ -97,17 +98,17 @@ fun QuickActionSheet(
 
             QuickActionTile(
                 title = "New Order",
-                subtitle = "Full-screen product catalog, KYC verification & Cash/UPI billing",
+                subtitle = "Full-screen product catalog, KYC verification, Email PDF & Cash/UPI billing",
                 icon = Icons.Rounded.AddShoppingCart,
-                badgeColor = RoyalNavy,
+                badgeColor = AccentOrange,
                 testTag = "quick_action_new_order",
                 onClick = { onSelect(QuickAction.NEW_ORDER) }
             )
             QuickActionTile(
                 title = "Renew Insurance",
-                subtitle = "Renew New India Assurance policy & download/share PDF",
+                subtitle = "Renew New India Assurance policy & email/download PDF",
                 icon = Icons.Rounded.Shield,
-                badgeColor = DeepTeal,
+                badgeColor = AccentCrimson,
                 testTag = "quick_action_renew_insurance",
                 onClick = { onSelect(QuickAction.RENEW_INSURANCE) }
             )
@@ -161,7 +162,8 @@ private fun QuickActionTile(
 }
 
 /**
- * Dealer Insurance Renewal Sheet (/orders.php?action=renew) with Download PDF & Share PDF.
+ * Dealer Insurance Renewal Sheet (/orders.php?action=renew) with compulsory Customer Email,
+ * automated Email PDF delivery, Download PDF & clean system Share PDF.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -171,24 +173,39 @@ fun RenewPolicySheet(
     baseUrl: String,
     authToken: String?,
     isLoading: Boolean,
+    isSendingEmailPdf: Boolean = false,
     onDismiss: () -> Unit,
     onToast: (String) -> Unit,
-    onRenew: (orderId: Int, paymentMode: String, txnId: String, amount: Double, onDone: (RenewOrderResponse) -> Unit) -> Unit
+    onSendEmailPdf: (orderId: Int, policyNumber: String, customerEmail: String, pdfUrl: String, pdfToken: String) -> Unit,
+    onRenew: (
+        orderId: Int,
+        paymentMode: String,
+        txnId: String,
+        amount: Double,
+        customerEmail: String,
+        onDone: (RenewOrderResponse) -> Unit
+    ) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val palette = ClayTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selectedOrder by remember(preselected, orders) { mutableStateOf(preselected ?: orders.firstOrNull()) }
+    var customerEmail by remember(preselected, orders) {
+        mutableStateOf((preselected ?: orders.firstOrNull())?.customerEmail.orEmpty())
+    }
     var paymentMode by remember { mutableStateOf("UPI") }
     var txnId by remember { mutableStateOf("") }
     var amountText by remember { mutableStateOf("1499") }
     var result by remember { mutableStateOf<RenewOrderResponse?>(null) }
 
+    val cleanEmail = customerEmail.trim()
+    val isEmailValid = PlatformUtils.isValidEmail(cleanEmail)
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = palette.canvas
+        containerColor = palette.surfaceSheet
     ) {
         Column(
             modifier = Modifier
@@ -217,13 +234,38 @@ fun RenewPolicySheet(
                     ) {
                         ClayIconBadge(icon = Icons.Rounded.CheckCircle, backgroundColor = SuccessGreen, size = 52.dp)
                         Text("Policy Renewed", style = MaterialTheme.typography.titleLarge, color = palette.inkPrimary, fontWeight = FontWeight.Bold)
-                        Text(done.policyNumber, style = MonoCodeStyle, color = palette.accentTeal)
+                        Text(done.policyNumber, style = MonoCodeStyle, color = palette.accentPrimary)
                         if (done.endDate.isNotBlank()) {
                             Text("Valid until ${done.endDate}", style = MaterialTheme.typography.bodySmall, color = palette.inkSecondary)
                         }
+                        Text(
+                            text = "Renewal PDF emailed to $cleanEmail",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.accentPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
+                        ClayPrimaryButton(
+                            text = if (isSendingEmailPdf) "Emailing PDF..." else "Email PDF",
+                            icon = Icons.Rounded.Email,
+                            isLoading = isSendingEmailPdf,
+                            enabled = !isSendingEmailPdf,
+                            onClick = {
+                                onSendEmailPdf(
+                                    selectedOrder?.id ?: 0,
+                                    done.policyNumber,
+                                    cleanEmail,
+                                    pdfUrl,
+                                    done.pdfToken
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "renew_success_email_pdf"
+                        )
+
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (pdfUrl.isNotBlank()) {
-                                ClayPrimaryButton(
+                                ClaySecondaryButton(
                                     text = "Download PDF",
                                     icon = Icons.Rounded.Download,
                                     onClick = {
@@ -242,7 +284,6 @@ fun RenewPolicySheet(
                             ClaySecondaryButton(
                                 text = "Share PDF",
                                 icon = Icons.Rounded.Share,
-                                contentColor = palette.whatsAppText,
                                 onClick = {
                                     scope.launch {
                                         PlatformUtils.downloadAndSharePdf(
@@ -251,7 +292,6 @@ fun RenewPolicySheet(
                                             fileName = "MagicLock_Policy_${done.policyNumber}.pdf",
                                             subject = "Magic Lock Renewed Policy ${done.policyNumber}",
                                             authToken = authToken,
-                                            fallbackPhone = selectedOrder?.customerPhone ?: ApiConfig.COMPANY_WHATSAPP,
                                             fallbackMessage = "Magic Lock Renewed Policy: ${done.policyNumber}\nValid Until: ${done.endDate}\nPDF: $pdfUrl"
                                         )
                                     }
@@ -277,7 +317,12 @@ fun RenewPolicySheet(
                         elevation = if (isSel) 10.dp else 4.dp,
                         contentPadding = PaddingValues(14.dp),
                         highlighted = isSel,
-                        onClick = { selectedOrder = order },
+                        onClick = {
+                            selectedOrder = order
+                            if (order.customerEmail.isNotBlank()) {
+                                customerEmail = order.customerEmail
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -290,11 +335,26 @@ fun RenewPolicySheet(
                                 Text("${order.orderNumber} · ${order.productName}", style = MaterialTheme.typography.bodySmall, color = palette.inkSecondary)
                             }
                             if (isSel) {
-                                ClayIconBadge(icon = Icons.Rounded.CheckCircle, backgroundColor = RoyalNavy, size = 28.dp)
+                                ClayIconBadge(icon = Icons.Rounded.CheckCircle, backgroundColor = AccentOrange, size = 28.dp)
                             }
                         }
                     }
                 }
+
+                ClayTextField(
+                    value = customerEmail,
+                    onValueChange = { customerEmail = it },
+                    label = "Customer Email (For Policy PDF) *",
+                    placeholder = "customer@example.com",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    isError = customerEmail.isNotEmpty() && !isEmailValid,
+                    supportingText = if (customerEmail.isNotEmpty() && !isEmailValid) {
+                        "Enter a valid email address"
+                    } else {
+                        "Required — renewed insurance PDF will be emailed here"
+                    },
+                    testTag = "renew_email_input"
+                )
 
                 Text("Payment Mode", style = MaterialTheme.typography.labelLarge, color = palette.inkSecondary)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -319,7 +379,8 @@ fun RenewPolicySheet(
                 )
 
                 val parsedAmt = amountText.toDoubleOrNull() ?: 0.0
-                val valid = selectedOrder != null && parsedAmt > 0.0 && (paymentMode == "Cash" || txnId.trim().length >= 3)
+                val valid = selectedOrder != null && isEmailValid && parsedAmt > 0.0 &&
+                    (paymentMode == "Cash" || txnId.trim().length >= 3)
 
                 ClayPrimaryButton(
                     text = "Confirm Insurance Renewal",
@@ -327,7 +388,7 @@ fun RenewPolicySheet(
                     enabled = !isLoading && valid,
                     onClick = {
                         selectedOrder?.let { ord ->
-                            onRenew(ord.id, paymentMode, txnId.trim(), parsedAmt) { res ->
+                            onRenew(ord.id, paymentMode, txnId.trim(), parsedAmt, cleanEmail) { res ->
                                 result = res
                             }
                         }
