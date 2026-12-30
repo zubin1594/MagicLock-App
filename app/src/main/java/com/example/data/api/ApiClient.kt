@@ -20,8 +20,7 @@ object ApiConfig {
     const val COMPANY_WEBSITE = "https://magiclockdc.com"
 
     fun normalizeBaseUrl(raw: String): String {
-        val trimmed = raw.trim()
-        if (trimmed.isEmpty()) return BASE_URL
+        val trimmed = raw.trim().ifEmpty { BASE_URL }
         val withScheme = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
             trimmed
         } else {

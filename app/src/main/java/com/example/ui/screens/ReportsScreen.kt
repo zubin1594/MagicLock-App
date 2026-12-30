@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.api.OrderItem
+import com.example.data.api.UserProfile
 import com.example.ui.components.ClayCard
 import com.example.ui.components.ClayEmptyStateCard
 import com.example.ui.components.ClayFilterChip
@@ -58,25 +59,16 @@ import com.example.ui.components.ClayStatusPill
 import com.example.ui.components.ClayTopHeader
 import com.example.ui.components.statusPillColors
 import com.example.ui.state.MainUiState
-import com.example.ui.theme.ClayCanvas
+import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.DeepTeal
 import com.example.ui.theme.ErrorCrimson
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.KpiNumberStyle
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.RoyalNavy
-import com.example.ui.theme.SoftBlueTint
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.WarmBrassDark
 import com.example.util.PlatformUtils
 
-/**
- * Reports Tab (Stitch Tactile Clay):
- * - Territory state strictly locked to `user.state`.
- * - Multi-report download sheet: Sales, Insurance Regular, Insurance Renewed,
- *   Pending Payments, Dealer Summary, and Download All.
- */
 @Composable
 fun ReportsScreen(
     uiState: MainUiState,
@@ -85,14 +77,13 @@ fun ReportsScreen(
     onToast: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val palette = ClayTheme.colors
     val lockedState = uiState.user?.state?.ifBlank { "Assigned Territory" } ?: "Assigned Territory"
 
-    // Lock report scope to user's assigned state when orders specify a state
     val stateOrders = remember(uiState.scopedOrders, lockedState) {
-        val exact = uiState.scopedOrders.filter {
+        uiState.scopedOrders.filter {
             it.customerState.isBlank() || it.customerState.equals(lockedState, ignoreCase = true)
         }
-        exact
     }
 
     var filterMode by remember { mutableStateOf("All") }
@@ -119,7 +110,7 @@ fun ReportsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 640.dp),
-            contentPadding = PaddingValues(bottom = 112.dp),
+            contentPadding = PaddingValues(bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
@@ -131,7 +122,6 @@ fun ReportsScreen(
                 )
             }
 
-            // Locked State Banner + Multi-Report Export Hero Card
             item {
                 ClayCard(
                     shape = ClayHeroShape,
@@ -143,7 +133,7 @@ fun ReportsScreen(
                 ) {
                     Surface(
                         shape = ClayInputShape,
-                        color = SoftBlueTint
+                        color = palette.accentSoftBg
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -152,14 +142,14 @@ fun ReportsScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Lock,
                                 contentDescription = "State locked",
-                                tint = RoyalNavy,
+                                tint = palette.accentPrimary,
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = "State Locked: $lockedState",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = RoyalNavy,
+                                color = palette.accentPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -169,13 +159,13 @@ fun ReportsScreen(
                     Text(
                         text = PlatformUtils.formatInr(stateOrders.sumOf { it.amountCharged }),
                         style = KpiNumberStyle,
-                        color = RoyalNavy,
+                        color = palette.accentPrimary,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "${stateOrders.size} Orders · ${regularPolicies.size} Regular · ${renewedPolicies.size} Renewed · ${pendingOrders.size} Pending",
                         style = MaterialTheme.typography.bodySmall,
-                        color = InkSecondary
+                        color = palette.inkSecondary
                     )
 
                     Spacer(Modifier.height(16.dp))
@@ -189,7 +179,6 @@ fun ReportsScreen(
                 }
             }
 
-            // Filter Chips
             item {
                 Row(
                     modifier = Modifier
@@ -233,8 +222,8 @@ fun ReportsScreen(
                             verticalAlignment = Alignment.Top
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(order.customerName, style = MaterialTheme.typography.titleMedium, color = InkPrimary, fontWeight = FontWeight.Bold)
-                                Text("${order.orderNumber} · ${order.insuranceType}", style = MonoCodeStyle, color = InkSecondary)
+                                Text(order.customerName, style = MaterialTheme.typography.titleMedium, color = palette.inkPrimary, fontWeight = FontWeight.Bold)
+                                Text("${order.orderNumber} · ${order.insuranceType}", style = MonoCodeStyle, color = palette.inkSecondary)
                             }
                             ClayStatusPill(text = order.paymentStatus, backgroundColor = pillBg, contentColor = pillFg)
                         }
@@ -247,13 +236,13 @@ fun ReportsScreen(
                             Text(
                                 text = PlatformUtils.formatInr(order.amountCharged),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = RoyalNavy,
+                                color = palette.accentPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                             ClaySecondaryButton(
                                 text = "Renew",
                                 icon = Icons.Rounded.Shield,
-                                contentColor = DeepTeal,
+                                contentColor = palette.accentTeal,
                                 onClick = { onRenewOrder(order) }
                             )
                         }
@@ -286,18 +275,19 @@ private fun MultiReportDownloadSheet(
     regularOrders: List<OrderItem>,
     renewedOrders: List<OrderItem>,
     pendingOrders: List<OrderItem>,
-    dealers: List<com.example.data.api.UserProfile>,
+    dealers: List<UserProfile>,
     isDistributor: Boolean,
     onDismiss: () -> Unit,
     onToast: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val palette = ClayTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ClayCanvas
+        containerColor = palette.canvas
     ) {
         Column(
             modifier = Modifier
@@ -309,13 +299,13 @@ private fun MultiReportDownloadSheet(
             Text(
                 text = "Download Reports ($stateLabel)",
                 style = MaterialTheme.typography.headlineMedium,
-                color = InkPrimary,
+                color = palette.inkPrimary,
                 fontWeight = FontWeight.Bold
             )
             Text(
                 text = "Choose an individual report or export all files at once.",
                 style = MaterialTheme.typography.bodySmall,
-                color = InkSecondary
+                color = palette.inkSecondary
             )
 
             ReportDownloadRow(
@@ -473,6 +463,7 @@ private fun ReportDownloadRow(
     onCsv: () -> Unit,
     onPdf: () -> Unit
 ) {
+    val palette = ClayTheme.colors
     ClayCard(elevation = 6.dp, contentPadding = PaddingValues(14.dp), modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -483,13 +474,13 @@ private fun ReportDownloadRow(
                 ClayIconBadge(icon = icon, backgroundColor = badgeColor, size = 38.dp)
                 Spacer(Modifier.width(10.dp))
                 Column {
-                    Text(title, style = MaterialTheme.typography.titleSmall, color = InkPrimary, fontWeight = FontWeight.Bold)
-                    Text(subtitle, style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                    Text(title, style = MaterialTheme.typography.titleSmall, color = palette.inkPrimary, fontWeight = FontWeight.Bold)
+                    Text(subtitle, style = MaterialTheme.typography.labelSmall, color = palette.inkSecondary)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ClaySecondaryButton(text = "CSV", icon = Icons.Rounded.TableChart, onClick = onCsv)
-                ClaySecondaryButton(text = "PDF", icon = Icons.Rounded.PictureAsPdf, contentColor = DeepTeal, onClick = onPdf)
+                ClaySecondaryButton(text = "PDF", icon = Icons.Rounded.PictureAsPdf, contentColor = palette.accentTeal, onClick = onPdf)
             }
         }
     }

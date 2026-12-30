@@ -1,6 +1,7 @@
 package com.example.util
 
 import android.annotation.SuppressLint
+import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -10,6 +11,7 @@ import android.graphics.pdf.PdfDocument
 import android.location.Geocoder
 import android.net.Uri
 import android.os.BatteryManager
+import android.os.Environment
 import android.util.Base64
 import androidx.core.content.FileProvider
 import com.example.data.api.ApiConfig
@@ -18,7 +20,11 @@ import com.example.data.api.UserProfile
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
 import java.net.URLEncoder
@@ -26,6 +32,7 @@ import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 
 data class CapturedLocation(
@@ -42,6 +49,11 @@ object PlatformUtils {
         maximumFractionDigits = 0
     }
 
+    private val downloadHttpClient = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(35, TimeUnit.SECONDS)
+        .build()
+
     fun formatInr(amount: Double): String = inrFormat.format(amount)
 
     fun nowIsoTimestamp(): String =
@@ -50,19 +62,118 @@ object PlatformUtils {
     fun nowDisplayTime(): String =
         SimpleDateFormat("dd MMM, hh:mm a", Locale.US).format(Date())
 
+    private fun isSafeHttpUrl(url: String): Boolean {
+        val trimmed = url.trim()
+        return trimmed.startsWith("https://", ignoreCase = true) ||
+            trimmed.startsWith("http://", ignoreCase = true)
+    }
+
     fun openUrl(context: Context, url: String) {
         val trimmed = url.trim()
-        if (trimmed.isEmpty()) return
-        val safeUrl = when {
-            trimmed.startsWith("https://", ignoreCase = true) -> trimmed
-            trimmed.startsWith("http://", ignoreCase = true) -> trimmed
-            else -> return // Reject unsafe URI schemes (javascript:, file:, content:, etc.)
-        }
+        if (!isSafeHttpUrl(trimmed)) return
         runCatching {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)).apply {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(trimmed)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
+        }
+    }
+
+    /**
+     * Enqueues a system DownloadManager download into Environment.DIRECTORY_DOWNLOADS
+     * (zero storage permissions required on modern Android).
+     */
+    fun downloadFileToStorage(
+        context: Context,
+        url: String,
+        fileName: String,
+        title: String,
+        mimeType: String = "application/pdf",
+        authToken: String? = null
+    ): Boolean {
+        val trimmed = url.trim()
+        if (!isSafeHttpUrl(trimmed)) return false
+        return runCatching {
+            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "MagicLock_File.pdf" }
+            val req = DownloadManager.Request(Uri.parse(trimmed)).apply {
+                setTitle(title.ifBlank { safeName })
+                setDescription("Downloading from Magic Lock")
+                setMimeType(mimeType)
+                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeName)
+                if (!authToken.isNullOrBlank()) {
+                    addRequestHeader("Authorization", "Bearer $authToken")
+                }
+            }
+            dm.enqueue(req)
+            true
+        }.getOrElse {
+            openUrl(context, trimmed)
+            false
+        }
+    }
+
+    /**
+     * Downloads the live invoice/insurance PDF to app cache and launches FileProvider share sheet
+     * so users can share the actual PDF directly on WhatsApp. Falls back to WhatsApp URL share if needed.
+     */
+    suspend fun downloadAndSharePdf(
+        context: Context,
+        pdfUrl: String,
+        fileName: String,
+        subject: String,
+        authToken: String? = null,
+        fallbackPhone: String = ApiConfig.COMPANY_WHATSAPP,
+        fallbackMessage: String = ""
+    ): Boolean {
+        val trimmed = pdfUrl.trim()
+        if (!isSafeHttpUrl(trimmed)) return false
+
+        val downloadedFile: File? = withContext(Dispatchers.IO) {
+            runCatching {
+                val reqBuilder = Request.Builder().url(trimmed)
+                if (!authToken.isNullOrBlank()) {
+                    reqBuilder.header("Authorization", "Bearer $authToken")
+                }
+                downloadHttpClient.newCall(reqBuilder.build()).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use null
+                    val bytes = resp.body?.bytes() ?: return@use null
+                    if (bytes.isEmpty()) return@use null
+                    val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+                    val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "MagicLock_Policy.pdf" }
+                    val outFile = File(dir, safeName)
+                    outFile.writeBytes(bytes)
+                    outFile
+                }
+            }.getOrNull()
+        }
+
+        return withContext(Dispatchers.Main) {
+            if (downloadedFile != null) {
+                runCatching {
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", downloadedFile)
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/pdf"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_SUBJECT, subject)
+                        if (fallbackMessage.isNotBlank()) {
+                            putExtra(Intent.EXTRA_TEXT, fallbackMessage)
+                        }
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(shareIntent, subject))
+                    true
+                }.getOrDefault(false)
+            } else {
+                // Fallback to WhatsApp message with direct PDF link
+                openWhatsApp(
+                    context = context,
+                    phone = fallbackPhone,
+                    message = fallbackMessage.ifBlank { "$subject\n$trimmed" }
+                )
+                true
+            }
         }
     }
 

@@ -10,6 +10,9 @@ interface MagicLockApi {
     @POST("auth.php?action=login")
     suspend fun login(@Body request: LoginRequest): LoginResponse
 
+    @POST("auth.php?action=forgot_password")
+    suspend fun forgotPassword(@Body request: ForgotPasswordRequest): GenericResponse
+
     @GET("auth.php?action=me")
     suspend fun me(): MeResponse
 
@@ -51,12 +54,9 @@ interface MagicLockApi {
     @POST("guest_warranty.php?action=renew_insurance")
     suspend fun renewGuestInsurance(@Body request: GuestRenewInsuranceRequest): GuestRenewInsuranceResponse
 
-    // 5. Service Tickets & Warranty Extensions (/services.php)
-    @GET("services.php")
-    suspend fun getServices(): ServiceResponse
-
-    @POST("services.php?action=create")
-    suspend fun createService(@Body request: CreateServiceRequest): ServiceResponse
+    // 5. Media & Docs Downloads Center (/downloads.php)
+    @GET("downloads.php")
+    suspend fun getDownloads(): DownloadsResponse
 
     // 6. Read-only Distributor Network (/users.php)
     @GET("users.php")
@@ -72,13 +72,13 @@ interface MagicLockApi {
         @Query("city") city: String = ""
     ): LocationsResponse
 
-    // 8. Public AI Knowledge Base (/knowledge.php)
+    // 8. Public Knowledge Base (/knowledge.php)
     @GET("knowledge.php")
     suspend fun searchKnowledge(
-        @Query("q") query: String,
+        @Query("q") query: String = "",
         @Query("lang") lang: String = "en",
         @Query("category") category: String = "",
-        @Query("limit") limit: Int = 6
+        @Query("limit") limit: Int = 10
     ): KnowledgeResponse
 
     // 9. Broadcast Alerts (/broadcasts.php)

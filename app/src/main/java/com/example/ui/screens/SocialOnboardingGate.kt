@@ -40,19 +40,16 @@ import com.example.ui.components.ClayHeroShape
 import com.example.ui.components.ClayPrimaryButton
 import com.example.ui.components.ClayStatusPill
 import com.example.ui.components.MagicLockLogoTile
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
+import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.InstagramRose
-import com.example.ui.theme.OnSuccessContainer
 import com.example.ui.theme.RoyalNavy
-import com.example.ui.theme.SuccessContainer
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.YouTubeRed
 import com.example.util.PlatformUtils
 
 /**
- * Compulsory First-Login Social Gate:
- * User must Follow Magic Lock on Instagram & Subscribe on YouTube before accessing workspace.
+ * Compulsory First-Login ONLY Social Gate (persisted synchronously per user.id & email):
+ * User follows Instagram & subscribes YouTube once; subsequent logins skip directly to Dashboard.
  */
 @Composable
 fun SocialOnboardingGateDialog(
@@ -63,9 +60,10 @@ fun SocialOnboardingGateDialog(
     onYtConfirmed: () -> Unit
 ) {
     val context = LocalContext.current
+    val palette = ClayTheme.colors
 
     Dialog(
-        onDismissRequest = { /* Compulsory gate: cannot dismiss until both actions are completed */ },
+        onDismissRequest = {},
         properties = DialogProperties(
             dismissOnBackPress = false,
             dismissOnClickOutside = false,
@@ -75,7 +73,7 @@ fun SocialOnboardingGateDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(RoyalNavy.copy(alpha = 0.45f))
+                .background(RoyalNavy.copy(alpha = 0.55f))
                 .padding(horizontal = 20.dp, vertical = 24.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -95,19 +93,18 @@ fun SocialOnboardingGateDialog(
                     Text(
                         text = "Welcome, ${userName.substringBefore(" ")}!",
                         style = MaterialTheme.typography.headlineMedium,
-                        color = InkPrimary,
+                        color = palette.inkPrimary,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
                     )
 
                     Text(
-                        text = "Complete these two quick steps to stay updated on Magic Lock launches, dealer schemes, and installation guides.",
+                        text = "One-time first login setup: follow Magic Lock on Instagram and subscribe on YouTube to unlock your workspace.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = InkSecondary,
+                        color = palette.inkSecondary,
                         textAlign = TextAlign.Center
                     )
 
-                    // Step 1: Instagram
                     SocialStepCard(
                         stepNumber = "1",
                         title = "Follow Magic Lock on Instagram",
@@ -122,7 +119,6 @@ fun SocialOnboardingGateDialog(
                         }
                     )
 
-                    // Step 2: YouTube
                     SocialStepCard(
                         stepNumber = "2",
                         title = "Subscribe on YouTube",
@@ -145,14 +141,14 @@ fun SocialOnboardingGateDialog(
                         Icon(
                             imageVector = Icons.Rounded.Verified,
                             contentDescription = null,
-                            tint = RoyalNavy,
+                            tint = palette.accentPrimary,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "Unlocks automatically once both steps are complete",
+                            text = "Shown once on first login only",
                             style = MaterialTheme.typography.labelSmall,
-                            color = InkSecondary
+                            color = palette.inkSecondary
                         )
                     }
                 }
@@ -172,6 +168,7 @@ private fun SocialStepCard(
     testTag: String,
     onAction: () -> Unit
 ) {
+    val palette = ClayTheme.colors
     ClayCard(
         elevation = 6.dp,
         contentPadding = PaddingValues(14.dp),
@@ -215,21 +212,21 @@ private fun SocialStepCard(
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleSmall,
-                            color = InkPrimary,
+                            color = palette.inkPrimary,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = InkSecondary
+                            color = palette.inkSecondary
                         )
                     }
                 }
                 if (completed) {
                     ClayStatusPill(
                         text = "Done",
-                        backgroundColor = SuccessContainer,
-                        contentColor = OnSuccessContainer
+                        backgroundColor = palette.successPillBg,
+                        contentColor = palette.successPillFg
                     )
                 }
             }

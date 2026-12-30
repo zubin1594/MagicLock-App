@@ -67,28 +67,11 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.theme.BrandNavy
-import com.example.ui.theme.ClayCanvas
-import com.example.ui.theme.ClayCardBottom
-import com.example.ui.theme.ClayCardTop
-import com.example.ui.theme.ClayInputSurface
-import com.example.ui.theme.DeepTeal
-import com.example.ui.theme.ErrorContainer
-import com.example.ui.theme.ErrorCrimson
-import com.example.ui.theme.InkMuted
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
+import com.example.ui.theme.BrightNavyAccent
+import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.RoyalNavy
-import com.example.ui.theme.SoftBlueTint
-import com.example.ui.theme.SuccessContainer
-import com.example.ui.theme.SuccessGreen
-import com.example.ui.theme.WarmBrass
-import com.example.ui.theme.WarmBrassDark
-import com.example.ui.theme.WarningContainer
-import com.example.ui.theme.OnSuccessContainer
-import com.example.ui.theme.OnWarningContainer
 
 val ClayCardShape = RoundedCornerShape(24.dp)
 val ClayHeroShape = RoundedCornerShape(28.dp)
@@ -100,17 +83,18 @@ fun ClayCanvasBackdrop(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val palette = ClayTheme.colors
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ClayCanvas),
+            .background(palette.canvas),
         content = content
     )
 }
 
 /**
- * Tactile Clay Card: soft 24.dp rounded pillow surface with warm white-to-cool-alabaster
- * gradient, subtle top inner highlight, and diffused royal navy ambient shadow. Zero harsh borders.
+ * Tactile Clay Card: soft 24.dp molded surface adapting seamlessly to Light Mode & Dark Mode
+ * with top-edge light bevel and deep ambient drop shadow. Zero harsh borders.
  */
 @Composable
 fun ClayCard(
@@ -118,10 +102,12 @@ fun ClayCard(
     shape: Shape = ClayCardShape,
     elevation: Dp = 14.dp,
     contentPadding: PaddingValues = PaddingValues(18.dp),
+    highlighted: Boolean = false,
     onClick: (() -> Unit)? = null,
     testTag: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val palette = ClayTheme.colors
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -133,12 +119,14 @@ fun ClayCard(
     val clickMod = if (onClick != null) {
         Modifier.clickable(
             interactionSource = interaction,
-            indication = ripple(color = RoyalNavy.copy(alpha = 0.08f)),
+            indication = ripple(color = palette.accentPrimary.copy(alpha = 0.10f)),
             onClick = onClick
         )
     } else Modifier
 
     val tagMod = if (testTag != null) Modifier.testTag(testTag) else Modifier
+    val topColor = if (highlighted) palette.accentSoftBg.copy(alpha = if (palette.isDark) 0.65f else 0.50f) else palette.cardTop
+    val bottomColor = if (highlighted) palette.cardTop else palette.cardBottom
 
     Box(
         modifier = modifier
@@ -149,26 +137,25 @@ fun ClayCard(
             .shadow(
                 elevation = elevation,
                 shape = shape,
-                ambientColor = RoyalNavy.copy(alpha = 0.14f),
-                spotColor = RoyalNavy.copy(alpha = 0.16f),
+                ambientColor = palette.shadowAmbient,
+                spotColor = palette.shadowSpot,
                 clip = false
             )
             .clip(shape)
             .background(
                 Brush.linearGradient(
-                    colors = listOf(ClayCardTop, ClayCardBottom),
+                    colors = listOf(topColor, bottomColor),
                     start = Offset(0f, 0f),
                     end = Offset(600f, 900f)
                 )
             )
             .drawBehind {
-                // Soft inner top edge highlight & gentle bottom clay bevel
                 drawRoundRect(
                     brush = Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = 0.92f),
+                        0f to palette.innerTopHighlight,
                         0.16f to Color.Transparent,
-                        0.86f to Color.Transparent,
-                        1f to BrandNavy.copy(alpha = 0.055f)
+                        0.85f to Color.Transparent,
+                        1f to palette.innerBottomBevel
                     ),
                     cornerRadius = CornerRadius(24.dp.toPx(), 24.dp.toPx())
                 )
@@ -186,7 +173,7 @@ fun ClayCard(
 }
 
 /**
- * Tactile Clay Primary Pill Button (Royal Navy gradient + soft pill shadow).
+ * Tactile Clay Primary Pill Button (Royal Navy gradient + glossy top bevel).
  */
 @Composable
 fun ClayPrimaryButton(
@@ -196,11 +183,14 @@ fun ClayPrimaryButton(
     icon: ImageVector? = null,
     enabled: Boolean = true,
     isLoading: Boolean = false,
-    containerTop: Color = BrandNavy,
-    containerBottom: Color = RoyalNavy,
+    containerTop: Color? = null,
+    containerBottom: Color? = null,
     contentColor: Color = Color.White,
     testTag: String? = null
 ) {
+    val palette = ClayTheme.colors
+    val top = containerTop ?: if (palette.isDark) BrightNavyAccent else BrandNavy
+    val bottom = containerBottom ?: if (palette.isDark) BrandNavy else RoyalNavy
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -209,10 +199,12 @@ fun ClayPrimaryButton(
         label = "clayPrimaryBtnScale"
     )
 
+    val disabledTop = if (palette.isDark) Color(0xFF343742) else Color(0xFFC5C9D6)
+    val disabledBottom = if (palette.isDark) Color(0xFF2B2D36) else Color(0xFFB3B8C7)
     val bgBrush = if (enabled) {
-        Brush.verticalGradient(listOf(containerTop, containerBottom))
+        Brush.verticalGradient(listOf(top, bottom))
     } else {
-        Brush.verticalGradient(listOf(Color(0xFFC8CCD6), Color(0xFFB5BAC6)))
+        Brush.verticalGradient(listOf(disabledTop, disabledBottom))
     }
 
     Box(
@@ -225,8 +217,8 @@ fun ClayPrimaryButton(
             .shadow(
                 elevation = if (enabled) 12.dp else 0.dp,
                 shape = ClayPillShape,
-                ambientColor = containerBottom.copy(alpha = 0.34f),
-                spotColor = containerBottom.copy(alpha = 0.42f),
+                ambientColor = bottom.copy(alpha = 0.36f),
+                spotColor = bottom.copy(alpha = 0.44f),
                 clip = false
             )
             .clip(ClayPillShape)
@@ -235,9 +227,9 @@ fun ClayPrimaryButton(
                 if (enabled) {
                     drawRoundRect(
                         brush = Brush.verticalGradient(
-                            0f to Color.White.copy(alpha = 0.22f),
+                            0f to Color.White.copy(alpha = 0.24f),
                             0.35f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.16f)
+                            1f to Color.Black.copy(alpha = 0.18f)
                         ),
                         cornerRadius = CornerRadius(size.height / 2f, size.height / 2f)
                     )
@@ -246,7 +238,7 @@ fun ClayPrimaryButton(
             .clickable(
                 enabled = enabled && !isLoading,
                 interactionSource = interaction,
-                indication = ripple(color = Color.White.copy(alpha = 0.22f)),
+                indication = ripple(color = Color.White.copy(alpha = 0.24f)),
                 onClick = onClick
             )
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
@@ -268,7 +260,7 @@ fun ClayPrimaryButton(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = contentColor,
+                        tint = if (enabled) contentColor else palette.inkMuted,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(8.dp))
@@ -276,7 +268,7 @@ fun ClayPrimaryButton(
                 Text(
                     text = text,
                     style = MaterialTheme.typography.labelLarge,
-                    color = contentColor,
+                    color = if (enabled) contentColor else palette.inkMuted,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -287,7 +279,7 @@ fun ClayPrimaryButton(
 }
 
 /**
- * Tactile Clay Secondary Soft Pill Button (alabaster pillow with subtle navy shadow).
+ * Tactile Clay Secondary Soft Pill Button adapting cleanly to Light & Dark Mode.
  */
 @Composable
 fun ClaySecondaryButton(
@@ -295,10 +287,12 @@ fun ClaySecondaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
-    contentColor: Color = RoyalNavy,
+    contentColor: Color? = null,
     enabled: Boolean = true,
     testTag: String? = null
 ) {
+    val palette = ClayTheme.colors
+    val fg = contentColor ?: palette.accentPrimary
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -317,22 +311,32 @@ fun ClaySecondaryButton(
             .shadow(
                 elevation = 8.dp,
                 shape = ClayPillShape,
-                ambientColor = RoyalNavy.copy(alpha = 0.12f),
-                spotColor = RoyalNavy.copy(alpha = 0.14f),
+                ambientColor = palette.shadowAmbient,
+                spotColor = palette.shadowSpot,
                 clip = false
             )
             .clip(ClayPillShape)
             .background(
-                Brush.verticalGradient(listOf(ClayCardTop, Color(0xFFF3F4FA)))
+                Brush.verticalGradient(listOf(palette.cardTop, palette.cardBottom))
             )
+            .drawBehind {
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        0f to palette.innerTopHighlight,
+                        0.4f to Color.Transparent,
+                        1f to palette.innerBottomBevel
+                    ),
+                    cornerRadius = CornerRadius(size.height / 2f, size.height / 2f)
+                )
+            }
             .clickable(
                 enabled = enabled,
                 interactionSource = interaction,
-                indication = ripple(color = RoyalNavy.copy(alpha = 0.08f)),
+                indication = ripple(color = fg.copy(alpha = 0.12f)),
                 onClick = onClick
             )
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -343,7 +347,7 @@ fun ClaySecondaryButton(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (enabled) contentColor else InkMuted,
+                    tint = if (enabled) fg else palette.inkMuted,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(7.dp))
@@ -351,7 +355,7 @@ fun ClaySecondaryButton(
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (enabled) contentColor else InkMuted,
+                color = if (enabled) fg else palette.inkMuted,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -369,11 +373,15 @@ fun ClayCircleIconButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    containerColor: Color = ClayCardTop,
-    iconTint: Color = InkPrimary,
+    containerColor: Color? = null,
+    iconTint: Color? = null,
     badgeCount: Int = 0,
     testTag: String? = null
 ) {
+    val palette = ClayTheme.colors
+    val bg = containerColor ?: palette.cardTop
+    val tint = iconTint ?: palette.inkPrimary
+
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
@@ -381,15 +389,15 @@ fun ClayCircleIconButton(
             .shadow(
                 elevation = 8.dp,
                 shape = CircleShape,
-                ambientColor = RoyalNavy.copy(alpha = 0.12f),
-                spotColor = RoyalNavy.copy(alpha = 0.14f),
+                ambientColor = palette.shadowAmbient,
+                spotColor = palette.shadowSpot,
                 clip = false
             )
             .clip(CircleShape)
-            .background(containerColor)
+            .background(bg)
             .clickable(
                 onClick = onClick,
-                indication = ripple(bounded = true, color = RoyalNavy.copy(alpha = 0.12f)),
+                indication = ripple(bounded = true, color = palette.accentPrimary.copy(alpha = 0.14f)),
                 interactionSource = remember { MutableInteractionSource() }
             )
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
@@ -398,7 +406,7 @@ fun ClayCircleIconButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = iconTint,
+            tint = tint,
             modifier = Modifier.size(22.dp)
         )
         if (badgeCount > 0) {
@@ -408,7 +416,7 @@ fun ClayCircleIconButton(
                     .padding(top = 9.dp, end = 9.dp)
                     .size(10.dp)
                     .clip(CircleShape)
-                    .background(RoyalNavy)
+                    .background(palette.accentPrimary)
             )
         }
     }
@@ -422,6 +430,7 @@ fun MagicLockLogoTile(
     size: Dp = 48.dp,
     modifier: Modifier = Modifier
 ) {
+    val palette = ClayTheme.colors
     val corner = if (size >= 72.dp) 22.dp else 14.dp
     Box(
         modifier = modifier
@@ -429,8 +438,8 @@ fun MagicLockLogoTile(
             .shadow(
                 elevation = 10.dp,
                 shape = RoundedCornerShape(corner),
-                ambientColor = RoyalNavy.copy(alpha = 0.14f),
-                spotColor = RoyalNavy.copy(alpha = 0.18f),
+                ambientColor = palette.shadowAmbient,
+                spotColor = palette.shadowSpot,
                 clip = false
             )
             .clip(RoundedCornerShape(corner))
@@ -447,9 +456,6 @@ fun MagicLockLogoTile(
     }
 }
 
-/**
- * Standard Stitch Tactile Clay Top Header matching screen.png.
- */
 @Composable
 fun ClayTopHeader(
     title: String,
@@ -458,6 +464,7 @@ fun ClayTopHeader(
     onBellClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null
 ) {
+    val palette = ClayTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -475,7 +482,7 @@ fun ClayTopHeader(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
-                    color = InkPrimary,
+                    color = palette.inkPrimary,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -483,7 +490,7 @@ fun ClayTopHeader(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = InkSecondary,
+                    color = palette.inkSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -503,9 +510,6 @@ fun ClayTopHeader(
     }
 }
 
-/**
- * Tactile Clay soft-filled input field (#F4F3F8) with zero harsh outer borders.
- */
 @Composable
 fun ClayTextField(
     value: String,
@@ -525,12 +529,13 @@ fun ClayTextField(
     trailingIcon: (@Composable () -> Unit)? = null,
     testTag: String? = null
 ) {
+    val palette = ClayTheme.colors
     Column(modifier = modifier.fillMaxWidth()) {
         if (label.isNotBlank()) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (isError) ErrorCrimson else InkSecondary,
+                color = if (isError) palette.errorText else palette.inkSecondary,
                 modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
             )
         }
@@ -541,7 +546,7 @@ fun ClayTextField(
                 .fillMaxWidth()
                 .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
             placeholder = if (placeholder.isNotBlank()) {
-                { Text(placeholder, color = InkMuted, style = MaterialTheme.typography.bodyMedium) }
+                { Text(placeholder, color = palette.inkMuted, style = MaterialTheme.typography.bodyMedium) }
             } else null,
             singleLine = singleLine,
             maxLines = maxLines,
@@ -553,33 +558,30 @@ fun ClayTextField(
             leadingIcon = leadingIcon,
             trailingIcon = trailingIcon,
             shape = ClayInputShape,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = InkPrimary),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.inkPrimary),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = Color.White,
-                unfocusedContainerColor = ClayInputSurface,
-                disabledContainerColor = ClayInputSurface.copy(alpha = 0.7f),
-                errorContainerColor = ErrorContainer.copy(alpha = 0.28f),
-                focusedBorderColor = RoyalNavy.copy(alpha = 0.45f),
+                focusedContainerColor = palette.inputFocused,
+                unfocusedContainerColor = palette.inputSurface,
+                disabledContainerColor = palette.inputSurface.copy(alpha = 0.7f),
+                errorContainerColor = palette.errorPillBg.copy(alpha = 0.35f),
+                focusedBorderColor = palette.accentPrimary.copy(alpha = 0.55f),
                 unfocusedBorderColor = Color.Transparent,
                 disabledBorderColor = Color.Transparent,
-                errorBorderColor = ErrorCrimson,
-                cursorColor = RoyalNavy
+                errorBorderColor = palette.errorText,
+                cursorColor = palette.accentPrimary
             )
         )
         if (!supportingText.isNullOrBlank()) {
             Text(
                 text = supportingText,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (isError) ErrorCrimson else InkMuted,
+                color = if (isError) palette.errorText else palette.inkMuted,
                 modifier = Modifier.padding(start = 6.dp, top = 4.dp)
             )
         }
     }
 }
 
-/**
- * Tactile Clay Status Pill (Soft pastel fill + crisp high-contrast label).
- */
 @Composable
 fun ClayStatusPill(
     text: String,
@@ -604,21 +606,20 @@ fun ClayStatusPill(
     }
 }
 
+@Composable
 fun statusPillColors(status: String): Pair<Color, Color> {
+    val palette = ClayTheme.colors
     return when (status.trim().lowercase()) {
         "paid", "dispatched", "closed", "active", "verified", "renewed" ->
-            SuccessContainer to OnSuccessContainer
+            palette.successPillBg to palette.successPillFg
         "pending", "packing", "follow-up due", "follow_up_due", "unattended", "partial" ->
-            WarningContainer to OnWarningContainer
+            palette.warningPillBg to palette.warningPillFg
         "overdue", "cancelled", "expired", "failed", "rejected", "urgent" ->
-            ErrorContainer to ErrorCrimson
-        else -> SoftBlueTint to RoyalNavy
+            palette.errorPillBg to palette.errorPillFg
+        else -> palette.accentSoftBg to palette.accentPrimary
     }
 }
 
-/**
- * Tactile Clay Selectable Chip (48.dp touch target).
- */
 @Composable
 fun ClayFilterChip(
     label: String,
@@ -627,12 +628,14 @@ fun ClayFilterChip(
     modifier: Modifier = Modifier,
     testTag: String? = null
 ) {
+    val palette = ClayTheme.colors
+    val selectedBg = if (palette.isDark) BrightNavyAccent else RoyalNavy
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .heightIn(min = 40.dp)
             .clip(ClayPillShape)
-            .background(if (selected) RoyalNavy else ClayInputSurface)
+            .background(if (selected) selectedBg else palette.inputSurface)
             .clickable(onClick = onClick)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .padding(horizontal = 16.dp, vertical = 9.dp),
@@ -641,16 +644,14 @@ fun ClayFilterChip(
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = if (selected) Color.White else InkSecondary,
+            color = if (selected) Color.White else palette.inkSecondary,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
 
-/**
- * Pre-loaded Indian States & UTs (28 States + 8 UTs) Exposed Dropdown.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun IndianStateDropdown(
@@ -664,13 +665,14 @@ fun IndianStateDropdown(
     supportingText: String? = null,
     testTag: String? = null
 ) {
+    val palette = ClayTheme.colors
     var expanded by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = if (isError) ErrorCrimson else InkSecondary,
+            color = if (isError) palette.errorText else palette.inkSecondary,
             modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
         )
         ExposedDropdownMenuBox(
@@ -683,24 +685,24 @@ fun IndianStateDropdown(
                 readOnly = true,
                 enabled = enabled,
                 isError = isError,
-                placeholder = { Text("Select State / Union Territory", color = InkMuted) },
+                placeholder = { Text("Select State / Union Territory", color = palette.inkMuted) },
                 trailingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowDown,
                         contentDescription = "Select state",
-                        tint = if (enabled) InkSecondary else InkMuted
+                        tint = if (enabled) palette.inkSecondary else palette.inkMuted
                     )
                 },
                 shape = ClayInputShape,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = InkPrimary),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.inkPrimary),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White,
-                    unfocusedContainerColor = ClayInputSurface,
-                    disabledContainerColor = ClayInputSurface.copy(alpha = 0.85f),
-                    focusedBorderColor = RoyalNavy.copy(alpha = 0.45f),
+                    focusedContainerColor = palette.inputFocused,
+                    unfocusedContainerColor = palette.inputSurface,
+                    disabledContainerColor = palette.inputSurface.copy(alpha = 0.85f),
+                    focusedBorderColor = palette.accentPrimary.copy(alpha = 0.55f),
                     unfocusedBorderColor = Color.Transparent,
                     disabledBorderColor = Color.Transparent,
-                    errorBorderColor = ErrorCrimson
+                    errorBorderColor = palette.errorText
                 ),
                 modifier = Modifier
                     .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -710,7 +712,7 @@ fun IndianStateDropdown(
             ExposedDropdownMenu(
                 expanded = expanded && enabled,
                 onDismissRequest = { expanded = false },
-                containerColor = Color.White
+                containerColor = palette.cardTop
             ) {
                 options.forEach { stateName ->
                     DropdownMenuItem(
@@ -718,8 +720,8 @@ fun IndianStateDropdown(
                             Text(
                                 text = stateName,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = if (stateName == selectedState) RoyalNavy else InkPrimary,
-                                fontWeight = if (stateName == selectedState) FontWeight.Bold else FontWeight.Normal
+                                color = if (stateName == selectedState) palette.accentPrimary else palette.inkPrimary,
+                                fontWeight = if (stateName == selectedState) FontWeight.Bold else FontWeight.Medium
                             )
                         },
                         onClick = {
@@ -734,16 +736,13 @@ fun IndianStateDropdown(
             Text(
                 text = supportingText,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (isError) ErrorCrimson else InkMuted,
+                color = if (isError) palette.errorText else palette.inkMuted,
                 modifier = Modifier.padding(start = 6.dp, top = 4.dp)
             )
         }
     }
 }
 
-/**
- * Icon Badge inside KPI & Quick Action cards matching Stitch screen.png.
- */
 @Composable
 fun ClayIconBadge(
     icon: ImageVector,
@@ -781,6 +780,7 @@ fun ClaySectionHeader(
     onActionClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val palette = ClayTheme.colors
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -789,7 +789,7 @@ fun ClaySectionHeader(
         Text(
             text = title,
             style = MaterialTheme.typography.headlineMedium,
-            color = InkPrimary,
+            color = palette.inkPrimary,
             fontWeight = FontWeight.Bold
         )
         if (!actionLabel.isNullOrBlank() && onActionClick != null) {
@@ -804,7 +804,7 @@ fun ClaySectionHeader(
                 Text(
                     text = actionLabel,
                     style = MaterialTheme.typography.labelLarge,
-                    color = RoyalNavy,
+                    color = palette.accentPrimary,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -821,6 +821,7 @@ fun ClayEmptyStateCard(
     onAction: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val palette = ClayTheme.colors
     ClayCard(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
@@ -831,20 +832,20 @@ fun ClayEmptyStateCard(
         ) {
             ClayIconBadge(
                 icon = icon,
-                backgroundColor = SoftBlueTint,
-                iconTint = RoyalNavy,
+                backgroundColor = palette.accentSoftBg,
+                iconTint = palette.accentPrimary,
                 size = 52.dp
             )
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                color = InkPrimary,
+                color = palette.inkPrimary,
                 fontWeight = FontWeight.Bold
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = InkSecondary
+                color = palette.inkSecondary
             )
             if (!actionText.isNullOrBlank() && onAction != null) {
                 Spacer(Modifier.height(4.dp))

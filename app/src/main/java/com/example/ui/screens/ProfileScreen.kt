@@ -30,7 +30,12 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Chat
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -40,6 +45,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -54,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -61,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.api.ApiConfig
 import com.example.data.api.UserProfile
+import com.example.data.local.DashboardWidgetIds
 import com.example.ui.components.ClayCard
 import com.example.ui.components.ClayFilterChip
 import com.example.ui.components.ClayHeroShape
@@ -72,18 +81,14 @@ import com.example.ui.components.ClayTextField
 import com.example.ui.components.ClayTopHeader
 import com.example.ui.components.IndianStateDropdown
 import com.example.ui.state.MainUiState
-import com.example.ui.theme.ClayCanvas
-import com.example.ui.theme.ClayInputSurface
+import com.example.ui.theme.BrandNavy
+import com.example.ui.theme.BrightNavyAccent
+import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.DeepTeal
-import com.example.ui.theme.ErrorCrimson
 import com.example.ui.theme.FacebookBlue
-import com.example.ui.theme.InkMuted
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.InstagramRose
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.RoyalNavy
-import com.example.ui.theme.SoftBlueTint
 import com.example.ui.theme.WarmBrassDark
 import com.example.ui.theme.WhatsAppGreen
 import com.example.ui.theme.YouTubeRed
@@ -92,18 +97,19 @@ import com.example.util.INDIAN_STATES_AND_UTS
 import com.example.util.PlatformUtils
 
 /**
- * Profile Screen (Stitch Tactile Clay):
- * - Edit Profile (Photo via Android Photo Picker, Name, Email, Phone, DOB, Blood Group, Address, State)
- * - Change Password (/auth.php?action=change_password)
- * - Company Contact (Instagram, Facebook, YouTube, WhatsApp +91 9167320962)
- * - Broadcast Alerts (/broadcasts.php)
- * - Logout
- * Strictly NO "App Preferences" and NO manual "Sync GPS" button.
+ * Profile Screen (Tactile Clay Light & Dark Mode):
+ * - Dark / Light Mode Toggle (persisted locally)
+ * - Customize Dashboard (select 4–6 KPI widgets for user's role)
+ * - Media & Docs Downloads Center (GET /downloads.php + Android DownloadManager)
+ * - Edit Profile, Change Password, Broadcast Alerts, Company Contact, Sign Out
  */
 @Composable
 fun ProfileScreen(
     uiState: MainUiState,
     onOpenAlerts: () -> Unit,
+    onOpenDownloads: () -> Unit,
+    onToggleDarkMode: (Boolean) -> Unit,
+    onUpdateDashboardWidgets: (isTelecaller: Boolean, widgets: List<String>) -> Unit,
     onAvatarPicked: (String) -> Unit,
     onUpdateProfileFull: (
         fullName: String,
@@ -120,11 +126,12 @@ fun ProfileScreen(
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
+    val palette = ClayTheme.colors
     val user = uiState.user
     var showEditProfile by remember { mutableStateOf(false) }
     var showChangePassword by remember { mutableStateOf(false) }
+    var showCustomizeDashboard by remember { mutableStateOf(false) }
 
-    // Zero-permission Android Photo Picker (Google Play compliant)
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -134,6 +141,7 @@ fun ProfileScreen(
     }
 
     val avatarModel: Any? = uiState.session.avatarUri ?: user?.avatarUrl
+    val currentWidgets = if (uiState.isTelecaller) uiState.session.telecallerWidgets else uiState.session.dealerWidgets
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -143,7 +151,7 @@ fun ProfileScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 640.dp),
-            contentPadding = PaddingValues(bottom = 112.dp),
+            contentPadding = PaddingValues(bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
@@ -173,7 +181,7 @@ fun ProfileScreen(
                             modifier = Modifier
                                 .size(74.dp)
                                 .clip(CircleShape)
-                                .background(SoftBlueTint)
+                                .background(palette.accentSoftBg)
                                 .clickable {
                                     photoPicker.launch(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -192,7 +200,7 @@ fun ProfileScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Person,
                                     contentDescription = "Select profile photo",
-                                    tint = RoyalNavy,
+                                    tint = palette.accentPrimary,
                                     modifier = Modifier.size(34.dp)
                                 )
                             }
@@ -218,26 +226,26 @@ fun ProfileScreen(
                             Text(
                                 text = user?.fullName?.ifBlank { "Magic Lock User" } ?: "Magic Lock User",
                                 style = MaterialTheme.typography.titleLarge,
-                                color = InkPrimary,
+                                color = palette.inkPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = user?.email.orEmpty(),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = InkSecondary
+                                color = palette.inkSecondary
                             )
                             Spacer(Modifier.height(6.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ClayStatusPill(
                                     text = user?.role ?: "Partner",
-                                    backgroundColor = SoftBlueTint,
-                                    contentColor = RoyalNavy
+                                    backgroundColor = palette.accentSoftBg,
+                                    contentColor = palette.accentPrimary
                                 )
                                 if (!user?.state.isNullOrBlank()) {
                                     ClayStatusPill(
                                         text = user!!.state,
-                                        backgroundColor = ClayInputSurface,
-                                        contentColor = InkSecondary
+                                        backgroundColor = palette.inputSurface,
+                                        contentColor = palette.inkSecondary
                                     )
                                 }
                             }
@@ -249,13 +257,63 @@ fun ProfileScreen(
                         Text(
                             text = "Partner ID: ${user!!.userCode}  ·  ${user.phone}",
                             style = MonoCodeStyle,
-                            color = InkSecondary
+                            color = palette.inkSecondary
                         )
                     }
                 }
             }
 
-            // Account Actions: Edit Profile, Change Password, Broadcast Alerts
+            // Dark / Light Mode Toggle Card
+            item {
+                ClayCard(
+                    elevation = 10.dp,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            ClayIconBadge(
+                                icon = if (uiState.isDarkMode) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
+                                backgroundColor = if (uiState.isDarkMode) BrightNavyAccent else WarmBrassDark,
+                                size = 42.dp
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = if (uiState.isDarkMode) "Dark Mode" else "Light Mode",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = palette.inkPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Switch Tactile Clay theme appearance",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.inkSecondary
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = uiState.isDarkMode,
+                            onCheckedChange = onToggleDarkMode,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = BrightNavyAccent,
+                                uncheckedThumbColor = RoyalNavy,
+                                uncheckedTrackColor = palette.inputSurface
+                            ),
+                            modifier = Modifier.testTag("profile_dark_mode_switch")
+                        )
+                    }
+                }
+            }
+
+            // Workspace & Account Actions
             item {
                 Column(
                     modifier = Modifier
@@ -263,6 +321,22 @@ fun ProfileScreen(
                         .padding(horizontal = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    ProfileActionRow(
+                        title = "Customize Dashboard",
+                        subtitle = "${currentWidgets.size} of 6 KPI widgets active on your home screen",
+                        icon = Icons.Rounded.DashboardCustomize,
+                        badgeColor = DeepTeal,
+                        testTag = "profile_customize_dashboard_button",
+                        onClick = { showCustomizeDashboard = true }
+                    )
+                    ProfileActionRow(
+                        title = "Downloads (Media & Docs)",
+                        subtitle = "Official Magic Lock videos, brochures & PDF manuals",
+                        icon = Icons.Rounded.DownloadForOffline,
+                        badgeColor = BrandNavy,
+                        testTag = "profile_downloads_button",
+                        onClick = onOpenDownloads
+                    )
                     ProfileActionRow(
                         title = "Edit Profile",
                         subtitle = "Photo, Name, Email, Phone, DOB, Blood Group, Address, State",
@@ -302,13 +376,13 @@ fun ProfileScreen(
                     Text(
                         text = "Company Contact & Social",
                         style = MaterialTheme.typography.titleMedium,
-                        color = InkPrimary,
+                        color = palette.inkPrimary,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "Official Magic Lock support (${ApiConfig.COMPANY_WHATSAPP_DISPLAY})",
                         style = MaterialTheme.typography.bodySmall,
-                        color = InkSecondary
+                        color = palette.inkSecondary
                     )
                     Spacer(Modifier.height(14.dp))
 
@@ -372,7 +446,7 @@ fun ProfileScreen(
                     ClaySecondaryButton(
                         text = "Sign Out",
                         icon = Icons.AutoMirrored.Rounded.Logout,
-                        contentColor = ErrorCrimson,
+                        contentColor = palette.errorText,
                         onClick = onLogout,
                         modifier = Modifier.fillMaxWidth(),
                         testTag = "profile_logout_button"
@@ -380,6 +454,18 @@ fun ProfileScreen(
                 }
             }
         }
+    }
+
+    if (showCustomizeDashboard) {
+        CustomizeDashboardSheet(
+            isTelecaller = uiState.isTelecaller,
+            selectedIds = currentWidgets,
+            onDismiss = { showCustomizeDashboard = false },
+            onSave = { updated ->
+                onUpdateDashboardWidgets(uiState.isTelecaller, updated)
+                showCustomizeDashboard = false
+            }
+        )
     }
 
     if (showEditProfile && user != null) {
@@ -418,6 +504,7 @@ private fun ProfileActionRow(
     testTag: String,
     onClick: () -> Unit
 ) {
+    val palette = ClayTheme.colors
     ClayCard(
         elevation = 8.dp,
         contentPadding = PaddingValues(16.dp),
@@ -434,14 +521,128 @@ private fun ProfileActionRow(
                 ClayIconBadge(icon = icon, backgroundColor = badgeColor, size = 42.dp)
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text(title, style = MaterialTheme.typography.titleMedium, color = InkPrimary, fontWeight = FontWeight.Bold)
-                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                    Text(title, style = MaterialTheme.typography.titleMedium, color = palette.inkPrimary, fontWeight = FontWeight.Bold)
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = palette.inkSecondary)
                 }
             }
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
-                tint = InkMuted
+                tint = palette.inkMuted
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CustomizeDashboardSheet(
+    isTelecaller: Boolean,
+    selectedIds: List<String>,
+    onDismiss: () -> Unit,
+    onSave: (List<String>) -> Unit
+) {
+    val palette = ClayTheme.colors
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var picked by remember(selectedIds) { mutableStateOf(selectedIds) }
+
+    val options = if (isTelecaller) {
+        listOf(
+            DashboardWidgetIds.TOTAL_LEADS to ("Total Leads" to "All synced Meta Ads leads"),
+            DashboardWidgetIds.UNATTENDED_LEADS to ("Unattended Leads" to "New untouched enquiries"),
+            DashboardWidgetIds.FOLLOWUP_DUE to ("Follow-up Due" to "Scheduled callbacks pending"),
+            DashboardWidgetIds.CLOSED_LEADS to ("Closed Leads" to "Successfully converted leads"),
+            DashboardWidgetIds.CALLS_LOGGED to ("Calls Logged" to "Total outbound calls attempted"),
+            DashboardWidgetIds.CONVERSION_RATE to ("Conversion Rate" to "Closed percentage of total leads")
+        )
+    } else {
+        listOf(
+            DashboardWidgetIds.TOTAL_SALES to ("Total Sales" to "Live revenue across orders"),
+            DashboardWidgetIds.TOTAL_ORDERS to ("Total Orders" to "Count of punched orders"),
+            DashboardWidgetIds.TOP_PRODUCT to ("Top Product" to "Most-ordered Magic Lock SKU"),
+            DashboardWidgetIds.PENDING_PAYMENTS to ("Pending Payments" to "Unpaid balance due"),
+            DashboardWidgetIds.INSURANCE_RENEWED to ("Insurance Renewed" to "Renewed New India policies"),
+            DashboardWidgetIds.MONTHLY_TARGET to ("Monthly Target" to "Progress against monthly quota")
+        )
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = palette.canvas
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Customize Dashboard KPIs",
+                style = MaterialTheme.typography.headlineMedium,
+                color = palette.inkPrimary,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Select between 4 and 6 KPI widgets to display on your dashboard (${picked.size}/6 selected).",
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.inkSecondary
+            )
+
+            options.forEach { (id, pair) ->
+                val isSelected = id in picked
+                ClayCard(
+                    elevation = if (isSelected) 10.dp else 4.dp,
+                    contentPadding = PaddingValues(14.dp),
+                    highlighted = isSelected,
+                    onClick = {
+                        picked = if (isSelected) {
+                            if (picked.size > 4) picked - id else picked
+                        } else {
+                            if (picked.size < 6) picked + id else picked
+                        }
+                    },
+                    testTag = "widget_toggle_$id",
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(pair.first, style = MaterialTheme.typography.titleSmall, color = palette.inkPrimary, fontWeight = FontWeight.Bold)
+                            Text(pair.second, style = MaterialTheme.typography.bodySmall, color = palette.inkSecondary)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(if (isSelected) RoyalNavy else palette.inputSurface),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = "Selected",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(4.dp))
+            ClayPrimaryButton(
+                text = "Save Dashboard Layout (${picked.size} Widgets)",
+                enabled = picked.size in 4..6,
+                onClick = { onSave(picked) },
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "save_dashboard_widgets_button"
             )
         }
     }
@@ -456,6 +657,7 @@ private fun EditProfileSheet(
     onDismiss: () -> Unit,
     onSave: (String, String, String, String, String, String, String, String?) -> Unit
 ) {
+    val palette = ClayTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var name by remember { mutableStateOf(user.fullName) }
     var email by remember { mutableStateOf(user.email) }
@@ -475,7 +677,7 @@ private fun EditProfileSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ClayCanvas
+        containerColor = palette.canvas
     ) {
         Column(
             modifier = Modifier
@@ -486,7 +688,7 @@ private fun EditProfileSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Edit Profile", style = MaterialTheme.typography.headlineMedium, color = InkPrimary, fontWeight = FontWeight.Bold)
+            Text("Edit Profile", style = MaterialTheme.typography.headlineMedium, color = palette.inkPrimary, fontWeight = FontWeight.Bold)
 
             ClaySecondaryButton(
                 text = if (pickedPhotoUri != null) "Change Profile Photo" else "Pick Profile Photo",
@@ -517,7 +719,7 @@ private fun EditProfileSheet(
                 placeholder = "1992-05-14"
             )
 
-            Text("Blood Group", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
+            Text("Blood Group", style = MaterialTheme.typography.labelMedium, color = palette.inkSecondary)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -572,6 +774,7 @@ private fun ChangePasswordSheet(
     onDismiss: () -> Unit,
     onSubmit: (String, String, String) -> Unit
 ) {
+    val palette = ClayTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var current by remember { mutableStateOf("") }
     var newPass by remember { mutableStateOf("") }
@@ -583,7 +786,7 @@ private fun ChangePasswordSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ClayCanvas
+        containerColor = palette.canvas
     ) {
         Column(
             modifier = Modifier
@@ -594,7 +797,7 @@ private fun ChangePasswordSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text("Change Password", style = MaterialTheme.typography.headlineMedium, color = InkPrimary, fontWeight = FontWeight.Bold)
+            Text("Change Password", style = MaterialTheme.typography.headlineMedium, color = palette.inkPrimary, fontWeight = FontWeight.Bold)
             ClayTextField(
                 value = current,
                 onValueChange = { current = it },

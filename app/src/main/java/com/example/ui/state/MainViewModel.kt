@@ -8,7 +8,7 @@ import com.example.data.api.ApiClient
 import com.example.data.api.BroadcastItem
 import com.example.data.api.CreateOrderRequest
 import com.example.data.api.CreateOrderResponse
-import com.example.data.api.CreateServiceRequest
+import com.example.data.api.DownloadItem
 import com.example.data.api.GuestRenewInsuranceRequest
 import com.example.data.api.GuestRenewInsuranceResponse
 import com.example.data.api.GuestWarrantyRequest
@@ -35,15 +35,20 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-data class AiLanguageOption(val code: String, val label: String, val nativeName: String)
+data class AiLanguageOption(
+    val code: String,
+    val label: String,
+    val nativeName: String,
+    val bcp47Locale: String
+)
 
 val SUPPORTED_AI_LANGUAGES = listOf(
-    AiLanguageOption("en", "English", "EN"),
-    AiLanguageOption("hi", "Hindi", "हिन्दी"),
-    AiLanguageOption("mr", "Marathi", "मराठी"),
-    AiLanguageOption("gu", "Gujarati", "ગુજરાતી"),
-    AiLanguageOption("ta", "Tamil", "தமிழ்"),
-    AiLanguageOption("hinglish", "Hinglish", "Hinglish")
+    AiLanguageOption("en", "English", "EN", "en-IN"),
+    AiLanguageOption("hi", "Hindi", "हिन्दी", "hi-IN"),
+    AiLanguageOption("mr", "Marathi", "मराठी", "mr-IN"),
+    AiLanguageOption("gu", "Gujarati", "ગુજરાતી", "gu-IN"),
+    AiLanguageOption("ta", "Tamil", "தமிழ்", "ta-IN"),
+    AiLanguageOption("hinglish", "Hinglish", "Hinglish", "en-IN")
 )
 
 data class ChatMessage(
@@ -52,7 +57,8 @@ data class ChatMessage(
     val text: String,
     val sources: List<KnowledgeItem> = emptyList(),
     val isLoading: Boolean = false,
-    val statusNote: String? = null
+    val statusNote: String? = null,
+    val autoSpeak: Boolean = false
 )
 
 data class MainUiState(
@@ -62,6 +68,7 @@ data class MainUiState(
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
     val authError: String? = null,
+    val orderSubmitError: String? = null,
     val dataError: String? = null,
     val toastMessage: String? = null,
     val showSocialGate: Boolean = false,
@@ -71,8 +78,10 @@ data class MainUiState(
     val orders: List<OrderItem> = emptyList(),
     val dealers: List<UserProfile> = emptyList(),
     val broadcasts: List<BroadcastItem> = emptyList(),
+    val downloads: List<DownloadItem> = emptyList(),
+    val isLoadingDownloads: Boolean = false,
     val leads: List<LeadItem> = emptyList(),
-    val scopeFilter: String = "ALL", // ALL, DIRECT, or dealer userId string
+    val scopeFilter: String = "ALL",
     val lastCreatedOrder: CreateOrderResponse? = null,
     val selectedAiLanguage: AiLanguageOption = SUPPORTED_AI_LANGUAGES.first(),
     val isAiThinking: Boolean = false,
@@ -80,11 +89,12 @@ data class MainUiState(
         ChatMessage(
             id = "welcome",
             isUser = false,
-            text = "Hello! I am the Magic Lock AI Assistant grounded in magiclockdc.com Knowledge Base. Ask about products, warranty registration, New India Assurance policies, or installation in English, Hindi, Marathi, Gujarati, Tamil, or Hinglish."
+            text = "Namaste! I am Suraksha, your Magic Lock AI Assistant. Tap the mic to speak or type your question about products, warranty, New India Assurance policies, or orders in English, Hindi, Marathi, Gujarati, Tamil, or Hinglish."
         )
     )
 ) {
     val user: UserProfile? get() = session.user
+    val isDarkMode: Boolean get() = session.isDarkMode
     val isAuthenticated: Boolean get() = !session.token.isNullOrBlank() && session.user != null
     val isTelecaller: Boolean get() = user?.role.equals("Telecaller", ignoreCase = true)
     val isDistributorOrAdmin: Boolean
@@ -133,6 +143,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         dealers = emptyList(),
                         broadcasts = emptyList(),
                         leads = emptyList(),
+                        downloads = emptyList(),
                         toastMessage = "Session expired. Please sign in again."
                     )
                 }
@@ -158,7 +169,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(session = stored, isBootstrapped = true) }
                 val nowAuth = !stored.token.isNullOrBlank() && stored.user != null
                 if (nowAuth && !wasAuth && stored.user != null) {
-                    val (igDone, ytDone) = sessionStore.getSocialGateState(stored.user.id)
+                    val (igDone, ytDone) = sessionStore.getSocialGateState(stored.user)
                     _uiState.update {
                         it.copy(
                             igStepDone = igDone,
@@ -166,7 +177,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             showSocialGate = !(igDone && ytDone)
                         )
                     }
-                    // Verify live session via /auth.php?action=me and hydrate role workspace
                     launch { repository.fetchMe() }
                     refreshAllData()
                 }
@@ -180,6 +190,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun showToast(message: String) {
         _uiState.update { it.copy(toastMessage = message) }
+    }
+
+    fun clearOrderSubmitError() {
+        _uiState.update { it.copy(orderSubmitError = null) }
+    }
+
+    fun toggleDarkMode(enabled: Boolean) {
+        viewModelScope.launch {
+            sessionStore.setDarkMode(enabled)
+        }
+    }
+
+    fun updateDashboardWidgets(isTelecallerRole: Boolean, widgets: List<String>) {
+        viewModelScope.launch {
+            if (isTelecallerRole) {
+                sessionStore.setTelecallerWidgets(widgets)
+            } else {
+                sessionStore.setDealerWidgets(widgets)
+            }
+            _uiState.update { it.copy(toastMessage = "Dashboard layout saved (${widgets.size} widgets)") }
+        }
     }
 
     fun enterGuestMode() {
@@ -205,7 +236,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(isLoading = true, authError = null) }
             val result = repository.login(cleanEmail, password)
             result.onSuccess { (_, user) ->
-                val (igDone, ytDone) = sessionStore.getSocialGateState(user.id)
+                val (igDone, ytDone) = sessionStore.getSocialGateState(user)
                 _uiState.update {
                     it.copy(
                         isLoading = false,
@@ -229,29 +260,49 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun markInstagramDone() {
-        val uid = _uiState.value.user?.id ?: return
+    fun forgotPassword(email: String, onResult: (success: Boolean, message: String) -> Unit) {
+        val cleanEmail = email.trim()
+        if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+            onResult(false, "Please enter a valid registered email address.")
+            return
+        }
         viewModelScope.launch {
-            val ytDone = _uiState.value.ytStepDone
-            sessionStore.setSocialStep(uid, instagramDone = true, youtubeDone = ytDone)
-            _uiState.update {
-                it.copy(igStepDone = true, showSocialGate = !(true && ytDone))
+            _uiState.update { it.copy(isLoading = true) }
+            val res = repository.forgotPassword(cleanEmail)
+            res.onSuccess { msg ->
+                _uiState.update { it.copy(isLoading = false, toastMessage = msg) }
+                onResult(true, msg)
+            }.onFailure { err ->
+                val msg = err.message ?: "Unable to process password reset request."
+                _uiState.update { it.copy(isLoading = false) }
+                onResult(false, msg)
             }
         }
     }
 
+    fun markInstagramDone() {
+        val currentUser = _uiState.value.user ?: return
+        val ytDone = _uiState.value.ytStepDone
+        sessionStore.setSocialStep(currentUser, instagramDone = true, youtubeDone = ytDone)
+        _uiState.update {
+            it.copy(
+                igStepDone = true,
+                showSocialGate = !(true && ytDone),
+                toastMessage = if (ytDone) "Welcome to Magic Lock!" else null
+            )
+        }
+    }
+
     fun markYouTubeDone() {
-        val uid = _uiState.value.user?.id ?: return
-        viewModelScope.launch {
-            val igDone = _uiState.value.igStepDone
-            sessionStore.setSocialStep(uid, instagramDone = igDone, youtubeDone = true)
-            _uiState.update {
-                it.copy(
-                    ytStepDone = true,
-                    showSocialGate = !(igDone && true),
-                    toastMessage = if (igDone) "Welcome to Magic Lock!" else null
-                )
-            }
+        val currentUser = _uiState.value.user ?: return
+        val igDone = _uiState.value.igStepDone
+        sessionStore.setSocialStep(currentUser, instagramDone = igDone, youtubeDone = true)
+        _uiState.update {
+            it.copy(
+                ytStepDone = true,
+                showSocialGate = !(igDone && true),
+                toastMessage = if (igDone) "Welcome to Magic Lock!" else null
+            )
         }
     }
 
@@ -310,10 +361,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun loadDownloads() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingDownloads = true) }
+            val res = repository.getDownloads()
+            res.onSuccess { list ->
+                _uiState.update { it.copy(isLoadingDownloads = false, downloads = list) }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isLoadingDownloads = false,
+                        toastMessage = err.message ?: "Unable to load downloads"
+                    )
+                }
+            }
+        }
+    }
+
     fun setScopeFilter(filter: String) {
         _uiState.update { it.copy(scopeFilter = filter) }
     }
 
+    /**
+     * Step 4 Order Submission:
+     * Directly POSTs to `${BASE_URL}/orders.php?action=create` with Bearer token, full KYC,
+     * payment_mode (Cash/UPI), and custom amount_charged, while simultaneously firing
+     * background GPS ping (`activity_type: "OrderPunch"`).
+     */
     fun submitOrder(
         product: ProductItem,
         quantity: Int,
@@ -334,7 +408,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         onComplete: (CreateOrderResponse) -> Unit
     ) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
+            _uiState.update { it.copy(isLoading = true, orderSubmitError = null) }
+            // Fire background GPS ping simultaneously with order punch
+            launch { syncPreciseGpsAutomatically("OrderPunch") }
+
             val res = repository.createOrder(
                 CreateOrderRequest(
                     productId = product.id,
@@ -360,16 +437,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         isLoading = false,
+                        orderSubmitError = null,
                         lastCreatedOrder = created,
-                        toastMessage = "Order ${created.orderNumber} punched successfully"
+                        toastMessage = "Order ${created.orderNumber} created successfully"
                     )
                 }
                 refreshAllData(syncGps = false)
-                syncPreciseGpsAutomatically("OrderPunch")
                 onComplete(created)
             }.onFailure { err ->
+                val msg = err.message ?: "Order submission failed. Please verify connection and retry."
                 _uiState.update {
-                    it.copy(isLoading = false, toastMessage = err.message ?: "Order submission failed")
+                    it.copy(
+                        isLoading = false,
+                        orderSubmitError = msg,
+                        toastMessage = msg
+                    )
                 }
             }
         }
@@ -399,46 +481,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun submitServiceTicket(
-        requestType: String,
-        orderOrSerial: String,
-        customerName: String,
-        customerPhone: String,
-        customerCity: String,
-        customerState: String,
-        issue: String,
-        extensionYears: Int = 0,
-        onSuccess: (String) -> Unit
-    ) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
-            val res = repository.createService(
-                CreateServiceRequest(
-                    requestType = requestType,
-                    orderOrSerial = orderOrSerial.trim(),
-                    customerName = customerName.trim(),
-                    customerPhone = customerPhone.trim(),
-                    customerCity = customerCity.trim(),
-                    customerState = customerState.trim(),
-                    issue = issue.trim(),
-                    extensionYears = extensionYears
-                )
-            )
-            res.onSuccess { created ->
-                val ref = created.ticketNumber.ifBlank { orderOrSerial }
-                _uiState.update {
-                    it.copy(isLoading = false, toastMessage = "Submitted successfully: $ref")
-                }
-                onSuccess(ref)
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(isLoading = false, toastMessage = err.message ?: "Request submission failed")
-                }
-            }
-        }
-    }
-
-    // Guest Public Endpoints (/guest_warranty.php)
     fun submitGuestWarranty(
         request: GuestWarrantyRequest,
         onSuccess: (GuestWarrantyResponse) -> Unit
@@ -665,10 +707,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Silent background GPS telemetry synced automatically to /locations.php
-     * on login, app resume, refresh, and order punch (no manual sync button).
-     */
     fun syncPreciseGpsAutomatically(activityType: String = "CheckIn") {
         val ctx = getApplication<Application>()
         viewModelScope.launch {
@@ -699,7 +737,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(selectedAiLanguage = option) }
     }
 
-    fun sendAiMessage(rawQuery: String) {
+    fun sendAiMessage(rawQuery: String, viaVoice: Boolean = false) {
         val query = rawQuery.trim()
         if (query.isEmpty() || _uiState.value.isAiThinking) return
         val lang = _uiState.value.selectedAiLanguage
@@ -726,12 +764,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 text = reply.text,
                                 sources = emptyList(),
                                 isLoading = false,
-                                statusNote = null
+                                statusNote = null,
+                                autoSpeak = viaVoice
                             )
                         } else msg
                     }
                 )
             }
+        }
+    }
+
+    fun consumeAutoSpeak(messageId: String) {
+        _uiState.update { state ->
+            state.copy(
+                chatMessages = state.chatMessages.map { msg ->
+                    if (msg.id == messageId) msg.copy(autoSpeak = false) else msg
+                }
+            )
         }
     }
 
@@ -747,6 +796,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     dealers = emptyList(),
                     broadcasts = emptyList(),
                     products = emptyList(),
+                    downloads = emptyList(),
                     leads = emptyList(),
                     toastMessage = "Signed out"
                 )

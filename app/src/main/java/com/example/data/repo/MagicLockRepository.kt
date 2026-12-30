@@ -6,7 +6,8 @@ import com.example.data.api.BroadcastItem
 import com.example.data.api.ChangePasswordRequest
 import com.example.data.api.CreateOrderRequest
 import com.example.data.api.CreateOrderResponse
-import com.example.data.api.CreateServiceRequest
+import com.example.data.api.DownloadItem
+import com.example.data.api.ForgotPasswordRequest
 import com.example.data.api.GuestRenewInsuranceRequest
 import com.example.data.api.GuestRenewInsuranceResponse
 import com.example.data.api.GuestWarrantyRequest
@@ -21,14 +22,15 @@ import com.example.data.api.ProductItem
 import com.example.data.api.ReadBroadcastRequest
 import com.example.data.api.RenewOrderRequest
 import com.example.data.api.RenewOrderResponse
-import com.example.data.api.ServiceResponse
 import com.example.data.api.UpdateLeadRequest
 import com.example.data.api.UpdateProfileRequest
 import com.example.data.api.UserProfile
 import com.example.data.local.SessionStore
+import org.json.JSONObject
+import retrofit2.HttpException
 
 /**
- * 100% Live Magic Lock PHP REST API v1 Repository.
+ * 100% Live Hostinger PHP REST API v1 Repository.
  * Zero demo data, zero mock records, zero hardcoded fallbacks.
  */
 class MagicLockRepository(
@@ -38,6 +40,18 @@ class MagicLockRepository(
     private val baseUrlProvider: () -> String
 ) {
     private fun api() = apiClient.service(baseUrlProvider())
+
+    private fun extractError(throwable: Throwable, fallback: String): String {
+        if (throwable is HttpException) {
+            val raw = runCatching { throwable.response()?.errorBody()?.string().orEmpty() }.getOrDefault("")
+            val parsed = runCatching { JSONObject(raw) }.getOrNull()
+            val serverMsg = parsed?.optString("message")?.trim().orEmpty()
+                .ifEmpty { parsed?.optString("error")?.trim().orEmpty() }
+            if (serverMsg.isNotEmpty()) return serverMsg
+            return "Server error (HTTP ${throwable.code()}). Please try again."
+        }
+        return throwable.message?.takeIf { it.isNotBlank() } ?: fallback
+    }
 
     suspend fun login(email: String, password: String): Result<Pair<String, UserProfile>> {
         return runCatching {
@@ -49,17 +63,28 @@ class MagicLockRepository(
                 )
             )
             if (!res.success || res.auth?.token.isNullOrBlank() || res.user == null) {
-                error(res.message ?: "Invalid email or password.")
+                error(res.message ?: res.error ?: "Invalid email or password.")
             }
             sessionStore.saveSession(res.auth.token, res.auth.expiresAt, res.user)
             res.auth.token to res.user
-        }
+        }.recoverCatching { throw IllegalStateException(extractError(it, "Sign in failed. Please check credentials.")) }
+    }
+
+    suspend fun forgotPassword(email: String): Result<String> {
+        return runCatching {
+            val res = api().forgotPassword(ForgotPasswordRequest(email = email.trim()))
+            if (!res.success) {
+                error(res.message ?: res.error ?: "Could not process password reset.")
+            }
+            res.message?.takeIf { it.isNotBlank() }
+                ?: "Password reset instructions have been sent to ${email.trim()}."
+        }.recoverCatching { throw IllegalStateException(extractError(it, "Unable to send reset request.")) }
     }
 
     suspend fun fetchMe(): Result<UserProfile> {
         return runCatching {
             val res = api().me()
-            if (!res.success || res.user == null) error(res.message ?: "Unable to verify session")
+            if (!res.success || res.user == null) error(res.message ?: res.error ?: "Unable to verify session")
             sessionStore.updateUser(res.user)
             res.user
         }
@@ -71,7 +96,7 @@ class MagicLockRepository(
     ): Result<UserProfile> {
         return runCatching {
             val res = api().updateProfile(request)
-            if (!res.success) error(res.message ?: "Failed to update profile")
+            if (!res.success) error(res.message ?: res.error ?: "Failed to update profile")
             val updated = res.user ?: currentUser.copy(
                 fullName = request.fullName,
                 email = request.email,
@@ -83,7 +108,7 @@ class MagicLockRepository(
             )
             sessionStore.updateUser(updated)
             updated
-        }
+        }.recoverCatching { throw IllegalStateException(extractError(it, "Profile update failed")) }
     }
 
     suspend fun changePassword(
@@ -99,9 +124,9 @@ class MagicLockRepository(
                     confirmPassword = confirmPassword
                 )
             )
-            if (!res.success) error(res.message ?: "Unable to change password")
+            if (!res.success) error(res.message ?: res.error ?: "Unable to change password")
             res.message ?: "Password updated successfully"
-        }
+        }.recoverCatching { throw IllegalStateException(extractError(it, "Unable to change password")) }
     }
 
     suspend fun logout() {
@@ -114,7 +139,7 @@ class MagicLockRepository(
             val res = api().getProducts(category = category, query = query)
             if (!res.success) error(res.message ?: "Failed to load products")
             res.data
-        }
+        }.recoverCatching { throw IllegalStateException(extractError(it, "Failed to load products")) }
     }
 
     suspend fun getOrders(
@@ -132,15 +157,15 @@ class MagicLockRepository(
             )
             if (!res.success) error(res.message ?: "Failed to load orders")
             res.data
-        }
+        }.recoverCatching { throw IllegalStateException(extractError(it, "Failed to load orders")) }
     }
 
     suspend fun createOrder(request: CreateOrderRequest): Result<CreateOrderResponse> {
         return runCatching {
             val res = api().createOrder(request)
-            if (!res.success) error(res.message ?: "Order submission failed")
+            if (!res.success) error(res.message ?: res.error ?: "Order submission failed")
             res
-        }
+        }.recoverCatching { throw IllegalStateException(extractError(it, "Order submission failed. Please try again.")) }
     }
 
     suspend fun renewOrder(
@@ -158,33 +183,93 @@ class MagicLockRepository(
                     premiumAmount = premiumAmount
                 )
             )
-            if (!res.success) error(res.message ?: "Insurance renewal failed")
+            if (!res.success) error(res.message ?: res.error ?: "Insurance renewal failed")
             res
-        }
+        }.recoverCatching { throw IllegalStateException(extractError(it, "Insurance renewal failed")) }
     }
 
     suspend fun registerGuestWarranty(request: GuestWarrantyRequest): Result<GuestWarrantyResponse> {
         return runCatching {
             val res = api().registerGuestWarranty(request)
-            if (!res.success) error(res.message ?: "Warranty registration failed")
+            if (!res.success) error(res.message ?: res.error ?: "Warranty registration failed")
             res
-        }
+        }.recoverCatching { throw IllegalStateException(extractError(it, "Warranty registration failed")) }
     }
 
     suspend fun renewGuestInsurance(request: GuestRenewInsuranceRequest): Result<GuestRenewInsuranceResponse> {
         return runCatching {
             val res = api().renewGuestInsurance(request)
-            if (!res.success) error(res.message ?: "Guest insurance renewal failed")
+            if (!res.success) error(res.message ?: res.error ?: "Guest insurance renewal failed")
             res
-        }
+        }.recoverCatching { throw IllegalStateException(extractError(it, "Guest insurance renewal failed")) }
     }
 
-    suspend fun createService(request: CreateServiceRequest): Result<ServiceResponse> {
+    /**
+     * Fetches cPanel-uploaded videos, brochures, and PDF manuals from GET /downloads.php,
+     * supplementing with downloadable media links from /broadcasts.php & /knowledge.php if present.
+     */
+    suspend fun getDownloads(): Result<List<DownloadItem>> {
         return runCatching {
-            val res = api().createService(request)
-            if (!res.success) error(res.message ?: "Failed to submit request")
-            res
-        }
+            val primary = runCatching {
+                val res = api().getDownloads()
+                if (res.success) res.data else emptyList()
+            }.getOrDefault(emptyList())
+
+            if (primary.isNotEmpty()) {
+                return@runCatching primary
+            }
+
+            // Fallback aggregation from live /broadcasts.php and /knowledge.php attachments
+            val derived = mutableListOf<DownloadItem>()
+            runCatching {
+                val broadcasts = api().getBroadcasts().data
+                broadcasts.forEach { b ->
+                    val link = b.linkUrl?.trim().orEmpty()
+                    if (link.startsWith("http://") || link.startsWith("https://")) {
+                        val lower = link.lowercase()
+                        val type = when {
+                            lower.endsWith(".mp4") || lower.contains("video") || lower.contains("youtube") -> "Video"
+                            lower.endsWith(".pdf") -> "PDF Manual"
+                            else -> "Brochure"
+                        }
+                        derived.add(
+                            DownloadItem(
+                                id = 10_000 + b.id,
+                                title = b.title,
+                                description = b.message,
+                                category = type,
+                                fileType = if (type == "Video") "mp4" else "pdf",
+                                fileUrl = link,
+                                thumbnailUrl = b.imageUrl,
+                                createdAt = b.createdAt
+                            )
+                        )
+                    }
+                }
+            }
+            runCatching {
+                val kb = api().searchKnowledge(query = "", lang = "en", limit = 15).data
+                kb.forEach { k ->
+                    val src = k.sourceUrl.trim()
+                    if ((src.endsWith(".pdf", true) || src.endsWith(".mp4", true)) &&
+                        (src.startsWith("http://") || src.startsWith("https://"))
+                    ) {
+                        val isVideo = src.endsWith(".mp4", true)
+                        derived.add(
+                            DownloadItem(
+                                id = 20_000 + k.id,
+                                title = k.title,
+                                description = k.answer.take(140),
+                                category = if (isVideo) "Video" else "PDF Manual",
+                                fileType = if (isVideo) "mp4" else "pdf",
+                                fileUrl = src
+                            )
+                        )
+                    }
+                }
+            }
+            derived
+        }.recoverCatching { throw IllegalStateException(extractError(it, "Unable to load downloads")) }
     }
 
     suspend fun getDealers(): Result<List<UserProfile>> {
@@ -243,7 +328,7 @@ class MagicLockRepository(
             )
             if (!res.success) error(res.message ?: "Failed to load leads")
             res.data
-        }
+        }.recoverCatching { throw IllegalStateException(extractError(it, "Failed to load leads")) }
     }
 
     suspend fun logLeadInteraction(
@@ -281,6 +366,6 @@ class MagicLockRepository(
             )
             if (!res.success) error(res.message ?: "Could not update lead")
             res.data
-        }
+        }.recoverCatching { throw IllegalStateException(extractError(it, "Could not update lead")) }
     }
 }

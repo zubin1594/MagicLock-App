@@ -13,10 +13,42 @@ import com.example.data.api.UserProfile
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.util.Locale
 
 private val Context.magicLockDataStore: DataStore<Preferences> by preferencesDataStore(name = "magic_lock_session_v2")
+
+object DashboardWidgetIds {
+    // Dealer / Distributor widgets (6 customizable, select 4–6)
+    const val TOTAL_SALES = "TOTAL_SALES"
+    const val TOTAL_ORDERS = "TOTAL_ORDERS"
+    const val TOP_PRODUCT = "TOP_PRODUCT"
+    const val PENDING_PAYMENTS = "PENDING_PAYMENTS"
+    const val INSURANCE_RENEWED = "INSURANCE_RENEWED"
+    const val MONTHLY_TARGET = "MONTHLY_TARGET"
+
+    val ALL_DEALER_WIDGETS = listOf(
+        TOTAL_SALES, TOTAL_ORDERS, TOP_PRODUCT, PENDING_PAYMENTS, INSURANCE_RENEWED, MONTHLY_TARGET
+    )
+    val DEFAULT_DEALER_WIDGETS = listOf(
+        TOTAL_SALES, TOTAL_ORDERS, TOP_PRODUCT, PENDING_PAYMENTS
+    )
+
+    // Telecaller widgets (6 customizable, select 4–6)
+    const val TOTAL_LEADS = "TOTAL_LEADS"
+    const val UNATTENDED_LEADS = "UNATTENDED_LEADS"
+    const val FOLLOWUP_DUE = "FOLLOWUP_DUE"
+    const val CLOSED_LEADS = "CLOSED_LEADS"
+    const val CALLS_LOGGED = "CALLS_LOGGED"
+    const val CONVERSION_RATE = "CONVERSION_RATE"
+
+    val ALL_TELECALLER_WIDGETS = listOf(
+        TOTAL_LEADS, UNATTENDED_LEADS, FOLLOWUP_DUE, CLOSED_LEADS, CALLS_LOGGED, CONVERSION_RATE
+    )
+    val DEFAULT_TELECALLER_WIDGETS = listOf(
+        TOTAL_LEADS, UNATTENDED_LEADS, FOLLOWUP_DUE, CLOSED_LEADS
+    )
+}
 
 data class StoredSession(
     val token: String? = null,
@@ -24,6 +56,9 @@ data class StoredSession(
     val user: UserProfile? = null,
     val baseUrl: String = ApiConfig.BASE_URL,
     val avatarUri: String? = null,
+    val isDarkMode: Boolean = false,
+    val dealerWidgets: List<String> = DashboardWidgetIds.DEFAULT_DEALER_WIDGETS,
+    val telecallerWidgets: List<String> = DashboardWidgetIds.DEFAULT_TELECALLER_WIDGETS,
     val lastGpsTime: String? = null,
     val lastGpsCoords: String? = null,
     val lastGpsCity: String? = null,
@@ -36,11 +71,17 @@ class SessionStore(private val context: Context) {
     private val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
     private val userAdapter = moshi.adapter(UserProfile::class.java)
 
+    // Synchronous SharedPreferences strictly for first-login social gate durability across logouts & restarts
+    private val gatePrefs = context.getSharedPreferences("magic_lock_social_gate_v3", Context.MODE_PRIVATE)
+
     private object Keys {
         val TOKEN = stringPreferencesKey("auth_token")
         val EXPIRES_AT = stringPreferencesKey("auth_expires_at")
         val USER_JSON = stringPreferencesKey("user_profile_json")
         val AVATAR_URI = stringPreferencesKey("profile_avatar_uri")
+        val IS_DARK_MODE = booleanPreferencesKey("ui_dark_mode")
+        val DEALER_WIDGETS = stringPreferencesKey("dashboard_dealer_widgets")
+        val TELECALLER_WIDGETS = stringPreferencesKey("dashboard_telecaller_widgets")
         val LAST_GPS_TIME = stringPreferencesKey("last_gps_time")
         val LAST_GPS_COORDS = stringPreferencesKey("last_gps_coords")
         val LAST_GPS_CITY = stringPreferencesKey("last_gps_city")
@@ -49,19 +90,33 @@ class SessionStore(private val context: Context) {
         val LAST_GPS_LNG = doublePreferencesKey("last_gps_lng")
     }
 
-    private fun igKey(userId: Int) = booleanPreferencesKey("social_ig_done_$userId")
-    private fun ytKey(userId: Int) = booleanPreferencesKey("social_yt_done_$userId")
-
     val sessionFlow: Flow<StoredSession> = context.magicLockDataStore.data.map { prefs ->
         val user = prefs[Keys.USER_JSON]?.let {
             runCatching { userAdapter.fromJson(it) }.getOrNull()
         }
+        val parsedDealerWidgets = prefs[Keys.DEALER_WIDGETS]
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it in DashboardWidgetIds.ALL_DEALER_WIDGETS }
+            ?.takeIf { it.size in 4..6 }
+            ?: DashboardWidgetIds.DEFAULT_DEALER_WIDGETS
+
+        val parsedTelecallerWidgets = prefs[Keys.TELECALLER_WIDGETS]
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it in DashboardWidgetIds.ALL_TELECALLER_WIDGETS }
+            ?.takeIf { it.size in 4..6 }
+            ?: DashboardWidgetIds.DEFAULT_TELECALLER_WIDGETS
+
         StoredSession(
             token = prefs[Keys.TOKEN],
             expiresAt = prefs[Keys.EXPIRES_AT],
             user = user,
             baseUrl = ApiConfig.BASE_URL,
             avatarUri = prefs[Keys.AVATAR_URI],
+            isDarkMode = prefs[Keys.IS_DARK_MODE] ?: false,
+            dealerWidgets = parsedDealerWidgets,
+            telecallerWidgets = parsedTelecallerWidgets,
             lastGpsTime = prefs[Keys.LAST_GPS_TIME],
             lastGpsCoords = prefs[Keys.LAST_GPS_COORDS],
             lastGpsCity = prefs[Keys.LAST_GPS_CITY],
@@ -99,6 +154,28 @@ class SessionStore(private val context: Context) {
         }
     }
 
+    suspend fun setDarkMode(enabled: Boolean) {
+        context.magicLockDataStore.edit { prefs ->
+            prefs[Keys.IS_DARK_MODE] = enabled
+        }
+    }
+
+    suspend fun setDealerWidgets(widgets: List<String>) {
+        val valid = widgets.distinct().filter { it in DashboardWidgetIds.ALL_DEALER_WIDGETS }
+        if (valid.size !in 4..6) return
+        context.magicLockDataStore.edit { prefs ->
+            prefs[Keys.DEALER_WIDGETS] = valid.joinToString(",")
+        }
+    }
+
+    suspend fun setTelecallerWidgets(widgets: List<String>) {
+        val valid = widgets.distinct().filter { it in DashboardWidgetIds.ALL_TELECALLER_WIDGETS }
+        if (valid.size !in 4..6) return
+        context.magicLockDataStore.edit { prefs ->
+            prefs[Keys.TELECALLER_WIDGETS] = valid.joinToString(",")
+        }
+    }
+
     suspend fun saveLastGps(
         timeLabel: String,
         coordsLabel: String,
@@ -117,15 +194,38 @@ class SessionStore(private val context: Context) {
         }
     }
 
-    suspend fun getSocialGateState(userId: Int): Pair<Boolean, Boolean> {
-        val prefs = context.magicLockDataStore.data.first()
-        return (prefs[igKey(userId)] ?: false) to (prefs[ytKey(userId)] ?: false)
+    private fun emailNorm(email: String) = email.trim().lowercase(Locale.US)
+
+    /**
+     * Strictly first-login-only check persisted synchronously by both user.id and user.email.
+     */
+    fun getSocialGateState(user: UserProfile): Pair<Boolean, Boolean> {
+        val e = emailNorm(user.email)
+        val completed = (user.id > 0 && gatePrefs.getBoolean("gate_done_id_${user.id}", false)) ||
+            (e.isNotEmpty() && gatePrefs.getBoolean("gate_done_email_$e", false))
+        if (completed) return true to true
+
+        val igDone = (user.id > 0 && gatePrefs.getBoolean("ig_id_${user.id}", false)) ||
+            (e.isNotEmpty() && gatePrefs.getBoolean("ig_email_$e", false))
+        val ytDone = (user.id > 0 && gatePrefs.getBoolean("yt_id_${user.id}", false)) ||
+            (e.isNotEmpty() && gatePrefs.getBoolean("yt_email_$e", false))
+        return igDone to ytDone
     }
 
-    suspend fun setSocialStep(userId: Int, instagramDone: Boolean, youtubeDone: Boolean) {
-        context.magicLockDataStore.edit { prefs ->
-            prefs[igKey(userId)] = instagramDone
-            prefs[ytKey(userId)] = youtubeDone
-        }
+    fun setSocialStep(user: UserProfile, instagramDone: Boolean, youtubeDone: Boolean) {
+        val e = emailNorm(user.email)
+        val bothDone = instagramDone && youtubeDone
+        gatePrefs.edit().apply {
+            if (user.id > 0) {
+                putBoolean("ig_id_${user.id}", instagramDone)
+                putBoolean("yt_id_${user.id}", youtubeDone)
+                if (bothDone) putBoolean("gate_done_id_${user.id}", true)
+            }
+            if (e.isNotEmpty()) {
+                putBoolean("ig_email_$e", instagramDone)
+                putBoolean("yt_email_$e", youtubeDone)
+                if (bothDone) putBoolean("gate_done_email_$e", true)
+            }
+        }.commit()
     }
 }

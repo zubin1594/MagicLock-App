@@ -1,8 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -21,19 +19,16 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Inventory2
-import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -44,28 +39,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.api.ApiConfig
 import com.example.data.api.OrderItem
+import com.example.data.local.DashboardWidgetIds
 import com.example.ui.components.ClayCard
 import com.example.ui.components.ClayEmptyStateCard
 import com.example.ui.components.ClayFilterChip
-import com.example.ui.components.ClayHeroShape
 import com.example.ui.components.ClayIconBadge
 import com.example.ui.components.ClayInputShape
 import com.example.ui.components.ClayPrimaryButton
@@ -73,57 +62,134 @@ import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.ClaySectionHeader
 import com.example.ui.components.ClayStatusPill
 import com.example.ui.components.ClayTopHeader
+import com.example.ui.components.Techy3DBarChartCard
 import com.example.ui.components.statusPillColors
 import com.example.ui.state.MainUiState
 import com.example.ui.theme.BrandNavy
-import com.example.ui.theme.ClayInputSurface
+import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.DeepTeal
-import com.example.ui.theme.ErrorContainer
 import com.example.ui.theme.ErrorCrimson
-import com.example.ui.theme.InkMuted
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.KpiNumberStyle
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.RoyalNavy
-import com.example.ui.theme.SoftBlueTint
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.WarmBrass
 import com.example.ui.theme.WarmBrassDark
-import com.example.ui.theme.WhatsAppGreen
 import com.example.util.PlatformUtils
+import kotlinx.coroutines.launch
+
+private data class DealerKpiSpec(
+    val id: String,
+    val label: String,
+    val value: String,
+    val subtext: String,
+    val subtextColor: Color,
+    val icon: ImageVector,
+    val badgeBg: Color,
+    val badgeTint: Color,
+    val compactValue: Boolean = false
+)
 
 /**
- * Dealer / Distributor Dashboard matching Stitch Tactile Clay screen.png:
- * - Header (Magic Lock Logo, Name & Role, Alerts Bell)
- * - Fast Order Desk Hero Card ("Punch Order" + "View Catalog")
- * - KPI Grid: Sales + Trend Graph, Orders, Top Product, Pending Payments
- * - Distributor Read-Only Network Filter (GET /users.php, strictly NO "Add Dealer" button)
- * - Expandable Order History with Insurance PDF download (/insurance_pdf.php?token=) & WhatsApp Share
+ * Clean Dealer / Distributor Dashboard (Tactile Clay Dark/Light + 3D Analytics):
+ * - Standalone "Punch Order" & "Catalogue" hero cards removed (accessed via right floating + button).
+ * - Distributor Read-Only Network filter (GET /users.php, NO Add Dealer button).
+ * - Customizable 4–6 KPI Widgets configured from Profile.
+ * - Techy 3D-Style Isometric Sales Velocity Graph with interactive tap tooltips.
+ * - Expandable Order History with Download PDF (DownloadManager) & Share PDF (FileProvider).
  */
 @Composable
 fun DashboardScreen(
     uiState: MainUiState,
     onOpenAlerts: () -> Unit,
-    onOpenCatalog: () -> Unit,
-    onPunchOrderClick: () -> Unit,
     onSelectScope: (String) -> Unit,
     onRefresh: () -> Unit,
     onRenewOrder: (OrderItem) -> Unit,
     onToast: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val palette = ClayTheme.colors
     val user = uiState.user
     val orders = uiState.scopedOrders
 
     val totalSales = remember(orders) { orders.sumOf { it.amountCharged } }
     val pendingOrders = remember(orders) { orders.filter { !it.paymentStatus.equals("Paid", true) } }
     val pendingAmount = remember(pendingOrders) { pendingOrders.sumOf { it.amountCharged } }
+    val renewedCount = remember(orders) { orders.count { it.insuranceType.equals("Renewed", true) } }
     val topProduct = remember(orders) {
         orders.groupBy { it.productName }
             .maxByOrNull { it.value.size }
             ?.let { it.key to it.value.size }
     }
+    val monthlyTargetGoal = if (uiState.isDistributorOrAdmin) 500_000.0 else 150_000.0
+    val targetPct = ((totalSales / monthlyTargetGoal) * 100.0).toInt().coerceIn(0, 999)
+
+    val allKpis = mapOf(
+        DashboardWidgetIds.TOTAL_SALES to DealerKpiSpec(
+            id = DashboardWidgetIds.TOTAL_SALES,
+            label = "Total Sales",
+            value = PlatformUtils.formatInr(totalSales),
+            subtext = "${orders.map { it.customerPhone }.distinct().size} active customers",
+            subtextColor = palette.inkSecondary,
+            icon = Icons.Rounded.AccountBalanceWallet,
+            badgeBg = WarmBrass,
+            badgeTint = RoyalNavy
+        ),
+        DashboardWidgetIds.TOTAL_ORDERS to DealerKpiSpec(
+            id = DashboardWidgetIds.TOTAL_ORDERS,
+            label = "Total Orders",
+            value = orders.size.toString(),
+            subtext = "$renewedCount renewed policies",
+            subtextColor = palette.successText,
+            icon = Icons.Rounded.ReceiptLong,
+            badgeBg = DeepTeal,
+            badgeTint = Color.White
+        ),
+        DashboardWidgetIds.TOP_PRODUCT to DealerKpiSpec(
+            id = DashboardWidgetIds.TOP_PRODUCT,
+            label = "Top Product",
+            value = topProduct?.first?.split(" ")?.take(2)?.joinToString(" ") ?: "—",
+            subtext = if (topProduct != null) "${topProduct.second} orders" else "Awaiting live orders",
+            subtextColor = palette.accentPrimary,
+            icon = Icons.Rounded.Inventory2,
+            badgeBg = BrandNavy,
+            badgeTint = Color.White,
+            compactValue = true
+        ),
+        DashboardWidgetIds.PENDING_PAYMENTS to DealerKpiSpec(
+            id = DashboardWidgetIds.PENDING_PAYMENTS,
+            label = "Pending Payments",
+            value = PlatformUtils.formatInr(pendingAmount),
+            subtext = "${pendingOrders.size} unpaid orders",
+            subtextColor = if (pendingOrders.isNotEmpty()) palette.accentBrass else palette.successText,
+            icon = Icons.Rounded.TrendingUp,
+            badgeBg = if (pendingOrders.isNotEmpty()) ErrorCrimson else SuccessGreen,
+            badgeTint = Color.White
+        ),
+        DashboardWidgetIds.INSURANCE_RENEWED to DealerKpiSpec(
+            id = DashboardWidgetIds.INSURANCE_RENEWED,
+            label = "Insurance Renewed",
+            value = renewedCount.toString(),
+            subtext = "${orders.count { it.policyNumber.isNotBlank() }} total policies",
+            subtextColor = palette.accentTeal,
+            icon = Icons.Rounded.Shield,
+            badgeBg = DeepTeal,
+            badgeTint = Color.White
+        ),
+        DashboardWidgetIds.MONTHLY_TARGET to DealerKpiSpec(
+            id = DashboardWidgetIds.MONTHLY_TARGET,
+            label = "Monthly Target",
+            value = "$targetPct%",
+            subtext = "Goal ${PlatformUtils.formatInr(monthlyTargetGoal)}",
+            subtextColor = if (targetPct >= 75) palette.successText else palette.accentBrass,
+            icon = Icons.Rounded.TrackChanges,
+            badgeBg = WarmBrassDark,
+            badgeTint = Color.White
+        )
+    )
+
+    val visibleWidgets = uiState.session.dealerWidgets.mapNotNull { allKpis[it] }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -133,10 +199,10 @@ fun DashboardScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 640.dp),
-            contentPadding = PaddingValues(bottom = 112.dp),
+            contentPadding = PaddingValues(bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // Top Brand Header matching screen.png
+            // Top Brand Header
             item {
                 ClayTopHeader(
                     title = "Magic Lock",
@@ -149,12 +215,12 @@ fun DashboardScreen(
                 )
             }
 
-            // Live API Error Banner (if server unreachable)
+            // Live API Error Banner
             if (!uiState.dataError.isNullOrBlank()) {
                 item {
                     Surface(
                         shape = ClayInputShape,
-                        color = ErrorContainer,
+                        color = palette.errorPillBg,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp)
@@ -169,73 +235,20 @@ fun DashboardScreen(
                             Text(
                                 text = uiState.dataError,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = ErrorCrimson,
+                                color = palette.errorPillFg,
                                 modifier = Modifier.weight(1f)
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = "Retry",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = RoyalNavy,
+                                color = palette.accentPrimary,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier
                                     .clickable(onClick = onRefresh)
                                     .padding(horizontal = 8.dp, vertical = 6.dp)
                             )
                         }
-                    }
-                }
-            }
-
-            // Hero Fast Order Desk Card (exact screen.png aesthetic)
-            item {
-                ClayCard(
-                    shape = ClayHeroShape,
-                    elevation = 16.dp,
-                    contentPadding = PaddingValues(22.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                ) {
-                    Text(
-                        text = "Fast Order Desk",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = DeepTeal,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "Punch a customer order",
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = InkPrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "Select live products, verify KYC, record Cash or UPI payment, and generate New India Assurance PDF.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = InkSecondary
-                    )
-                    Spacer(Modifier.height(18.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        ClayPrimaryButton(
-                            text = "Punch Order",
-                            icon = Icons.Rounded.AddCircleOutline,
-                            onClick = onPunchOrderClick,
-                            modifier = Modifier.weight(1f),
-                            testTag = "hero_punch_order_button"
-                        )
-                        ClaySecondaryButton(
-                            text = "Catalog",
-                            icon = Icons.Rounded.Inventory2,
-                            contentColor = WarmBrassDark,
-                            onClick = onOpenCatalog,
-                            modifier = Modifier.weight(0.9f),
-                            testTag = "hero_catalog_button"
-                        )
                     }
                 }
             }
@@ -257,13 +270,13 @@ fun DashboardScreen(
                             Text(
                                 text = "Dealer Network Filter",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = InkPrimary,
+                                color = palette.inkPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = "${uiState.dealers.size} Dealers",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = InkSecondary
+                                color = palette.inkSecondary
                             )
                         }
                         Row(
@@ -297,7 +310,22 @@ fun DashboardScreen(
                 }
             }
 
-            // KPI 2x2 Grid: Orders, Punched Value (Sales), Top Product, Pending Payments
+            // Techy 3D Isometric Sales Velocity Chart
+            item {
+                Techy3DBarChartCard(
+                    title = if (uiState.isDistributorOrAdmin) "Network 3D Sales Pulse" else "3D Sales Velocity",
+                    subtitle = "Live monthly revenue · interactive 3D breakdown",
+                    headlineMetric = PlatformUtils.formatInr(totalSales),
+                    series = uiState.liveMonthlySales,
+                    valueFormatter = { PlatformUtils.formatInr(it.toDouble()) },
+                    emptyMessage = "3D sales graph populates automatically from live /orders.php entries",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                )
+            }
+
+            // Customizable 4–6 KPI Widget Grid
             item {
                 Column(
                     modifier = Modifier
@@ -305,70 +333,30 @@ fun DashboardScreen(
                         .padding(horizontal = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        KpiClayTile(
-                            label = "Orders",
-                            value = orders.size.toString(),
-                            subtext = "${orders.count { it.insuranceType.equals("Renewed", true) }} renewed policies",
-                            subtextColor = SuccessGreen,
-                            icon = Icons.Rounded.ReceiptLong,
-                            badgeBg = DeepTeal,
-                            badgeTint = Color.White,
-                            modifier = Modifier.weight(1f)
-                        )
-                        KpiClayTile(
-                            label = "Total Sales",
-                            value = PlatformUtils.formatInr(totalSales),
-                            subtext = "${orders.map { it.customerPhone }.distinct().size} active customers",
-                            subtextColor = InkSecondary,
-                            icon = Icons.Rounded.AccountBalanceWallet,
-                            badgeBg = WarmBrass,
-                            badgeTint = RoyalNavy,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        KpiClayTile(
-                            label = "Top Product",
-                            value = topProduct?.first?.split(" ")?.take(2)?.joinToString(" ") ?: "—",
-                            subtext = if (topProduct != null) "${topProduct.second} orders" else "Awaiting live orders",
-                            subtextColor = RoyalNavy,
-                            icon = Icons.Rounded.Inventory2,
-                            badgeBg = RoyalNavy,
-                            badgeTint = Color.White,
-                            compactValue = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        KpiClayTile(
-                            label = "Pending Payments",
-                            value = PlatformUtils.formatInr(pendingAmount),
-                            subtext = "${pendingOrders.size} unpaid orders",
-                            subtextColor = if (pendingOrders.isNotEmpty()) WarmBrassDark else SuccessGreen,
-                            icon = Icons.Rounded.TrendingUp,
-                            badgeBg = if (pendingOrders.isNotEmpty()) ErrorCrimson else SuccessGreen,
-                            badgeTint = Color.White,
-                            modifier = Modifier.weight(1f)
-                        )
+                    visibleWidgets.chunked(2).forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            pair.forEach { spec ->
+                                KpiClayTile(
+                                    label = spec.label,
+                                    value = spec.value,
+                                    subtext = spec.subtext,
+                                    subtextColor = spec.subtextColor,
+                                    icon = spec.icon,
+                                    badgeBg = spec.badgeBg,
+                                    badgeTint = spec.badgeTint,
+                                    compactValue = spec.compactValue,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (pair.size == 1) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
-            }
-
-            // Sales Trend Graph Card (drawn cleanly with Canvas from live API order totals)
-            item {
-                SalesTrendClayCard(
-                    monthlySales = uiState.liveMonthlySales,
-                    totalSales = totalSales,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                )
             }
 
             // Recent Customer Orders Header
@@ -387,9 +375,9 @@ fun DashboardScreen(
                     ClayEmptyStateCard(
                         icon = Icons.Rounded.ReceiptLong,
                         title = "No orders recorded yet",
-                        subtitle = "Live orders from /orders.php will appear here once synced or punched.",
-                        actionText = "Punch New Order",
-                        onAction = onPunchOrderClick,
+                        subtitle = "Live orders from /orders.php will appear here. Tap the floating + button to punch a new order.",
+                        actionText = "Refresh Orders",
+                        onAction = onRefresh,
                         modifier = Modifier.padding(horizontal = 20.dp)
                     )
                 }
@@ -400,12 +388,19 @@ fun DashboardScreen(
                         baseUrl = uiState.session.baseUrl,
                         onDownloadPdf = { url ->
                             if (url.isNotBlank()) {
-                                PlatformUtils.openUrl(context, url)
+                                val ok = PlatformUtils.downloadFileToStorage(
+                                    context = context,
+                                    url = url,
+                                    fileName = "MagicLock_Order_${order.orderNumber}.pdf",
+                                    title = "Magic Lock Invoice ${order.orderNumber}",
+                                    authToken = uiState.session.token
+                                )
+                                onToast(if (ok) "Downloading PDF to Downloads..." else "Opening PDF...")
                             } else {
                                 onToast("Insurance PDF link is not yet generated for this order.")
                             }
                         },
-                        onShareWhatsApp = { url ->
+                        onSharePdf = { url ->
                             val msg = buildString {
                                 append("Magic Lock Order Confirmation\n")
                                 append("Order: ${order.orderNumber}\n")
@@ -419,11 +414,25 @@ fun DashboardScreen(
                                     append("Policy PDF: $url")
                                 }
                             }
-                            PlatformUtils.openWhatsApp(
-                                context = context,
-                                phone = order.customerPhone.ifBlank { ApiConfig.COMPANY_WHATSAPP },
-                                message = msg
-                            )
+                            scope.launch {
+                                if (url.isNotBlank()) {
+                                    PlatformUtils.downloadAndSharePdf(
+                                        context = context,
+                                        pdfUrl = url,
+                                        fileName = "MagicLock_Order_${order.orderNumber}.pdf",
+                                        subject = "Magic Lock Invoice ${order.orderNumber}",
+                                        authToken = uiState.session.token,
+                                        fallbackPhone = order.customerPhone.ifBlank { ApiConfig.COMPANY_WHATSAPP },
+                                        fallbackMessage = msg
+                                    )
+                                } else {
+                                    PlatformUtils.openWhatsApp(
+                                        context = context,
+                                        phone = order.customerPhone.ifBlank { ApiConfig.COMPANY_WHATSAPP },
+                                        message = msg
+                                    )
+                                }
+                            }
                         },
                         onRenew = { onRenewOrder(order) },
                         modifier = Modifier
@@ -442,12 +451,13 @@ private fun KpiClayTile(
     value: String,
     subtext: String,
     subtextColor: Color,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     badgeBg: Color,
     badgeTint: Color,
     compactValue: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val palette = ClayTheme.colors
     ClayCard(
         elevation = 12.dp,
         contentPadding = PaddingValues(16.dp),
@@ -461,7 +471,7 @@ private fun KpiClayTile(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                color = InkSecondary,
+                color = palette.inkSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -477,7 +487,7 @@ private fun KpiClayTile(
         Text(
             text = value,
             style = if (compactValue) MaterialTheme.typography.titleLarge else KpiNumberStyle,
-            color = RoyalNavy,
+            color = palette.accentPrimary,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -494,136 +504,15 @@ private fun KpiClayTile(
 }
 
 @Composable
-private fun SalesTrendClayCard(
-    monthlySales: List<Pair<String, Float>>,
-    totalSales: Double,
-    modifier: Modifier = Modifier
-) {
-    ClayCard(
-        elevation = 12.dp,
-        contentPadding = PaddingValues(18.dp),
-        modifier = modifier
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = "Sales Velocity",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = InkPrimary,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Live revenue curve from synced orders",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = InkSecondary
-                )
-            }
-            Text(
-                text = PlatformUtils.formatInr(totalSales),
-                style = MaterialTheme.typography.titleLarge,
-                color = DeepTeal,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        if (monthlySales.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(110.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(ClayInputSurface),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "Sales graph populates automatically from live /orders.php entries",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = InkMuted
-                )
-            }
-        } else {
-            val maxVal = (monthlySales.maxOfOrNull { it.second } ?: 1f).coerceAtLeast(1f)
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(126.dp)
-            ) {
-                val count = monthlySales.size
-                val slotW = size.width / count.coerceAtLeast(1)
-                val barW = (slotW * 0.44f).coerceIn(18f, 44f)
-                val chartH = size.height - 16f
-
-                val points = mutableListOf<Offset>()
-                monthlySales.forEachIndexed { idx, (_, amount) ->
-                    val ratio = (amount / maxVal).coerceIn(0.08f, 1f)
-                    val barH = chartH * ratio
-                    val xCenter = slotW * idx + slotW / 2f
-                    val topY = chartH - barH + 8f
-
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(listOf(BrandNavy.copy(alpha = 0.25f), SoftBlueTint.copy(alpha = 0.55f))),
-                        topLeft = Offset(xCenter - barW / 2f, topY),
-                        size = Size(barW, barH),
-                        cornerRadius = CornerRadius(12f, 12f)
-                    )
-                    points.add(Offset(xCenter, topY))
-                }
-
-                if (points.size >= 2) {
-                    val path = Path().apply {
-                        moveTo(points.first().x, points.first().y)
-                        for (i in 1 until points.size) {
-                            val prev = points[i - 1]
-                            val curr = points[i]
-                            val midX = (prev.x + curr.x) / 2f
-                            cubicTo(midX, prev.y, midX, curr.y, curr.x, curr.y)
-                        }
-                    }
-                    drawPath(
-                        path = path,
-                        color = RoyalNavy,
-                        style = Stroke(width = 5f, cap = StrokeCap.Round)
-                    )
-                }
-
-                points.forEach { pt ->
-                    drawCircle(color = Color.White, radius = 8f, center = pt)
-                    drawCircle(color = WarmBrass, radius = 5f, center = pt)
-                }
-            }
-
-            Spacer(Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                monthlySales.forEach { (month, _) ->
-                    Text(
-                        text = month,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = InkSecondary
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun ExpandableOrderClayCard(
     order: OrderItem,
     baseUrl: String,
     onDownloadPdf: (String) -> Unit,
-    onShareWhatsApp: (String) -> Unit,
+    onSharePdf: (String) -> Unit,
     onRenew: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = ClayTheme.colors
     var expanded by remember { mutableStateOf(false) }
     val (pillBg, pillFg) = statusPillColors(order.paymentStatus)
     val resolvedPdfUrl = remember(order.pdfUrl, order.pdfToken, baseUrl) {
@@ -646,7 +535,7 @@ private fun ExpandableOrderClayCard(
                 Text(
                     text = order.customerName.ifBlank { "Customer" },
                     style = MaterialTheme.typography.titleMedium,
-                    color = InkPrimary,
+                    color = palette.inkPrimary,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -655,7 +544,7 @@ private fun ExpandableOrderClayCard(
                 Text(
                     text = "${order.orderNumber}  ·  ${order.sku.ifBlank { "QTY ${order.quantity}" }}",
                     style = MonoCodeStyle,
-                    color = InkSecondary,
+                    color = palette.inkSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -672,7 +561,7 @@ private fun ExpandableOrderClayCard(
         Text(
             text = order.productName,
             style = MaterialTheme.typography.bodyMedium,
-            color = InkSecondary,
+            color = palette.inkSecondary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
@@ -687,13 +576,13 @@ private fun ExpandableOrderClayCard(
                 Text(
                     text = PlatformUtils.formatInr(order.amountCharged),
                     style = MaterialTheme.typography.titleLarge,
-                    color = RoyalNavy,
+                    color = palette.accentPrimary,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = "${order.paymentMode} · ${order.orderDate.take(10)}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = InkMuted
+                    color = palette.inkMuted
                 )
             }
 
@@ -701,13 +590,13 @@ private fun ExpandableOrderClayCard(
                 Text(
                     text = if (expanded) "Hide details" else "View details",
                     style = MaterialTheme.typography.labelMedium,
-                    color = RoyalNavy,
+                    color = palette.accentPrimary,
                     fontWeight = FontWeight.SemiBold
                 )
                 Icon(
                     imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                     contentDescription = if (expanded) "Collapse order" else "Expand order",
-                    tint = RoyalNavy,
+                    tint = palette.accentPrimary,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -720,10 +609,16 @@ private fun ExpandableOrderClayCard(
                     .padding(top = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                HorizontalDivider(color = ClayInputSurface, thickness = 1.5.dp)
+                HorizontalDivider(color = palette.divider, thickness = 1.5.dp)
 
                 OrderDetailRow("Phone", order.customerPhone.ifBlank { "—" })
-                OrderDetailRow("Location", listOf(order.customerCity, order.customerState, order.customerPin).filter { it.isNotBlank() }.joinToString(", ").ifBlank { "—" })
+                OrderDetailRow(
+                    "Location",
+                    listOf(order.customerCity, order.customerState, order.customerPin)
+                        .filter { it.isNotBlank() }
+                        .joinToString(", ")
+                        .ifBlank { "—" }
+                )
                 if (order.customerAadhaarMasked.isNotBlank()) {
                     OrderDetailRow("Aadhaar", order.customerAadhaarMasked)
                 }
@@ -743,17 +638,17 @@ private fun ExpandableOrderClayCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     ClayPrimaryButton(
-                        text = "PDF Policy",
-                        icon = Icons.Rounded.PictureAsPdf,
+                        text = "Download PDF",
+                        icon = Icons.Rounded.Download,
                         onClick = { onDownloadPdf(resolvedPdfUrl) },
                         modifier = Modifier.weight(1f),
                         testTag = "order_pdf_${order.id}"
                     )
                     ClaySecondaryButton(
-                        text = "WhatsApp",
+                        text = "Share PDF",
                         icon = Icons.Rounded.Share,
-                        contentColor = WhatsAppGreen,
-                        onClick = { onShareWhatsApp(resolvedPdfUrl) },
+                        contentColor = palette.whatsAppText,
+                        onClick = { onSharePdf(resolvedPdfUrl) },
                         modifier = Modifier.weight(1f),
                         testTag = "order_whatsapp_${order.id}"
                     )
@@ -762,7 +657,7 @@ private fun ExpandableOrderClayCard(
                 ClaySecondaryButton(
                     text = "Renew Insurance Policy",
                     icon = Icons.Rounded.Shield,
-                    contentColor = DeepTeal,
+                    contentColor = palette.accentTeal,
                     onClick = onRenew,
                     modifier = Modifier.fillMaxWidth(),
                     testTag = "order_renew_${order.id}"
@@ -774,6 +669,7 @@ private fun ExpandableOrderClayCard(
 
 @Composable
 private fun OrderDetailRow(label: String, value: String) {
+    val palette = ClayTheme.colors
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween
@@ -781,13 +677,13 @@ private fun OrderDetailRow(label: String, value: String) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
-            color = InkMuted
+            color = palette.inkMuted
         )
         Spacer(Modifier.width(12.dp))
         Text(
             text = value,
             style = MaterialTheme.typography.bodySmall,
-            color = InkPrimary,
+            color = palette.inkPrimary,
             fontWeight = FontWeight.SemiBold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis

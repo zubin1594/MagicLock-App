@@ -23,9 +23,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -36,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,23 +57,21 @@ import com.example.ui.components.ClayTextField
 import com.example.ui.components.IndianStateDropdown
 import com.example.ui.state.AiLanguageOption
 import com.example.ui.state.MainUiState
+import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.DeepTeal
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.MonoCodeStyle
-import com.example.ui.theme.RoyalNavy
 import com.example.ui.theme.SuccessGreen
-import com.example.ui.theme.WhatsAppGreen
 import com.example.util.INDIAN_STATES_AND_UTS
 import com.example.util.PlatformUtils
+import kotlinx.coroutines.launch
 
-private enum class GuestTab { WARRANTY, RENEW_INSURANCE, ASK_AI }
+private enum class GuestTab { WARRANTY, RENEW_INSURANCE, SURAKSHA }
 
 /**
- * Guest Customer Mode (Tactile Clay):
+ * Guest Customer Mode (Tactile Clay Light & Dark Mode):
  * 1. Register Warranty (Website / Amazon / Flipkart -> /guest_warranty.php?action=register_warranty)
- * 2. Renew Insurance (KYC -> Cash/UPI Payment -> PDF/WhatsApp -> /guest_warranty.php?action=renew_insurance)
- * 3. Ask AI (Direct Gemini 2.5 Flash REST API grounded in /knowledge.php)
+ * 2. Renew Insurance (KYC -> Cash/UPI Payment -> Download PDF / Share PDF)
+ * 3. Suraksha (Voice + Text AI Assistant via /ai_chat.php)
  */
 @Composable
 fun GuestHomeScreen(
@@ -82,11 +79,14 @@ fun GuestHomeScreen(
     onBackToLogin: () -> Unit,
     onSubmitGuestWarranty: (GuestWarrantyRequest, (GuestWarrantyResponse) -> Unit) -> Unit,
     onSubmitGuestRenewal: (GuestRenewInsuranceRequest, (GuestRenewInsuranceResponse) -> Unit) -> Unit,
-    onSendAiMessage: (String) -> Unit,
-    onSelectLanguage: (AiLanguageOption) -> Unit
+    onSendAiMessage: (String, Boolean) -> Unit,
+    onConsumeAutoSpeak: (String) -> Unit,
+    onSelectLanguage: (AiLanguageOption) -> Unit,
+    onToast: (String) -> Unit
 ) {
     BackHandler(onBack = onBackToLogin)
 
+    val palette = ClayTheme.colors
     var activeTab by remember { mutableStateOf(GuestTab.WARRANTY) }
     val statusPad = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -97,7 +97,6 @@ fun GuestHomeScreen(
             .padding(top = statusPad, bottom = navPad),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -116,18 +115,17 @@ fun GuestHomeScreen(
                 Text(
                     text = "Customer Portal",
                     style = MaterialTheme.typography.headlineMedium,
-                    color = InkPrimary,
+                    color = palette.inkPrimary,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Magic Lock Warranty, Insurance & AI Help",
+                    text = "Magic Lock Warranty, Insurance & Suraksha",
                     style = MaterialTheme.typography.bodySmall,
-                    color = InkSecondary
+                    color = palette.inkSecondary
                 )
             }
         }
 
-        // 3 Guest Mode Tabs
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -150,10 +148,10 @@ fun GuestHomeScreen(
                 testTag = "guest_tab_insurance"
             )
             ClayFilterChip(
-                label = "Ask AI",
-                selected = activeTab == GuestTab.ASK_AI,
-                onClick = { activeTab = GuestTab.ASK_AI },
-                modifier = Modifier.weight(0.9f),
+                label = "Suraksha",
+                selected = activeTab == GuestTab.SURAKSHA,
+                onClick = { activeTab = GuestTab.SURAKSHA },
+                modifier = Modifier.weight(1f),
                 testTag = "guest_tab_ai"
             )
         }
@@ -174,13 +172,16 @@ fun GuestHomeScreen(
                 GuestTab.RENEW_INSURANCE -> GuestInsuranceRenewalFlow(
                     baseUrl = uiState.session.baseUrl,
                     isLoading = uiState.isLoading,
+                    onToast = onToast,
                     onSubmit = onSubmitGuestRenewal
                 )
-                GuestTab.ASK_AI -> AiAssistantScreen(
+                GuestTab.SURAKSHA -> AiAssistantScreen(
                     uiState = uiState,
                     embeddedInGuest = true,
                     onSendMessage = onSendAiMessage,
-                    onSelectLanguage = onSelectLanguage
+                    onConsumeAutoSpeak = onConsumeAutoSpeak,
+                    onSelectLanguage = onSelectLanguage,
+                    onToast = onToast
                 )
             }
         }
@@ -192,6 +193,7 @@ private fun GuestWarrantyForm(
     isLoading: Boolean,
     onSubmit: (GuestWarrantyRequest, (GuestWarrantyResponse) -> Unit) -> Unit
 ) {
+    val palette = ClayTheme.colors
     var channel by remember { mutableStateOf("Website") }
     var invoiceNumber by remember { mutableStateOf("") }
     var purchaseDate by remember { mutableStateOf("") }
@@ -239,12 +241,12 @@ private fun GuestWarrantyForm(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     ClayIconBadge(icon = Icons.Rounded.VerifiedUser, backgroundColor = SuccessGreen, size = 54.dp)
-                    Text("Warranty Registered!", style = MaterialTheme.typography.titleLarge, color = InkPrimary, fontWeight = FontWeight.Bold)
+                    Text("Warranty Registered!", style = MaterialTheme.typography.titleLarge, color = palette.inkPrimary, fontWeight = FontWeight.Bold)
                     if (done.warrantyCode.isNotBlank()) {
-                        Text(done.warrantyCode, style = MonoCodeStyle, color = RoyalNavy)
+                        Text(done.warrantyCode, style = MonoCodeStyle, color = palette.accentPrimary)
                     }
                     if (done.validUntil.isNotBlank()) {
-                        Text("Valid until ${done.validUntil}", style = MaterialTheme.typography.bodySmall, color = DeepTeal)
+                        Text("Valid until ${done.validUntil}", style = MaterialTheme.typography.bodySmall, color = palette.accentTeal)
                     }
                     ClaySecondaryButton(
                         text = "Register Another Lock",
@@ -258,7 +260,7 @@ private fun GuestWarrantyForm(
 
         ClayCard(elevation = 10.dp, contentPadding = PaddingValues(18.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Purchase Channel", style = MaterialTheme.typography.titleMedium, color = InkPrimary, fontWeight = FontWeight.Bold)
+                Text("Purchase Channel", style = MaterialTheme.typography.titleMedium, color = palette.inkPrimary, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Website", "Amazon", "Flipkart").forEach { src ->
                         ClayFilterChip(
@@ -380,10 +382,13 @@ private fun GuestWarrantyForm(
 private fun GuestInsuranceRenewalFlow(
     baseUrl: String,
     isLoading: Boolean,
+    onToast: (String) -> Unit,
     onSubmit: (GuestRenewInsuranceRequest, (GuestRenewInsuranceResponse) -> Unit) -> Unit
 ) {
     val context = LocalContext.current
-    var step by remember { mutableIntStateOf(1) } // 1 = KYC, 2 = Payment, 3 = PDF/WhatsApp
+    val scope = rememberCoroutineScope()
+    val palette = ClayTheme.colors
+    var step by remember { mutableIntStateOf(1) }
     var existingPolicy by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
@@ -433,30 +438,43 @@ private fun GuestInsuranceRenewalFlow(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     ClayIconBadge(icon = Icons.Rounded.Shield, backgroundColor = DeepTeal, size = 54.dp)
-                    Text("Insurance Renewed!", style = MaterialTheme.typography.titleLarge, color = InkPrimary, fontWeight = FontWeight.Bold)
-                    Text("Policy #${done.policyNumber}", style = MonoCodeStyle, color = RoyalNavy)
+                    Text("Insurance Renewed!", style = MaterialTheme.typography.titleLarge, color = palette.inkPrimary, fontWeight = FontWeight.Bold)
+                    Text("Policy #${done.policyNumber}", style = MonoCodeStyle, color = palette.accentPrimary)
                     if (done.endDate.isNotBlank()) {
-                        Text("Valid until ${done.endDate}", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                        Text("Valid until ${done.endDate}", style = MaterialTheme.typography.bodySmall, color = palette.inkSecondary)
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (pdfUrl.isNotBlank()) {
                             ClayPrimaryButton(
-                                text = "Policy PDF",
-                                icon = Icons.Rounded.PictureAsPdf,
-                                onClick = { PlatformUtils.openUrl(context, pdfUrl) },
+                                text = "Download PDF",
+                                icon = Icons.Rounded.Download,
+                                onClick = {
+                                    val ok = PlatformUtils.downloadFileToStorage(
+                                        context = context,
+                                        url = pdfUrl,
+                                        fileName = "MagicLock_Policy_${done.policyNumber}.pdf",
+                                        title = "Magic Lock Policy ${done.policyNumber}"
+                                    )
+                                    onToast(if (ok) "Downloading policy PDF..." else "Opening policy PDF...")
+                                },
                                 modifier = Modifier.weight(1f)
                             )
                         }
                         ClaySecondaryButton(
-                            text = "WhatsApp",
+                            text = "Share PDF",
                             icon = Icons.Rounded.Share,
-                            contentColor = WhatsAppGreen,
+                            contentColor = palette.whatsAppText,
                             onClick = {
-                                PlatformUtils.openWhatsApp(
-                                    context,
-                                    phoneDigits.ifBlank { ApiConfig.COMPANY_WHATSAPP },
-                                    "Magic Lock Renewed Policy #${done.policyNumber}\nValid until: ${done.endDate}\nPDF: $pdfUrl"
-                                )
+                                scope.launch {
+                                    PlatformUtils.downloadAndSharePdf(
+                                        context = context,
+                                        pdfUrl = pdfUrl,
+                                        fileName = "MagicLock_Policy_${done.policyNumber}.pdf",
+                                        subject = "Magic Lock Policy ${done.policyNumber}",
+                                        fallbackPhone = phoneDigits.ifBlank { ApiConfig.COMPANY_WHATSAPP },
+                                        fallbackMessage = "Magic Lock Renewed Policy #${done.policyNumber}\nValid until: ${done.endDate}\nPDF: $pdfUrl"
+                                    )
+                                }
                             },
                             modifier = Modifier.weight(1f)
                         )
@@ -479,7 +497,7 @@ private fun GuestInsuranceRenewalFlow(
                 Text(
                     text = if (step == 1) "Step 1 of 2 · Policy & KYC Verification" else "Step 2 of 2 · Payment (Cash / UPI)",
                     style = MaterialTheme.typography.titleMedium,
-                    color = RoyalNavy,
+                    color = palette.accentPrimary,
                     fontWeight = FontWeight.Bold
                 )
 

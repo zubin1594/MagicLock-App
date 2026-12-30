@@ -33,13 +33,7 @@ import com.example.ui.components.ClayCircleIconButton
 import com.example.ui.components.ClayEmptyStateCard
 import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.ClayStatusPill
-import com.example.ui.theme.ErrorContainer
-import com.example.ui.theme.ErrorCrimson
-import com.example.ui.theme.InkMuted
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
-import com.example.ui.theme.RoyalNavy
-import com.example.ui.theme.SoftBlueTint
+import com.example.ui.theme.ClayTheme
 import com.example.util.PlatformUtils
 
 @Composable
@@ -50,6 +44,7 @@ fun AlertsCenterScreen(
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
+    val palette = ClayTheme.colors
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -80,13 +75,13 @@ fun AlertsCenterScreen(
                         Text(
                             text = "Broadcast Alerts",
                             style = MaterialTheme.typography.headlineMedium,
-                            color = InkPrimary,
+                            color = palette.inkPrimary,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "${broadcasts.count { !it.isRead }} unread announcements",
                             style = MaterialTheme.typography.bodySmall,
-                            color = InkSecondary
+                            color = palette.inkSecondary
                         )
                     }
                 }
@@ -119,7 +114,7 @@ fun AlertsCenterScreen(
                             Text(
                                 text = alert.title,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = InkPrimary,
+                                color = palette.inkPrimary,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.weight(1f)
                             )
@@ -127,8 +122,8 @@ fun AlertsCenterScreen(
                             if (!alert.isRead) {
                                 ClayStatusPill(
                                     text = if (alert.priority.equals("High", true)) "Urgent" else "New",
-                                    backgroundColor = if (alert.priority.equals("High", true)) ErrorContainer else SoftBlueTint,
-                                    contentColor = if (alert.priority.equals("High", true)) ErrorCrimson else RoyalNavy
+                                    backgroundColor = if (alert.priority.equals("High", true)) palette.errorPillBg else palette.accentSoftBg,
+                                    contentColor = if (alert.priority.equals("High", true)) palette.errorPillFg else palette.accentPrimary
                                 )
                             }
                         }
@@ -136,13 +131,13 @@ fun AlertsCenterScreen(
                         Text(
                             text = alert.message,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = InkSecondary
+                            color = palette.inkSecondary
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
                             text = alert.createdAt,
                             style = MaterialTheme.typography.labelSmall,
-                            color = InkMuted
+                            color = palette.inkMuted
                         )
                         if (!alert.linkUrl.isNullOrBlank()) {
                             Spacer(Modifier.height(10.dp))

@@ -11,6 +11,11 @@ data class LoginRequest(
 )
 
 @JsonClass(generateAdapter = true)
+data class ForgotPasswordRequest(
+    val email: String
+)
+
+@JsonClass(generateAdapter = true)
 data class AuthToken(
     val token: String = "",
     @Json(name = "expires_at") val expiresAt: String = ""
@@ -59,6 +64,7 @@ data class ChangePasswordRequest(
 data class LoginResponse(
     val success: Boolean = false,
     val message: String? = null,
+    val error: String? = null,
     val auth: AuthToken? = null,
     val user: UserProfile? = null
 )
@@ -67,13 +73,15 @@ data class LoginResponse(
 data class MeResponse(
     val success: Boolean = false,
     val user: UserProfile? = null,
-    val message: String? = null
+    val message: String? = null,
+    val error: String? = null
 )
 
 @JsonClass(generateAdapter = true)
 data class GenericResponse(
     val success: Boolean = false,
-    val message: String? = null
+    val message: String? = null,
+    val error: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -171,7 +179,8 @@ data class CreateOrderResponse(
     @Json(name = "amount_charged") val amountCharged: Double = 0.0,
     @Json(name = "pdf_url") val pdfUrl: String = "",
     @Json(name = "pdf_token") val pdfToken: String = "",
-    val message: String? = null
+    val message: String? = null,
+    val error: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -191,13 +200,14 @@ data class RenewOrderResponse(
     @Json(name = "end_date") val endDate: String = "",
     @Json(name = "pdf_url") val pdfUrl: String = "",
     @Json(name = "pdf_token") val pdfToken: String = "",
-    val message: String? = null
+    val message: String? = null,
+    val error: String? = null
 )
 
 // Public Guest Warranty & Guest Insurance Renewal (/guest_warranty.php)
 @JsonClass(generateAdapter = true)
 data class GuestWarrantyRequest(
-    @Json(name = "purchase_channel") val purchaseChannel: String, // Website, Amazon, Flipkart
+    @Json(name = "purchase_channel") val purchaseChannel: String,
     @Json(name = "invoice_number") val invoiceNumber: String,
     @Json(name = "purchase_date") val purchaseDate: String,
     @Json(name = "product_name") val productName: String,
@@ -216,7 +226,8 @@ data class GuestWarrantyResponse(
     val success: Boolean = false,
     @Json(name = "warranty_code") val warrantyCode: String = "",
     @Json(name = "valid_until") val validUntil: String = "",
-    val message: String? = null
+    val message: String? = null,
+    val error: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -243,40 +254,28 @@ data class GuestRenewInsuranceResponse(
     @Json(name = "end_date") val endDate: String = "",
     @Json(name = "pdf_url") val pdfUrl: String = "",
     @Json(name = "pdf_token") val pdfToken: String = "",
-    val message: String? = null
+    val message: String? = null,
+    val error: String? = null
 )
 
-// Service Tickets & Warranty Extensions (/services.php)
+// Media & Docs Downloads Center (/downloads.php)
 @JsonClass(generateAdapter = true)
-data class CreateServiceRequest(
-    @Json(name = "request_type") val requestType: String, // Service or ExtendWarranty
-    @Json(name = "order_or_serial") val orderOrSerial: String,
-    @Json(name = "customer_name") val customerName: String,
-    @Json(name = "customer_phone") val customerPhone: String,
-    @Json(name = "customer_city") val customerCity: String,
-    @Json(name = "customer_state") val customerState: String,
-    val issue: String,
-    @Json(name = "extension_years") val extensionYears: Int = 0
-)
-
-@JsonClass(generateAdapter = true)
-data class ServiceTicketItem(
+data class DownloadItem(
     val id: Int = 0,
-    @Json(name = "ticket_number") val ticketNumber: String = "",
-    @Json(name = "request_type") val requestType: String = "Service",
-    @Json(name = "order_or_serial") val orderOrSerial: String = "",
-    @Json(name = "customer_name") val customerName: String = "",
-    @Json(name = "customer_phone") val customerPhone: String = "",
-    val status: String = "Open",
-    val issue: String = "",
+    val title: String = "",
+    val description: String = "",
+    val category: String = "Brochure", // Video, Brochure, PDF Manual
+    @Json(name = "file_type") val fileType: String = "pdf",
+    @Json(name = "file_url") val fileUrl: String = "",
+    @Json(name = "file_size") val fileSize: String = "",
+    @Json(name = "thumbnail_url") val thumbnailUrl: String? = null,
     @Json(name = "created_at") val createdAt: String = ""
 )
 
 @JsonClass(generateAdapter = true)
-data class ServiceResponse(
+data class DownloadsResponse(
     val success: Boolean = false,
-    @Json(name = "ticket_number") val ticketNumber: String = "",
-    val data: List<ServiceTicketItem> = emptyList(),
+    val data: List<DownloadItem> = emptyList(),
     val message: String? = null
 )
 
@@ -388,7 +387,7 @@ data class LeadItem(
     @Json(name = "ad_campaign") val adCampaign: String = "",
     @Json(name = "ad_set") val adSet: String = "",
     @Json(name = "source_tag") val sourceTag: String = "Meta Ads",
-    val status: String = "Unattended", // Unattended, Attended, Follow-up Due, Closed
+    val status: String = "Unattended",
     @Json(name = "call_attempted") val callAttempted: Boolean = false,
     @Json(name = "call_count") val callCount: Int = 0,
     @Json(name = "last_call_at") val lastCallAt: String = "",
@@ -418,7 +417,7 @@ data class LeadSingleResponse(
 @JsonClass(generateAdapter = true)
 data class LogLeadInteractionRequest(
     @Json(name = "lead_id") val leadId: Int,
-    @Json(name = "interaction_type") val interactionType: String, // call_attempted or whatsapp_sent
+    @Json(name = "interaction_type") val interactionType: String,
     val timestamp: String
 )
 

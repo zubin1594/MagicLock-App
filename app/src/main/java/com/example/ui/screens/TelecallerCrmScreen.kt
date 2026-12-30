@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Percent
 import androidx.compose.material.icons.rounded.PhoneInTalk
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
@@ -55,12 +56,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.api.LeadItem
+import com.example.data.local.DashboardWidgetIds
 import com.example.ui.components.ClayCard
 import com.example.ui.components.ClayEmptyStateCard
 import com.example.ui.components.ClayFilterChip
@@ -71,38 +74,37 @@ import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.ClayStatusPill
 import com.example.ui.components.ClayTextField
 import com.example.ui.components.ClayTopHeader
+import com.example.ui.components.Techy3DBarChartCard
 import com.example.ui.components.statusPillColors
 import com.example.ui.state.MainUiState
-import com.example.ui.theme.ClayCanvas
-import com.example.ui.theme.ClayInputSurface
+import com.example.ui.theme.BrandNavy
+import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.DeepTeal
-import com.example.ui.theme.ErrorContainer
 import com.example.ui.theme.ErrorCrimson
-import com.example.ui.theme.InkMuted
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.KpiNumberStyle
 import com.example.ui.theme.MonoCodeStyle
-import com.example.ui.theme.OnSuccessContainer
-import com.example.ui.theme.OnWarningContainer
-import com.example.ui.theme.RoyalNavy
-import com.example.ui.theme.SoftBlueTint
-import com.example.ui.theme.SuccessContainer
 import com.example.ui.theme.SuccessGreen
-import com.example.ui.theme.WarmBrass
 import com.example.ui.theme.WarmBrassDark
-import com.example.ui.theme.WarningContainer
-import com.example.ui.theme.WhatsAppGreen
-import com.example.ui.theme.WhatsAppSoft
 import com.example.util.PlatformUtils
 import java.util.Calendar
 import java.util.Locale
 
 private val LEAD_FILTERS = listOf("All", "Unattended", "Attended", "Follow-up Due", "Closed")
 
+private data class TelecallerKpiSpec(
+    val id: String,
+    val label: String,
+    val displayValue: String,
+    val icon: ImageVector,
+    val badgeBg: Color
+)
+
 /**
- * Telecaller Meta Ads CRM (role = Telecaller).
- * Supports both Leads tab (all filters + search) and Follow-ups tab (defaulting to Follow-up Due queue).
+ * Telecaller Meta Ads CRM (role = Telecaller) with:
+ * - Techy 3D Lead Pipeline Chart (interactive tap tooltips)
+ * - Customizable 4–6 KPI Widgets configured from Profile
+ * - Direct Call (tel:) & WhatsApp (wa.me) auto-logging right in front of Lead Name
+ * - Full Dark/Light ClayTheme support
  */
 @Composable
 fun TelecallerCrmScreen(
@@ -114,6 +116,7 @@ fun TelecallerCrmScreen(
     onUpdateLead: (leadId: Int, status: String, nextFollowup: String, notes: String, onDone: () -> Unit) -> Unit
 ) {
     val context = LocalContext.current
+    val palette = ClayTheme.colors
     var selectedFilter by remember(followUpsOnly) {
         mutableStateOf(if (followUpsOnly) "Follow-up Due" else "All")
     }
@@ -123,11 +126,71 @@ fun TelecallerCrmScreen(
     val allLeads = uiState.leads
     val totalCount = allLeads.size
     val unattendedCount = allLeads.count { it.status.equals("Unattended", true) }
+    val attendedCount = allLeads.count { it.status.equals("Attended", true) }
     val followupDueCount = allLeads.count {
         it.status.equals("Follow-up Due", true) || it.status.equals("Follow_up_Due", true) ||
             (it.nextFollowupAt.isNotBlank() && !it.status.equals("Closed", true))
     }
     val closedCount = allLeads.count { it.status.equals("Closed", true) }
+    val callsLoggedCount = allLeads.sumOf { if (it.callCount > 0) it.callCount else if (it.callAttempted) 1 else 0 }
+    val conversionPct = if (totalCount > 0) ((closedCount * 100) / totalCount) else 0
+
+    val allKpis = mapOf(
+        DashboardWidgetIds.TOTAL_LEADS to TelecallerKpiSpec(
+            id = DashboardWidgetIds.TOTAL_LEADS,
+            label = "Total Leads",
+            displayValue = totalCount.toString(),
+            icon = Icons.Rounded.Groups,
+            badgeBg = BrandNavy
+        ),
+        DashboardWidgetIds.UNATTENDED_LEADS to TelecallerKpiSpec(
+            id = DashboardWidgetIds.UNATTENDED_LEADS,
+            label = "Unattended",
+            displayValue = unattendedCount.toString(),
+            icon = Icons.Rounded.NotificationsActive,
+            badgeBg = ErrorCrimson
+        ),
+        DashboardWidgetIds.FOLLOWUP_DUE to TelecallerKpiSpec(
+            id = DashboardWidgetIds.FOLLOWUP_DUE,
+            label = "Follow-up Due",
+            displayValue = followupDueCount.toString(),
+            icon = Icons.Rounded.Schedule,
+            badgeBg = WarmBrassDark
+        ),
+        DashboardWidgetIds.CLOSED_LEADS to TelecallerKpiSpec(
+            id = DashboardWidgetIds.CLOSED_LEADS,
+            label = "Closed Leads",
+            displayValue = closedCount.toString(),
+            icon = Icons.Rounded.CheckCircle,
+            badgeBg = SuccessGreen
+        ),
+        DashboardWidgetIds.CALLS_LOGGED to TelecallerKpiSpec(
+            id = DashboardWidgetIds.CALLS_LOGGED,
+            label = "Calls Logged",
+            displayValue = callsLoggedCount.toString(),
+            icon = Icons.Rounded.PhoneInTalk,
+            badgeBg = DeepTeal
+        ),
+        DashboardWidgetIds.CONVERSION_RATE to TelecallerKpiSpec(
+            id = DashboardWidgetIds.CONVERSION_RATE,
+            label = "Conversion",
+            displayValue = "$conversionPct%",
+            icon = Icons.Rounded.Percent,
+            badgeBg = BrandNavy
+        )
+    )
+
+    val visibleWidgets = uiState.session.telecallerWidgets.mapNotNull { allKpis[it] }
+
+    val funnelSeries = remember(totalCount, unattendedCount, attendedCount, followupDueCount, closedCount) {
+        if (totalCount == 0) emptyList()
+        else listOf(
+            "New" to unattendedCount.toFloat(),
+            "Attended" to attendedCount.toFloat(),
+            "Follow-up" to followupDueCount.toFloat(),
+            "Closed" to closedCount.toFloat()
+        )
+    }
 
     val filteredLeads = remember(allLeads, selectedFilter, searchQuery, followUpsOnly) {
         allLeads.filter { lead ->
@@ -156,7 +219,7 @@ fun TelecallerCrmScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 640.dp),
-            contentPadding = PaddingValues(bottom = 112.dp),
+            contentPadding = PaddingValues(bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
@@ -172,7 +235,7 @@ fun TelecallerCrmScreen(
                 item {
                     Surface(
                         shape = ClayInputShape,
-                        color = ErrorContainer,
+                        color = palette.errorPillBg,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp)
@@ -187,13 +250,13 @@ fun TelecallerCrmScreen(
                             Text(
                                 text = uiState.dataError,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = ErrorCrimson,
+                                color = palette.errorPillFg,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
                                 text = "Retry",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = RoyalNavy,
+                                color = palette.accentPrimary,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier
                                     .clickable(onClick = onRefreshLeads)
@@ -204,7 +267,24 @@ fun TelecallerCrmScreen(
                 }
             }
 
-            // 4 Telecaller KPIs: Total, Unattended, Follow-up Due, Closed
+            // Techy 3D Lead Pipeline Chart
+            if (!followUpsOnly) {
+                item {
+                    Techy3DBarChartCard(
+                        title = "3D Meta Ads Lead Funnel",
+                        subtitle = "Live pipeline distribution · tap bars to inspect",
+                        headlineMetric = "$conversionPct% Closed",
+                        series = funnelSeries,
+                        valueFormatter = { "${it.toInt()} leads" },
+                        emptyMessage = "3D lead funnel populates automatically from live /leads.php records",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                    )
+                }
+            }
+
+            // Customizable 4–6 Telecaller KPI Widgets
             item {
                 Column(
                     modifier = Modifier
@@ -212,43 +292,22 @@ fun TelecallerCrmScreen(
                         .padding(horizontal = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        TelecallerKpiTile(
-                            label = "Total Leads",
-                            count = totalCount,
-                            icon = Icons.Rounded.Groups,
-                            badgeBg = RoyalNavy,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TelecallerKpiTile(
-                            label = "Unattended",
-                            count = unattendedCount,
-                            icon = Icons.Rounded.NotificationsActive,
-                            badgeBg = ErrorCrimson,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        TelecallerKpiTile(
-                            label = "Follow-up Due",
-                            count = followupDueCount,
-                            icon = Icons.Rounded.Schedule,
-                            badgeBg = WarmBrassDark,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TelecallerKpiTile(
-                            label = "Closed",
-                            count = closedCount,
-                            icon = Icons.Rounded.CheckCircle,
-                            badgeBg = SuccessGreen,
-                            modifier = Modifier.weight(1f)
-                        )
+                    visibleWidgets.chunked(2).forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            pair.forEach { spec ->
+                                TelecallerKpiTile(
+                                    label = spec.label,
+                                    value = spec.displayValue,
+                                    icon = spec.icon,
+                                    badgeBg = spec.badgeBg,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
             }
@@ -264,7 +323,7 @@ fun TelecallerCrmScreen(
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = null,
-                            tint = InkMuted
+                            tint = palette.inkMuted
                         )
                     },
                     modifier = Modifier.padding(horizontal = 20.dp),
@@ -365,11 +424,12 @@ fun TelecallerCrmScreen(
 @Composable
 private fun TelecallerKpiTile(
     label: String,
-    count: Int,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    value: String,
+    icon: ImageVector,
     badgeBg: Color,
     modifier: Modifier = Modifier
 ) {
+    val palette = ClayTheme.colors
     ClayCard(
         elevation = 10.dp,
         contentPadding = PaddingValues(14.dp),
@@ -384,15 +444,15 @@ private fun TelecallerKpiTile(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
-                    color = InkSecondary,
+                    color = palette.inkSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = count.toString(),
+                    text = value,
                     style = KpiNumberStyle,
-                    color = RoyalNavy,
+                    color = palette.accentPrimary,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -406,10 +466,6 @@ private fun TelecallerKpiTile(
     }
 }
 
-/**
- * Lead Card with direct Call (tel:) and WhatsApp (wa.me) buttons right in front of the name,
- * Meta Ad tag, Phone, City, and Status pill.
- */
 @Composable
 private fun LeadClayCard(
     lead: LeadItem,
@@ -418,6 +474,7 @@ private fun LeadClayCard(
     onOpenSummary: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = ClayTheme.colors
     val (pillBg, pillFg) = statusPillColors(lead.status)
 
     ClayCard(
@@ -427,7 +484,6 @@ private fun LeadClayCard(
         testTag = "lead_card_${lead.id}",
         modifier = modifier
     ) {
-        // Top Row: Name + Direct Call & WhatsApp buttons right in front of the name
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -437,7 +493,7 @@ private fun LeadClayCard(
                 Text(
                     text = lead.name.ifBlank { "Unnamed Lead" },
                     style = MaterialTheme.typography.titleMedium,
-                    color = InkPrimary,
+                    color = palette.inkPrimary,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -446,20 +502,19 @@ private fun LeadClayCard(
                 Text(
                     text = lead.phone,
                     style = MonoCodeStyle,
-                    color = RoyalNavy
+                    color = palette.accentPrimary
                 )
             }
 
             Spacer(Modifier.width(8.dp))
 
-            // Direct Call & WhatsApp buttons (>= 48dp touch target) right beside the lead name
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(SoftBlueTint)
+                        .background(palette.accentSoftBg)
                         .clickable(onClick = onCallClick)
                         .testTag("lead_call_${lead.id}"),
                     contentAlignment = Alignment.Center
@@ -467,7 +522,7 @@ private fun LeadClayCard(
                     Icon(
                         imageVector = Icons.Rounded.Call,
                         contentDescription = "Call ${lead.name}",
-                        tint = RoyalNavy,
+                        tint = palette.accentPrimary,
                         modifier = Modifier.size(21.dp)
                     )
                 }
@@ -477,7 +532,7 @@ private fun LeadClayCard(
                         .minimumInteractiveComponentSize()
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(WhatsAppSoft)
+                        .background(palette.whatsAppBg)
                         .clickable(onClick = onWhatsAppClick)
                         .testTag("lead_whatsapp_${lead.id}"),
                     contentAlignment = Alignment.Center
@@ -485,7 +540,7 @@ private fun LeadClayCard(
                     Icon(
                         imageVector = Icons.Rounded.Chat,
                         contentDescription = "WhatsApp ${lead.name}",
-                        tint = WhatsAppGreen,
+                        tint = palette.whatsAppText,
                         modifier = Modifier.size(21.dp)
                     )
                 }
@@ -494,7 +549,6 @@ private fun LeadClayCard(
 
         Spacer(Modifier.height(10.dp))
 
-        // City + Meta Ad Tag + Status Pill
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -507,14 +561,14 @@ private fun LeadClayCard(
                 Icon(
                     imageVector = Icons.Rounded.LocationOn,
                     contentDescription = null,
-                    tint = InkMuted,
+                    tint = palette.inkMuted,
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(Modifier.width(3.dp))
                 Text(
                     text = listOf(lead.city, lead.state).filter { it.isNotBlank() }.joinToString(", ").ifBlank { "India" },
                     style = MaterialTheme.typography.bodySmall,
-                    color = InkSecondary,
+                    color = palette.inkSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -529,7 +583,6 @@ private fun LeadClayCard(
 
         Spacer(Modifier.height(8.dp))
 
-        // Meta Ad Tag & Interaction Telemetry Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -537,7 +590,7 @@ private fun LeadClayCard(
         ) {
             Surface(
                 shape = ClayInputShape,
-                color = ClayInputSurface
+                color = palette.inputSurface
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -546,14 +599,14 @@ private fun LeadClayCard(
                     Icon(
                         imageVector = Icons.Rounded.Campaign,
                         contentDescription = null,
-                        tint = DeepTeal,
+                        tint = palette.accentTeal,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(Modifier.width(5.dp))
                     Text(
                         text = lead.adCampaign.ifBlank { lead.sourceTag.ifBlank { "Meta Ads" } },
                         style = MaterialTheme.typography.labelSmall,
-                        color = DeepTeal,
+                        color = palette.accentTeal,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -565,7 +618,7 @@ private fun LeadClayCard(
                 Text(
                     text = "Next: ${lead.nextFollowupAt}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = WarmBrassDark,
+                    color = palette.accentBrass,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -584,6 +637,7 @@ private fun LeadFollowupSummarySheet(
     onSaveUpdate: (status: String, nextFollowup: String, notes: String) -> Unit
 ) {
     val context = LocalContext.current
+    val palette = ClayTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var status by remember(lead.id, lead.status) { mutableStateOf(lead.status) }
     var nextFollowup by remember(lead.id, lead.nextFollowupAt) { mutableStateOf(lead.nextFollowupAt) }
@@ -592,7 +646,7 @@ private fun LeadFollowupSummarySheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ClayCanvas
+        containerColor = palette.canvas
     ) {
         Column(
             modifier = Modifier
@@ -603,7 +657,6 @@ private fun LeadFollowupSummarySheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -613,13 +666,13 @@ private fun LeadFollowupSummarySheet(
                     Text(
                         text = lead.name,
                         style = MaterialTheme.typography.headlineMedium,
-                        color = InkPrimary,
+                        color = palette.inkPrimary,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "${lead.phone} · ${lead.city.ifBlank { "India" }}",
                         style = MonoCodeStyle,
-                        color = InkSecondary
+                        color = palette.inkSecondary
                     )
                 }
                 ClayStatusPill(
@@ -629,12 +682,11 @@ private fun LeadFollowupSummarySheet(
                 )
             }
 
-            // Call & WhatsApp Interaction Status Summary
             ClayCard(elevation = 8.dp, contentPadding = PaddingValues(16.dp)) {
                 Text(
                     text = "Interaction Summary",
                     style = MaterialTheme.typography.titleSmall,
-                    color = InkPrimary,
+                    color = palette.inkPrimary,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.height(10.dp))
@@ -645,25 +697,25 @@ private fun LeadFollowupSummarySheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Call Attempted", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
+                        Text("Call Attempted", style = MaterialTheme.typography.labelMedium, color = palette.inkSecondary)
                         Text(
                             text = if (lead.callAttempted) {
                                 "Yes · ${lead.callCount.coerceAtLeast(1)}x (${lead.lastCallAt.ifBlank { "Logged" }})"
                             } else "No calls yet",
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (lead.callAttempted) SuccessGreen else InkMuted,
+                            color = if (lead.callAttempted) palette.successText else palette.inkMuted,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
                     ClayStatusPill(
                         text = if (lead.callAttempted) "Yes" else "No",
-                        backgroundColor = if (lead.callAttempted) SuccessContainer else WarningContainer,
-                        contentColor = if (lead.callAttempted) OnSuccessContainer else OnWarningContainer
+                        backgroundColor = if (lead.callAttempted) palette.successPillBg else palette.warningPillBg,
+                        contentColor = if (lead.callAttempted) palette.successPillFg else palette.warningPillFg
                     )
                 }
 
                 Spacer(Modifier.height(10.dp))
-                HorizontalDivider(color = ClayInputSurface)
+                HorizontalDivider(color = palette.divider)
                 Spacer(Modifier.height(10.dp))
 
                 Row(
@@ -672,20 +724,20 @@ private fun LeadFollowupSummarySheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("WhatsApp Sent", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
+                        Text("WhatsApp Sent", style = MaterialTheme.typography.labelMedium, color = palette.inkSecondary)
                         Text(
                             text = if (lead.whatsappSent) {
                                 "Yes · ${lead.lastWhatsappAt.ifBlank { "Logged" }}"
                             } else "Not sent yet",
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (lead.whatsappSent) WhatsAppGreen else InkMuted,
+                            color = if (lead.whatsappSent) palette.whatsAppText else palette.inkMuted,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
                     ClayStatusPill(
                         text = if (lead.whatsappSent) "Yes" else "No",
-                        backgroundColor = if (lead.whatsappSent) SuccessContainer else WarningContainer,
-                        contentColor = if (lead.whatsappSent) OnSuccessContainer else OnWarningContainer
+                        backgroundColor = if (lead.whatsappSent) palette.successPillBg else palette.warningPillBg,
+                        contentColor = if (lead.whatsappSent) palette.successPillFg else palette.warningPillFg
                     )
                 }
 
@@ -704,7 +756,7 @@ private fun LeadFollowupSummarySheet(
                     ClaySecondaryButton(
                         text = "WhatsApp",
                         icon = Icons.Rounded.Chat,
-                        contentColor = WhatsAppGreen,
+                        contentColor = palette.whatsAppText,
                         onClick = onQuickWhatsApp,
                         modifier = Modifier.weight(1f),
                         testTag = "sheet_whatsapp_button"
@@ -712,12 +764,11 @@ private fun LeadFollowupSummarySheet(
                 }
             }
 
-            // Status Selector
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "Update Lead Status",
                     style = MaterialTheme.typography.labelLarge,
-                    color = InkPrimary,
+                    color = palette.inkPrimary,
                     fontWeight = FontWeight.SemiBold
                 )
                 Row(
@@ -736,12 +787,11 @@ private fun LeadFollowupSummarySheet(
                 }
             }
 
-            // Next Follow-up Date & Time Picker
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "Next Follow-up Date & Time",
                     style = MaterialTheme.typography.labelLarge,
-                    color = InkPrimary,
+                    color = palette.inkPrimary,
                     fontWeight = FontWeight.SemiBold
                 )
                 ClaySecondaryButton(
@@ -776,7 +826,6 @@ private fun LeadFollowupSummarySheet(
                 )
             }
 
-            // Notes
             ClayTextField(
                 value = notes,
                 onValueChange = { notes = it },
@@ -795,21 +844,20 @@ private fun LeadFollowupSummarySheet(
                 testTag = "save_followup_button"
             )
 
-            // Timeline
             if (lead.timeline.isNotEmpty()) {
                 ClayCard(elevation = 6.dp, contentPadding = PaddingValues(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Rounded.History,
                             contentDescription = null,
-                            tint = RoyalNavy,
+                            tint = palette.accentPrimary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = "Activity Timeline",
                             style = MaterialTheme.typography.titleSmall,
-                            color = InkPrimary,
+                            color = palette.inkPrimary,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -817,19 +865,19 @@ private fun LeadFollowupSummarySheet(
                     lead.timeline.forEachIndexed { idx, event ->
                         if (idx > 0) {
                             Spacer(Modifier.height(8.dp))
-                            HorizontalDivider(color = ClayInputSurface)
+                            HorizontalDivider(color = palette.divider)
                             Spacer(Modifier.height(8.dp))
                         }
                         Text(
                             text = event.summary.ifBlank { event.eventType },
                             style = MaterialTheme.typography.bodySmall,
-                            color = InkPrimary,
+                            color = palette.inkPrimary,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = listOf(event.actorName, event.createdAt).filter { it.isNotBlank() }.joinToString(" · "),
                             style = MaterialTheme.typography.labelSmall,
-                            color = InkMuted
+                            color = palette.inkMuted
                         )
                     }
                 }

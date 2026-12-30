@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -15,12 +14,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddShoppingCart
-import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -28,9 +25,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,42 +46,35 @@ import com.example.ui.components.ClayIconBadge
 import com.example.ui.components.ClayPrimaryButton
 import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.ClayTextField
-import com.example.ui.components.IndianStateDropdown
-import com.example.ui.theme.ClayCanvas
+import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.DeepTeal
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.RoyalNavy
 import com.example.ui.theme.SuccessGreen
-import com.example.ui.theme.WarmBrass
-import com.example.ui.theme.WarmBrassDark
-import com.example.ui.theme.WhatsAppGreen
-import com.example.util.INDIAN_STATES_AND_UTS
 import com.example.util.PlatformUtils
-
-enum class QuickAction {
-    NEW_ORDER,
-    NEW_SERVICE,
-    RENEW_INSURANCE,
-    EXTEND_WARRANTY
-}
+import kotlinx.coroutines.launch
 
 /**
- * Tactile Clay `+` Quick Action Menu:
- * New Order, New Service, Renew Insurance, Extend Warranty.
+ * Clean 2-Option Quick Action Menu:
+ * Strictly ONLY New Order and Renew Insurance (Extend Warranty & New Service removed).
  */
+enum class QuickAction {
+    NEW_ORDER,
+    RENEW_INSURANCE
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuickActionSheet(
     onDismiss: () -> Unit,
     onSelect: (QuickAction) -> Unit
 ) {
+    val palette = ClayTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ClayCanvas
+        containerColor = palette.canvas
     ) {
         Column(
             modifier = Modifier
@@ -96,46 +86,30 @@ fun QuickActionSheet(
             Text(
                 text = "Quick Actions",
                 style = MaterialTheme.typography.headlineMedium,
-                color = InkPrimary,
+                color = palette.inkPrimary,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Choose a live workflow to launch",
+                text = "Start a live Magic Lock order or insurance renewal",
                 style = MaterialTheme.typography.bodySmall,
-                color = InkSecondary
+                color = palette.inkSecondary
             )
 
             QuickActionTile(
                 title = "New Order",
-                subtitle = "Select product, verify customer KYC, record Cash/UPI",
+                subtitle = "Full-screen product catalog, KYC verification & Cash/UPI billing",
                 icon = Icons.Rounded.AddShoppingCart,
                 badgeColor = RoyalNavy,
                 testTag = "quick_action_new_order",
                 onClick = { onSelect(QuickAction.NEW_ORDER) }
             )
             QuickActionTile(
-                title = "New Service",
-                subtitle = "Log installation or repair ticket via /services.php",
-                icon = Icons.Rounded.Build,
-                badgeColor = WarmBrassDark,
-                testTag = "quick_action_new_service",
-                onClick = { onSelect(QuickAction.NEW_SERVICE) }
-            )
-            QuickActionTile(
                 title = "Renew Insurance",
-                subtitle = "Renew New India Assurance policy & generate PDF",
+                subtitle = "Renew New India Assurance policy & download/share PDF",
                 icon = Icons.Rounded.Shield,
                 badgeColor = DeepTeal,
                 testTag = "quick_action_renew_insurance",
                 onClick = { onSelect(QuickAction.RENEW_INSURANCE) }
-            )
-            QuickActionTile(
-                title = "Extend Warranty",
-                subtitle = "Activate extended Magic Lock product warranty",
-                icon = Icons.Rounded.VerifiedUser,
-                badgeColor = SuccessGreen,
-                testTag = "quick_action_extend_warranty",
-                onClick = { onSelect(QuickAction.EXTEND_WARRANTY) }
             )
         }
     }
@@ -150,6 +124,7 @@ private fun QuickActionTile(
     testTag: String,
     onClick: () -> Unit
 ) {
+    val palette = ClayTheme.colors
     ClayCard(
         elevation = 8.dp,
         contentPadding = PaddingValues(16.dp),
@@ -165,20 +140,20 @@ private fun QuickActionTile(
                 icon = icon,
                 backgroundColor = badgeColor,
                 iconTint = Color.White,
-                size = 44.dp
+                size = 46.dp
             )
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = InkPrimary,
+                    color = palette.inkPrimary,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = InkSecondary
+                    color = palette.inkSecondary
                 )
             }
         }
@@ -186,7 +161,7 @@ private fun QuickActionTile(
 }
 
 /**
- * Dealer Insurance Renewal Bottom Sheet (/orders.php?action=renew).
+ * Dealer Insurance Renewal Sheet (/orders.php?action=renew) with Download PDF & Share PDF.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -194,11 +169,15 @@ fun RenewPolicySheet(
     orders: List<OrderItem>,
     preselected: OrderItem?,
     baseUrl: String,
+    authToken: String?,
     isLoading: Boolean,
     onDismiss: () -> Unit,
+    onToast: (String) -> Unit,
     onRenew: (orderId: Int, paymentMode: String, txnId: String, amount: Double, onDone: (RenewOrderResponse) -> Unit) -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val palette = ClayTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selectedOrder by remember(preselected, orders) { mutableStateOf(preselected ?: orders.firstOrNull()) }
     var paymentMode by remember { mutableStateOf("UPI") }
@@ -209,7 +188,7 @@ fun RenewPolicySheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ClayCanvas
+        containerColor = palette.canvas
     ) {
         Column(
             modifier = Modifier
@@ -223,7 +202,7 @@ fun RenewPolicySheet(
             Text(
                 text = "Renew Insurance Policy",
                 style = MaterialTheme.typography.headlineMedium,
-                color = InkPrimary,
+                color = palette.inkPrimary,
                 fontWeight = FontWeight.Bold
             )
 
@@ -237,30 +216,45 @@ fun RenewPolicySheet(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         ClayIconBadge(icon = Icons.Rounded.CheckCircle, backgroundColor = SuccessGreen, size = 52.dp)
-                        Text("Policy Renewed", style = MaterialTheme.typography.titleLarge, color = InkPrimary, fontWeight = FontWeight.Bold)
-                        Text(done.policyNumber, style = MonoCodeStyle, color = DeepTeal)
+                        Text("Policy Renewed", style = MaterialTheme.typography.titleLarge, color = palette.inkPrimary, fontWeight = FontWeight.Bold)
+                        Text(done.policyNumber, style = MonoCodeStyle, color = palette.accentTeal)
                         if (done.endDate.isNotBlank()) {
-                            Text("Valid until ${done.endDate}", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                            Text("Valid until ${done.endDate}", style = MaterialTheme.typography.bodySmall, color = palette.inkSecondary)
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (pdfUrl.isNotBlank()) {
                                 ClayPrimaryButton(
                                     text = "Download PDF",
-                                    icon = Icons.Rounded.PictureAsPdf,
-                                    onClick = { PlatformUtils.openUrl(context, pdfUrl) },
+                                    icon = Icons.Rounded.Download,
+                                    onClick = {
+                                        val ok = PlatformUtils.downloadFileToStorage(
+                                            context = context,
+                                            url = pdfUrl,
+                                            fileName = "MagicLock_Policy_${done.policyNumber}.pdf",
+                                            title = "Magic Lock Policy ${done.policyNumber}",
+                                            authToken = authToken
+                                        )
+                                        onToast(if (ok) "Downloading policy PDF..." else "Opening policy PDF...")
+                                    },
                                     modifier = Modifier.weight(1f)
                                 )
                             }
                             ClaySecondaryButton(
-                                text = "WhatsApp",
+                                text = "Share PDF",
                                 icon = Icons.Rounded.Share,
-                                contentColor = WhatsAppGreen,
+                                contentColor = palette.whatsAppText,
                                 onClick = {
-                                    PlatformUtils.openWhatsApp(
-                                        context,
-                                        selectedOrder?.customerPhone ?: ApiConfig.COMPANY_WHATSAPP,
-                                        "Magic Lock Renewed Policy: ${done.policyNumber}\nValid Until: ${done.endDate}\nPDF: $pdfUrl"
-                                    )
+                                    scope.launch {
+                                        PlatformUtils.downloadAndSharePdf(
+                                            context = context,
+                                            pdfUrl = pdfUrl,
+                                            fileName = "MagicLock_Policy_${done.policyNumber}.pdf",
+                                            subject = "Magic Lock Renewed Policy ${done.policyNumber}",
+                                            authToken = authToken,
+                                            fallbackPhone = selectedOrder?.customerPhone ?: ApiConfig.COMPANY_WHATSAPP,
+                                            fallbackMessage = "Magic Lock Renewed Policy: ${done.policyNumber}\nValid Until: ${done.endDate}\nPDF: $pdfUrl"
+                                        )
+                                    }
                                 },
                                 modifier = Modifier.weight(1f)
                             )
@@ -272,16 +266,17 @@ fun RenewPolicySheet(
                 Text(
                     text = "No existing orders available for renewal. Punch an order first.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = InkSecondary
+                    color = palette.inkSecondary
                 )
                 ClaySecondaryButton(text = "Close", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
             } else {
-                Text("Select Order", style = MaterialTheme.typography.labelLarge, color = InkSecondary)
+                Text("Select Order", style = MaterialTheme.typography.labelLarge, color = palette.inkSecondary)
                 orders.take(8).forEach { order ->
                     val isSel = selectedOrder?.id == order.id
                     ClayCard(
                         elevation = if (isSel) 10.dp else 4.dp,
                         contentPadding = PaddingValues(14.dp),
+                        highlighted = isSel,
                         onClick = { selectedOrder = order },
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -291,8 +286,8 @@ fun RenewPolicySheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(order.customerName, style = MaterialTheme.typography.titleSmall, color = InkPrimary, fontWeight = FontWeight.Bold)
-                                Text("${order.orderNumber} · ${order.productName}", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                                Text(order.customerName, style = MaterialTheme.typography.titleSmall, color = palette.inkPrimary, fontWeight = FontWeight.Bold)
+                                Text("${order.orderNumber} · ${order.productName}", style = MaterialTheme.typography.bodySmall, color = palette.inkSecondary)
                             }
                             if (isSel) {
                                 ClayIconBadge(icon = Icons.Rounded.CheckCircle, backgroundColor = RoyalNavy, size = 28.dp)
@@ -301,7 +296,7 @@ fun RenewPolicySheet(
                     }
                 }
 
-                Text("Payment Mode", style = MaterialTheme.typography.labelLarge, color = InkSecondary)
+                Text("Payment Mode", style = MaterialTheme.typography.labelLarge, color = palette.inkSecondary)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ClayFilterChip(label = "UPI", selected = paymentMode == "UPI", onClick = { paymentMode = "UPI" })
                     ClayFilterChip(label = "Cash", selected = paymentMode == "Cash", onClick = { paymentMode = "Cash" })
@@ -341,159 +336,6 @@ fun RenewPolicySheet(
                     testTag = "confirm_renew_button"
                 )
             }
-        }
-    }
-}
-
-/**
- * Live Service Ticket & Extend Warranty Bottom Sheet connected to /services.php.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ServiceTicketSheet(
-    isExtendWarranty: Boolean,
-    defaultState: String,
-    isLoading: Boolean,
-    onDismiss: () -> Unit,
-    onSubmit: (
-        requestType: String,
-        orderOrSerial: String,
-        customerName: String,
-        customerPhone: String,
-        customerCity: String,
-        customerState: String,
-        issue: String,
-        extensionYears: Int,
-        onDone: () -> Unit
-    ) -> Unit
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var orderOrSerial by remember { mutableStateOf("") }
-    var customerName by remember { mutableStateOf("") }
-    var customerPhone by remember { mutableStateOf("") }
-    var customerCity by remember { mutableStateOf("") }
-    var customerState by remember {
-        mutableStateOf(defaultState.takeIf { it in INDIAN_STATES_AND_UTS } ?: "Maharashtra")
-    }
-    var issue by remember { mutableStateOf("") }
-    var extensionYears by remember { mutableIntStateOf(1) }
-
-    val phoneDigits = customerPhone.filter { it.isDigit() }
-    val isValid = orderOrSerial.trim().length >= 3 &&
-        customerName.trim().length >= 2 &&
-        phoneDigits.length == 10 &&
-        customerCity.trim().length >= 2 &&
-        customerState in INDIAN_STATES_AND_UTS &&
-        (isExtendWarranty || issue.trim().length >= 4)
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = ClayCanvas
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Text(
-                text = if (isExtendWarranty) "Extend Warranty" else "New Service Request",
-                style = MaterialTheme.typography.headlineMedium,
-                color = InkPrimary,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "Submits directly to Magic Lock /services.php",
-                style = MaterialTheme.typography.bodySmall,
-                color = InkSecondary
-            )
-
-            ClayTextField(
-                value = orderOrSerial,
-                onValueChange = { orderOrSerial = it },
-                label = "Order Number or Lock Serial *",
-                placeholder = "e.g. ORD-8492 or ML-SERIAL-01",
-                testTag = "service_ref_input"
-            )
-            ClayTextField(
-                value = customerName,
-                onValueChange = { customerName = it },
-                label = "Customer Name *",
-                placeholder = "Full name",
-                testTag = "service_name_input"
-            )
-            ClayTextField(
-                value = customerPhone,
-                onValueChange = { customerPhone = it.filter { c -> c.isDigit() }.take(10) },
-                label = "Customer Mobile (10 digits) *",
-                placeholder = "10-digit number",
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                supportingText = "${phoneDigits.length}/10 digits",
-                testTag = "service_phone_input"
-            )
-            ClayTextField(
-                value = customerCity,
-                onValueChange = { customerCity = it },
-                label = "City *",
-                placeholder = "City",
-                testTag = "service_city_input"
-            )
-            IndianStateDropdown(
-                label = "State / Union Territory *",
-                selectedState = customerState,
-                options = INDIAN_STATES_AND_UTS,
-                onSelect = { customerState = it }
-            )
-
-            if (isExtendWarranty) {
-                Text("Warranty Extension Duration", style = MaterialTheme.typography.labelLarge, color = InkSecondary)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf(1, 2, 3).forEach { yr ->
-                        ClayFilterChip(
-                            label = "+$yr Year${if (yr > 1) "s" else ""}",
-                            selected = extensionYears == yr,
-                            onClick = { extensionYears = yr }
-                        )
-                    }
-                }
-            }
-
-            ClayTextField(
-                value = issue,
-                onValueChange = { issue = it },
-                label = if (isExtendWarranty) "Remarks (Optional)" else "Issue Description *",
-                placeholder = if (isExtendWarranty) "Additional warranty notes" else "Describe lock issue or installation request",
-                singleLine = false,
-                maxLines = 3,
-                testTag = "service_issue_input"
-            )
-
-            ClayPrimaryButton(
-                text = if (isExtendWarranty) "Submit Warranty Extension" else "Submit Service Request",
-                isLoading = isLoading,
-                enabled = !isLoading && isValid,
-                containerTop = if (isExtendWarranty) DeepTeal else RoyalNavy,
-                containerBottom = if (isExtendWarranty) DeepTeal else RoyalNavy,
-                onClick = {
-                    onSubmit(
-                        if (isExtendWarranty) "ExtendWarranty" else "Service",
-                        orderOrSerial,
-                        customerName,
-                        phoneDigits,
-                        customerCity,
-                        customerState,
-                        issue.ifBlank { "Extended warranty (+$extensionYears yr)" },
-                        if (isExtendWarranty) extensionYears else 0,
-                        onDismiss
-                    )
-                },
-                modifier = Modifier.fillMaxWidth(),
-                testTag = "submit_service_button"
-            )
         }
     }
 }
