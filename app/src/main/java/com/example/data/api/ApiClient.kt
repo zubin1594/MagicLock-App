@@ -11,7 +11,7 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 object ApiConfig {
-    const val BASE_URL = "https://new.mldcapp.in/api/v1"
+    const val BASE_URL = "https://your-domain.com/api/v1/"
     const val COMPANY_WHATSAPP = "919167320962"
     const val COMPANY_WHATSAPP_DISPLAY = "+91 9167320962"
     const val COMPANY_INSTAGRAM = "https://www.instagram.com/magiclockdc/"

@@ -23,7 +23,7 @@ import com.example.data.api.UpdateProfileRequest
 import com.example.data.api.UserProfile
 import com.example.data.local.SessionStore
 import com.example.data.local.StoredSession
-import com.example.data.repo.GeminiRestAiRepository
+import com.example.data.repo.BackendAiRepository
 import com.example.data.repo.MagicLockRepository
 import com.example.util.PlatformUtils
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -144,7 +144,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = MagicLockRepository(
         apiClient = apiClient,
         sessionStore = sessionStore,
-        aiRepository = GeminiRestAiRepository(),
+        aiRepository = BackendAiRepository(
+            baseUrlProvider = { _uiState.value.session.baseUrl },
+            tokenProvider = { _uiState.value.session.token }
+        ),
         baseUrlProvider = { _uiState.value.session.baseUrl }
     )
 
@@ -710,12 +713,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         viewModelScope.launch {
-            val kbMatches = repository.searchKnowledge(query, lang.code)
             val reply = repository.askAssistant(
                 query = query,
-                langCode = lang.code,
-                langLabel = lang.label,
-                kbMatches = kbMatches
+                langCode = lang.code
             )
             _uiState.update { state ->
                 state.copy(
@@ -724,9 +724,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         if (msg.id == aiMsgId) {
                             msg.copy(
                                 text = reply.text,
-                                sources = kbMatches,
+                                sources = emptyList(),
                                 isLoading = false,
-                                statusNote = reply.statusNote
+                                statusNote = null
                             )
                         } else msg
                     }

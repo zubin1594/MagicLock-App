@@ -1,200 +1,101 @@
 package com.example.data.repo
 
-import android.util.Log
-import com.example.BuildConfig
-import com.example.data.api.KnowledgeItem
+import com.example.data.api.ApiConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-private const val TAG = "MagicLockGeminiRest"
-private const val GEMINI_REST_URL =
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
-
 data class AiReplyResult(
     val text: String,
-    val usedKnowledgeBaseFallback: Boolean,
-    val statusNote: String? = null
+    val isError: Boolean = false
 )
 
 interface AiRepository {
     suspend fun generateReply(
-        query: String,
-        languageCode: String,
-        languageLabel: String,
-        kbMatches: List<KnowledgeItem>
+        message: String,
+        languageCode: String
     ): AiReplyResult
 }
 
 /**
- * Direct Gemini 2.5 Flash REST API client using OkHttp + BuildConfig.GEMINI_API_KEY.
- * Zero Firebase / FirebaseApp SDK dependency. Sends key in x-goog-api-key header (never logged).
+ * Backend AI Chat client posting directly to `${BASE_URL}/ai_chat.php`.
+ * No direct Google Gemini API call and no client-side GEMINI_API_KEY.
  */
-class GeminiRestAiRepository : AiRepository {
+class BackendAiRepository(
+    private val baseUrlProvider: () -> String,
+    private val tokenProvider: () -> String? = { null }
+) : AiRepository {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(25, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)
         .build()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
-    private fun resolveApiKey(): String {
-        val raw = runCatching { BuildConfig.GEMINI_API_KEY }.getOrDefault("").trim()
-        if (raw.isBlank() || raw == "MY_GEMINI_API_KEY" || raw.startsWith("YOUR_")) return ""
-        return raw
-    }
-
     override suspend fun generateReply(
-        query: String,
-        languageCode: String,
-        languageLabel: String,
-        kbMatches: List<KnowledgeItem>
+        message: String,
+        languageCode: String
     ): AiReplyResult = withContext(Dispatchers.IO) {
-        val apiKey = resolveApiKey()
-        if (apiKey.isEmpty()) {
-            return@withContext formatKnowledgeBaseFallback(
-                kbMatches = kbMatches,
-                languageLabel = languageLabel,
-                note = "Knowledge Base mode • Add GEMINI_API_KEY in AI Studio Secrets for live Gemini 2.5 Flash replies"
-            )
-        }
-
-        val kbContext = if (kbMatches.isEmpty()) {
-            "No direct Knowledge Base articles matched. Provide helpful general Magic Lock guidance and share WhatsApp +91 9167320962 for human support."
-        } else {
-            kbMatches.joinToString("\n\n") { item ->
-                "Title: ${item.title}\nCategory: ${item.category}\nAnswer: ${item.answer}\nSource: ${item.sourceUrl}"
-            }
-        }
-
-        val systemInstruction = """
-            You are the official multilingual AI assistant for Magic Lock (magiclockdc.com), an Indian smart security lock brand partnered with New India Assurance.
-            - Respond strictly in $languageLabel (language code: $languageCode).
-            - Ground facts strictly in the provided Magic Lock Knowledge Base (/knowledge.php).
-            - Be concise, accurate, friendly, and practical for Dealers, Distributors, Telecallers, and Customers.
-            - Share WhatsApp +91 9167320962 for direct human support.
-            - Do not invent policy numbers, prices, or legal guarantees not present in the context.
-        """.trimIndent()
+        val base = ApiConfig.normalizeBaseUrl(baseUrlProvider()).trimEnd('/')
+        val url = "$base/ai_chat.php"
 
         val payload = JSONObject().apply {
-            put(
-                "system_instruction",
-                JSONObject().put(
-                    "parts",
-                    JSONArray().put(JSONObject().put("text", systemInstruction))
-                )
-            )
-            put(
-                "contents",
-                JSONArray().put(
-                    JSONObject()
-                        .put("role", "user")
-                        .put(
-                            "parts",
-                            JSONArray().put(
-                                JSONObject().put(
-                                    "text",
-                                    "Knowledge Base Context:\n$kbContext\n\nUser Question:\n$query"
-                                )
-                            )
-                        )
-                )
-            )
-            put(
-                "generationConfig",
-                JSONObject()
-                    .put("temperature", 0.35)
-                    .put("maxOutputTokens", 700)
-            )
+            put("message", message)
+            put("lang", languageCode)
         }
 
         return@withContext try {
-            val request = Request.Builder()
-                .url(GEMINI_REST_URL)
+            val requestBuilder = Request.Builder()
+                .url(url)
                 .post(payload.toString().toRequestBody(jsonMediaType))
                 .header("Content-Type", "application/json")
-                .header("x-goog-api-key", apiKey)
-                .build()
+                .header("Accept", "application/json")
 
-            client.newCall(request).execute().use { response ->
-                val body = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    Log.w(TAG, "Gemini REST HTTP ${response.code}")
-                    return@use formatKnowledgeBaseFallback(
-                        kbMatches = kbMatches,
-                        languageLabel = languageLabel,
-                        note = "Showing verified /knowledge.php guidance (HTTP ${response.code})"
-                    )
-                }
-                val parsed = JSONObject(body)
-                val replyText = parsed
-                    .optJSONArray("candidates")
-                    ?.optJSONObject(0)
-                    ?.optJSONObject("content")
-                    ?.optJSONArray("parts")
-                    ?.optJSONObject(0)
-                    ?.optString("text")
-                    ?.trim()
-                    .orEmpty()
-
-                if (replyText.isNotBlank()) {
-                    AiReplyResult(
-                        text = replyText,
-                        usedKnowledgeBaseFallback = false,
-                        statusNote = null
-                    )
-                } else {
-                    formatKnowledgeBaseFallback(
-                        kbMatches = kbMatches,
-                        languageLabel = languageLabel,
-                        note = "Showing verified /knowledge.php guidance"
-                    )
-                }
+            val token = tokenProvider()
+            if (!token.isNullOrBlank()) {
+                requestBuilder.header("Authorization", "Bearer $token")
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "Gemini REST unavailable")
-            formatKnowledgeBaseFallback(
-                kbMatches = kbMatches,
-                languageLabel = languageLabel,
-                note = "Offline fallback • Showing verified /knowledge.php results"
+
+            client.newCall(requestBuilder.build()).execute().use { response ->
+                val rawBody = response.body?.string().orEmpty().trim()
+                val parsed = runCatching { JSONObject(rawBody) }.getOrNull()
+
+                if (parsed != null) {
+                    val success = parsed.optBoolean("success", false)
+                    if (success) {
+                        val reply = parsed.optString("reply").trim()
+                        if (reply.isNotEmpty()) {
+                            return@use AiReplyResult(text = reply, isError = false)
+                        }
+                    }
+                    val serverError = parsed.optString("error").trim()
+                        .ifEmpty { parsed.optString("message").trim() }
+                    if (serverError.isNotEmpty()) {
+                        return@use AiReplyResult(text = serverError, isError = true)
+                    }
+                }
+
+                AiReplyResult(
+                    text = if (!response.isSuccessful) {
+                        "Unable to get a response (HTTP ${response.code}). Please try again."
+                    } else {
+                        "Received an empty response from the assistant. Please try again."
+                    },
+                    isError = true
+                )
+            }
+        } catch (_: Exception) {
+            AiReplyResult(
+                text = "Could not reach the AI server. Please check your connection and try again.",
+                isError = true
             )
         }
-    }
-
-    private fun formatKnowledgeBaseFallback(
-        kbMatches: List<KnowledgeItem>,
-        languageLabel: String,
-        note: String
-    ): AiReplyResult {
-        if (kbMatches.isEmpty()) {
-            return AiReplyResult(
-                text = "No matching Magic Lock Knowledge Base entry was returned for that query. For direct assistance in $languageLabel, message Magic Lock Support on WhatsApp at +91 9167320962 or visit magiclockdc.com.",
-                usedKnowledgeBaseFallback = true,
-                statusNote = note
-            )
-        }
-        val formatted = buildString {
-            kbMatches.take(3).forEachIndexed { idx, item ->
-                if (idx > 0) append("\n\n")
-                append("• ")
-                append(item.title)
-                append("\n")
-                append(item.answer)
-            }
-            append("\n\nNeed human support? WhatsApp Magic Lock: +91 9167320962")
-        }
-        return AiReplyResult(
-            text = formatted,
-            usedKnowledgeBaseFallback = true,
-            statusNote = note
-        )
     }
 }

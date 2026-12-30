@@ -226,15 +226,11 @@ class MagicLockRepository(
 
     suspend fun askAssistant(
         query: String,
-        langCode: String,
-        langLabel: String,
-        kbMatches: List<KnowledgeItem>
+        langCode: String
     ): AiReplyResult {
         return aiRepository.generateReply(
-            query = query,
-            languageCode = langCode,
-            languageLabel = langLabel,
-            kbMatches = kbMatches
+            message = query,
+            languageCode = langCode
         )
     }
 
