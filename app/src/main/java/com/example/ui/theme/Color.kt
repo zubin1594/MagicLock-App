@@ -5,77 +5,94 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
 // =====================================================================
-// SECONDARY ACCENT: DARK YELLOW -> LIME -> NEON GRADIENT (DARK & LIGHT)
-// linear-gradient(135deg, #C79A00 0%, #84CC16 54%, #B8FF00 100%)
+// FINALIZED SECONDARY ACCENT: FIERY ORANGE -> DARK RED MIX
+// --accent-start: #ff5514  --accent-mid: #b91c1c  --accent-end: #7f1010
 // =====================================================================
-val AccentDarkYellow = Color(0xFFC79A00)
-val AccentLime = Color(0xFF84CC16)
-val AccentNeon = Color(0xFFB8FF00)
-val AccentOnGradient = Color(0xFF0A0A0A)
-val AccentLightModeInk = Color(0xFF4D6B00) // High-contrast olive-lime ink on light canvas
-val AccentLightModeDeep = Color(0xFF6B7F00)
+val FieryOrange = Color(0xFFFF5514)      // --accent-start
+val FieryCrimson = Color(0xFFB91C1C)     // --accent-mid
+val FieryDarkRed = Color(0xFF7F1010)     // --accent-end
 
-// Dedicated AI Quick Questions Chip tokens (User requested: #FFFFFF text on Dark Red)
-val QuickPromptDarkRed = Color(0xFF8B0000)
-val QuickPromptDarkRedBorder = Color(0xFFB91C1C)
+// Backwards-compatible brand accent aliases mapped strictly to Orange + Dark Red
+val BrandDeepTeal = FieryCrimson
+val BrandDeepTealDark = FieryDarkRed
+val BrandDeepTealLight = FieryOrange
+val BrandMutedTeal = FieryCrimson
+val BrandBrightTeal = FieryOrange
+val BrandTealBorderLight = Color(0x1F000000) // Monochrome subtle light border
+val BrandTealBorderDark = Color(0x24FFFFFF)  // Monochrome subtle dark border
+val BrandTealFrameLight = Color(0x26000000)
+val BrandTealFrameDark = Color(0x2EFFFFFF)
 
-// Backwards-compatible semantic accent aliases mapped to Dark Yellow -> Lime -> Neon
-val AccentOrange = AccentNeon
-val AccentCrimson = AccentLime
-val AccentDeepRed = AccentDarkYellow
+val AccentDarkYellow = FieryOrange
+val AccentLime = FieryCrimson
+val AccentNeon = FieryDarkRed
+val AccentOnGradient = Color.White
+val AccentLightModeInk = FieryCrimson
+val AccentLightModeDeep = FieryDarkRed
 
-val AccentGradientColors = listOf(AccentDarkYellow, AccentLime, AccentNeon)
+// Dedicated AI Quick Questions Chip tokens (Crisp white on Dark Red)
+val QuickPromptDarkRed = Color(0xFF7F1010)
+val QuickPromptDarkRedBorder = Color(0xFFFF5514)
+
+val AccentOrange = FieryOrange
+val AccentCrimson = FieryCrimson
+val AccentDeepRed = FieryDarkRed
+
+val AccentGradientColors = listOf(FieryOrange, FieryCrimson, FieryDarkRed)
 val AccentGradientBrush: Brush
     get() = Brush.linearGradient(colors = AccentGradientColors)
 
-val AccentRingDark = Color(0xCCB8FF00)   // rgba(184, 255, 0, 0.80)
-val AccentRingLight = Color(0xCC65A30D)  // rgba(101, 163, 13, 0.80)
-val AccentGlowDark = Color(0x7AB8FF00)   // rgba(184, 255, 0, 0.48)
-val AccentGlowLight = Color(0x6684CC16)  // rgba(132, 204, 22, 0.40)
+val AccentRingDark = Color(0xB8FF5514)   // rgba(255, 85, 20, 0.72)
+val AccentRingLight = Color(0xB8B91C1C)  // rgba(185, 28, 28, 0.72)
+val AccentGlowDark = Color(0x66FF5514)   // rgba(255, 85, 20, 0.40)
+val AccentGlowLight = Color(0x4DB91C1C)  // rgba(185, 28, 28, 0.30)
 
-// High-Contrast Glossy Rainbow Sales Bar Chart Palette
+// =====================================================================
+// HIGH-CONTRAST VIBRANT RAINBOW SALES BAR GRAPH PALETTE
+// (Red, Orange, Yellow, Green, Cyan, Blue, Violet)
+// =====================================================================
 data class RainbowBarColor(val color: Color, val glow: Color)
 
 val RainbowChartPalette = listOf(
-    RainbowBarColor(Color(0xFFC79A00), Color(0x8CC79A00)), // Dark Yellow
-    RainbowBarColor(Color(0xFFEAB308), Color(0x8CEAB308)), // Gold
-    RainbowBarColor(Color(0xFFA3E635), Color(0x8CA3E635)), // Neon Lime
-    RainbowBarColor(Color(0xFF84CC16), Color(0x8C84CC16)), // Lime
-    RainbowBarColor(Color(0xFF22C55E), Color(0x8C22C55E)), // Emerald
+    RainbowBarColor(Color(0xFFEF4444), Color(0x8CEF4444)), // Red
+    RainbowBarColor(Color(0xFFFF5514), Color(0x8CFF5514)), // Orange
+    RainbowBarColor(Color(0xFFFACC15), Color(0x8CFACC15)), // Yellow
+    RainbowBarColor(Color(0xFF22C55E), Color(0x8C22C55E)), // Green
     RainbowBarColor(Color(0xFF06B6D4), Color(0x8C06B6D4)), // Cyan
-    RainbowBarColor(Color(0xFF3B82F6), Color(0x8C3B82F6))  // Electric Blue
+    RainbowBarColor(Color(0xFF3B82F6), Color(0x8C3B82F6)), // Blue
+    RainbowBarColor(Color(0xFF8B5CF6), Color(0x8C8B5CF6))  // Violet
 )
 
-// Backwards-compatible brand accent aliases
-val RoyalNavy = Color(0xFF4D6B00)
-val BrandNavy = AccentDarkYellow
-val BrightNavyAccent = AccentNeon
-val DarkAccentBlue = AccentNeon
-val SoftBlueTint = Color(0x2E84CC16)
-val DarkBlueTint = Color(0x33B8FF00)
+// Backwards-compatible brand aliases
+val RoyalNavy = FieryCrimson
+val BrandNavy = FieryDarkRed
+val BrightNavyAccent = FieryOrange
+val DarkAccentBlue = FieryOrange
+val SoftBlueTint = Color(0x1FFF5514)
+val DarkBlueTint = Color(0x2EFF5514)
 
-val WarmBrass = Color(0xFFD4A000)
-val WarmBrassDark = AccentDarkYellow
-val WarmBrassOnContainer = AccentOnGradient
-val DarkWarmBrass = AccentNeon
+val WarmBrass = FieryOrange
+val WarmBrassDark = FieryDarkRed
+val WarmBrassOnContainer = Color.White
+val DarkWarmBrass = FieryOrange
 
-val DeepTeal = AccentLightModeDeep
-val DeepTealContainer = AccentLime
-val DeepTealTint = Color(0x2684CC16)
-val DarkTealAccent = AccentLime
-val OnDeepTealContainer = AccentOnGradient
+val DeepTeal = FieryCrimson
+val DeepTealContainer = FieryDarkRed
+val DeepTealTint = Color(0x1FFF5514)
+val DarkTealAccent = FieryOrange
+val OnDeepTealContainer = Color.White
 
 // =====================================================================
 // MONOCHROME PITCH BLACK DARK TOKENS (ZERO BACKGROUND GRADIENTS)
 // =====================================================================
-val PitchBlackCanvas = Color(0xFF000000)       // --bg-solid
+val PitchBlackCanvas = Color(0xFF000000)       // Pure #000000
 val DarkGlassSurface = Color(0xD10C0C0C)       // rgba(12, 12, 12, 0.82)
-val DarkGlassHover = Color(0xE6141414)         // rgba(20, 20, 20, 0.90)
+val DarkGlassHover = Color(0xEB151515)         // rgba(21, 21, 21, 0.92)
 val DarkSheetSurface = Color(0xF50A0A0A)       // rgba(10, 10, 10, 0.96)
 val DarkFrameBorder = Color(0x24FFFFFF)        // rgba(255, 255, 255, 0.14)
-val DarkRimBorder = Color(0x1CFFFFFF)          // rgba(255, 255, 255, 0.11)
-val DarkCornerGlint = Color(0x2EFFFFFF)        // rgba(255, 255, 255, 0.18)
-val DarkPeelShadow = Color(0x14FFFFFF)         // rgba(255, 255, 255, 0.08)
+val DarkRimBorder = Color(0x1EFFFFFF)          // rgba(255, 255, 255, 0.12)
+val DarkCornerGlint = Color(0x38FFFFFF)        // rgba(255, 255, 255, 0.22)
+val DarkPeelShadow = Color(0x1AFFFFFF)         // rgba(255, 255, 255, 0.10)
 val DarkTextPrimary = Color(0xFFF5F5F5)        // #f5f5f5
 val DarkTextSecondary = Color(0xFFA1A1AA)      // #a1a1aa
 val DarkTextMuted = Color(0xFF71717A)          // #71717a
@@ -84,13 +101,13 @@ val DarkTrackBg = Color(0x17FFFFFF)            // rgba(255, 255, 255, 0.09)
 // =====================================================================
 // MONOCHROME MINIMAL LIGHT TOKENS (ZERO BACKGROUND GRADIENTS)
 // =====================================================================
-val MinimalLightCanvas = Color(0xFFF4F5F7)     // --bg-solid
-val LightGlassSurface = Color(0xC2FFFFFF)      // rgba(255, 255, 255, 0.76)
-val LightGlassHover = Color(0xEBFFFFFF)        // rgba(255, 255, 255, 0.92)
-val LightSheetSurface = Color(0xF5FFFFFF)      // rgba(255, 255, 255, 0.96)
+val MinimalLightCanvas = Color(0xFFF4F5F7)     // #f4f5f7
+val LightGlassSurface = Color(0xC7FFFFFF)      // rgba(255, 255, 255, 0.78)
+val LightGlassHover = Color(0xF0FFFFFF)        // rgba(255, 255, 255, 0.94)
+val LightSheetSurface = Color(0xF7FFFFFF)      // rgba(255, 255, 255, 0.97)
 val LightFrameBorder = Color(0x1F000000)       // rgba(0, 0, 0, 0.12)
 val LightRimBorder = Color(0x14000000)         // rgba(0, 0, 0, 0.08)
-val LightCornerGlint = Color(0xF2FFFFFF)       // rgba(255, 255, 255, 0.95)
+val LightCornerGlint = Color(0xF5FFFFFF)       // rgba(255, 255, 255, 0.96)
 val LightPeelShadow = Color(0x24000000)        // rgba(0, 0, 0, 0.14)
 val LightTextPrimary = Color(0xFF111111)       // #111111
 val LightTextSecondary = Color(0xFF52525B)     // #52525b
@@ -209,24 +226,24 @@ val LightClayPalette = ClayPalette(
     cornerGlint = LightCornerGlint,
     peelShadow = LightPeelShadow,
     trackBg = LightTrackBg,
-    inputSurface = Color(0xC2FFFFFF),
+    inputSurface = Color(0xC7FFFFFF),
     inputFocused = Color(0xF5FFFFFF),
     dockSurface = LightGlassSurface,
     divider = Color(0x14000000),
     inkPrimary = LightTextPrimary,
     inkSecondary = LightTextSecondary,
     inkMuted = LightTextMuted,
-    accentPrimary = AccentLightModeInk,
-    accentPrimaryContainer = AccentLime,
+    accentPrimary = FieryCrimson,
+    accentPrimaryContainer = FieryDarkRed,
     accentRing = AccentRingLight,
     accentGlow = AccentGlowLight,
-    accentSoftBg = Color(0x2684CC16),
-    accentTeal = AccentLightModeDeep,
-    accentBrass = AccentDarkYellow,
-    shadowAmbient = Color(0x28000000),
-    shadowSpot = Color(0x22000000),
-    innerTopHighlight = Color(0xF2FFFFFF),
-    innerBottomBevel = Color(0x0D000000),
+    accentSoftBg = Color(0x1AFF5514),
+    accentTeal = FieryCrimson,
+    accentBrass = FieryOrange,
+    shadowAmbient = Color(0x24000000),
+    shadowSpot = Color(0x1F000000),
+    innerTopHighlight = Color(0xF5FFFFFF),
+    innerBottomBevel = Color(0x0F000000),
     successText = SuccessGreen,
     successPillBg = SuccessContainer,
     successPillFg = OnSuccessContainer,
@@ -253,23 +270,23 @@ val DarkClayPalette = ClayPalette(
     peelShadow = DarkPeelShadow,
     trackBg = DarkTrackBg,
     inputSurface = Color(0xD10C0C0C),
-    inputFocused = Color(0xEB141414),
+    inputFocused = Color(0xEB151515),
     dockSurface = DarkGlassSurface,
-    divider = Color(0x1AFFFFFF),
+    divider = Color(0x1FFFFFFF),
     inkPrimary = DarkTextPrimary,
     inkSecondary = DarkTextSecondary,
     inkMuted = DarkTextMuted,
-    accentPrimary = AccentNeon,
-    accentPrimaryContainer = AccentLime,
+    accentPrimary = FieryOrange,
+    accentPrimaryContainer = FieryCrimson,
     accentRing = AccentRingDark,
     accentGlow = AccentGlowDark,
-    accentSoftBg = Color(0x24B8FF00),
-    accentTeal = AccentLime,
-    accentBrass = AccentDarkYellow,
+    accentSoftBg = Color(0x24FF5514),
+    accentTeal = FieryCrimson,
+    accentBrass = FieryOrange,
     shadowAmbient = Color(0xF2000000),
     shadowSpot = Color(0xF2000000),
-    innerTopHighlight = Color(0x24FFFFFF),
-    innerBottomBevel = Color(0x10FFFFFF),
+    innerTopHighlight = Color(0x33FFFFFF),
+    innerBottomBevel = Color(0x14FFFFFF),
     successText = SuccessBright,
     successPillBg = DarkSuccessContainer,
     successPillFg = SuccessBright,

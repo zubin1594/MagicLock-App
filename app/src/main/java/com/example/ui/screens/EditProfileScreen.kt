@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Icon
@@ -60,15 +61,12 @@ import com.example.ui.components.ClayHeroShape
 import com.example.ui.components.ClayPrimaryButton
 import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.ClayTextField
-import com.example.ui.components.IndianStateDropdown
-import com.example.ui.theme.AccentDarkYellow
-import com.example.ui.theme.AccentLime
-import com.example.ui.theme.AccentNeon
-import com.example.ui.theme.AccentOnGradient
+import com.example.ui.i18n.AppLocale
+import com.example.ui.theme.BrandBrightTeal
+import com.example.ui.theme.BrandDeepTeal
+import com.example.ui.theme.BrandMutedTeal
 import com.example.ui.theme.ClayTheme
 import com.example.util.BLOOD_GROUPS
-import com.example.util.INDIAN_STATES_AND_UTS
-import com.example.util.PlatformUtils
 
 /**
  * Dedicated standalone Full-Screen Edit Profile Page (NO ModalBottomSheet).
@@ -94,17 +92,14 @@ fun EditProfileScreen(
     BackHandler(onBack = onBack)
 
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
     val navPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     var name by remember(user.id) { mutableStateOf(user.fullName) }
-    var email by remember(user.id) { mutableStateOf(user.email) }
     var phone by remember(user.id) { mutableStateOf(user.phone) }
     var dob by remember(user.id) { mutableStateOf(user.dob) }
     var bloodGroup by remember(user.id) { mutableStateOf(user.bloodGroup) }
     var address by remember(user.id) { mutableStateOf(user.address) }
-    var state by remember(user.id) {
-        mutableStateOf(user.state.takeIf { it in INDIAN_STATES_AND_UTS } ?: "Maharashtra")
-    }
     var pickedPhotoUri by remember(user.id, currentAvatarUri) { mutableStateOf(currentAvatarUri) }
 
     val picker = rememberLauncherForActivityResult(
@@ -115,7 +110,6 @@ fun EditProfileScreen(
 
     val avatarModel: Any? = pickedPhotoUri ?: user.avatarUrl
     val isNameValid = name.trim().length >= 2
-    val isEmailValid = PlatformUtils.isValidEmail(email)
     val phoneDigits = phone.filter { it.isDigit() }
     val isPhoneValid = phoneDigits.length == 10
 
@@ -147,13 +141,13 @@ fun EditProfileScreen(
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Edit Profile",
+                        text = s.editProfile,
                         style = MaterialTheme.typography.headlineMedium,
                         color = palette.inkPrimary,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Update your Magic Lock account & ID card details",
+                        text = s.editProfileSubtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.inkSecondary
                     )
@@ -212,13 +206,13 @@ fun EditProfileScreen(
                                     .align(Alignment.BottomEnd)
                                     .size(26.dp)
                                     .clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(AccentDarkYellow, AccentLime, AccentNeon))),
+                                    .background(Brush.linearGradient(listOf(BrandDeepTeal, BrandMutedTeal, BrandBrightTeal))),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.CameraAlt,
                                     contentDescription = "Change photo",
-                                    tint = AccentOnGradient,
+                                    tint = Color.White,
                                     modifier = Modifier.size(14.dp)
                                 )
                             }
@@ -261,13 +255,21 @@ fun EditProfileScreen(
                             testTag = "edit_profile_name_input"
                         )
                         ClayTextField(
-                            value = email,
-                            onValueChange = { email = it },
-                            label = "Email Address *",
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                            isError = email.isNotEmpty() && !isEmailValid,
-                            supportingText = if (email.isNotEmpty() && !isEmailValid) "Enter a valid email address" else null,
-                            testTag = "edit_profile_email_input"
+                            value = user.email,
+                            onValueChange = {},
+                            label = s.emailLabel,
+                            enabled = false,
+                            readOnly = true,
+                            trailingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Lock,
+                                    contentDescription = "Read-only field",
+                                    tint = palette.inkMuted,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            supportingText = s.readOnlyAdminNote,
+                            testTag = "edit_profile_email_readonly"
                         )
                         ClayTextField(
                             value = phone,
@@ -327,31 +329,41 @@ fun EditProfileScreen(
                             maxLines = 3,
                             testTag = "edit_profile_address_input"
                         )
-                        IndianStateDropdown(
+                        ClayTextField(
+                            value = user.state.ifBlank { "—" },
+                            onValueChange = {},
                             label = "State / Union Territory",
-                            selectedState = state,
-                            options = INDIAN_STATES_AND_UTS,
-                            onSelect = { state = it },
-                            testTag = "edit_profile_state_dropdown"
+                            enabled = false,
+                            readOnly = true,
+                            trailingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Lock,
+                                    contentDescription = "Read-only field",
+                                    tint = palette.inkMuted,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            supportingText = s.readOnlyAdminNote,
+                            testTag = "edit_profile_state_readonly"
                         )
                     }
                 }
 
                 Spacer(Modifier.height(4.dp))
                 ClayPrimaryButton(
-                    text = "Save Profile",
+                    text = s.saveProfile,
                     icon = Icons.Rounded.Save,
                     isLoading = isLoading,
-                    enabled = !isLoading && isNameValid && isEmailValid && isPhoneValid,
+                    enabled = !isLoading && isNameValid && isPhoneValid,
                     onClick = {
                         onSave(
                             name.trim(),
-                            email.trim(),
+                            user.email,
                             phoneDigits,
                             dob.trim(),
                             bloodGroup.trim(),
                             address.trim(),
-                            state,
+                            user.state,
                             pickedPhotoUri
                         )
                     },

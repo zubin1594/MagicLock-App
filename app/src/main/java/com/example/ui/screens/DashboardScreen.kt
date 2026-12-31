@@ -70,15 +70,19 @@ import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.ClaySectionHeader
 import com.example.ui.components.ClayStatusPill
 import com.example.ui.components.ClayTopHeader
+import com.example.ui.components.CustomerVoiceSearchBar
+import com.example.ui.components.LiveCustomerSearchResultsOverlay
 import com.example.ui.components.RainbowSalesChartCard
+import com.example.ui.components.VoiceSearchLocale
+import com.example.ui.components.filterCustomersByQuery
 import com.example.ui.components.statusPillColors
+import com.example.ui.i18n.AppLocale
 import com.example.ui.state.MainUiState
-import com.example.ui.theme.AccentDarkYellow
-import com.example.ui.theme.AccentLime
-import com.example.ui.theme.AccentNeon
-import com.example.ui.theme.AccentOnGradient
 import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.ErrorCrimson
+import com.example.ui.theme.FieryCrimson
+import com.example.ui.theme.FieryDarkRed
+import com.example.ui.theme.FieryOrange
 import com.example.ui.theme.KpiNumberStyle
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.SuccessGreen
@@ -120,8 +124,21 @@ fun DashboardScreen(
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
     val user = uiState.user
     val orders = uiState.scopedOrders
+
+    var searchQuery by remember { mutableStateOf("") }
+    var isVoiceListening by remember { mutableStateOf(false) }
+    var voiceLocale by remember {
+        mutableStateOf(
+            if (uiState.session.appLanguage.equals("hi", ignoreCase = true)) VoiceSearchLocale.HI_IN
+            else VoiceSearchLocale.EN_IN
+        )
+    }
+    val searchMatches = remember(orders, searchQuery) {
+        filterCustomersByQuery(orders, searchQuery)
+    }
 
     val totalSales = remember(orders) { orders.sumOf { it.amountCharged } }
     val pendingOrders = remember(orders) { orders.filter { !it.paymentStatus.equals("Paid", true) } }
@@ -205,8 +222,8 @@ fun DashboardScreen(
             subtext = "Goal ${PlatformUtils.formatInr(monthlyTargetGoal)}",
             subtextColor = if (targetPct >= 75) palette.successText else palette.accentPrimary,
             icon = Icons.Rounded.TrackChanges,
-            badgeBg = AccentLime,
-            badgeTint = AccentOnGradient,
+            badgeBg = FieryCrimson,
+            badgeTint = Color.White,
             progressFraction = targetFraction,
             onClick = { onNavigateToReports("All") }
         )
@@ -214,32 +231,74 @@ fun DashboardScreen(
 
     val visibleWidgets = uiState.session.dealerWidgets.mapNotNull { allKpis[it] }
 
-    Box(
+    Column(
         modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        LazyColumn(
-            state = listState,
+        // Sticky Top Brand Header + Global Voice Customer Search Bar
+        Column(
             modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 640.dp),
-            contentPadding = PaddingValues(bottom = 128.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+                .fillMaxWidth()
+                .widthIn(max = 640.dp)
+                .background(palette.canvas)
+                .padding(bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Top Brand Header
-            item {
-                ClayTopHeader(
-                    title = "Magic Lock",
-                    subtitle = listOfNotNull(
-                        user?.fullName?.takeIf { it.isNotBlank() },
-                        user?.role?.takeIf { it.isNotBlank() }
-                    ).joinToString(" · ").ifBlank { "Partner Desk" },
-                    unreadCount = uiState.unreadBroadcastCount,
-                    onBellClick = onOpenAlerts
-                )
-            }
+            ClayTopHeader(
+                title = "Magic Lock",
+                subtitle = listOfNotNull(
+                    user?.fullName?.takeIf { it.isNotBlank() },
+                    user?.role?.takeIf { it.isNotBlank() }
+                ).joinToString(" · ").ifBlank { "Partner Desk" },
+                unreadCount = uiState.unreadBroadcastCount,
+                onBellClick = onOpenAlerts
+            )
+            CustomerVoiceSearchBar(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                isListening = isVoiceListening,
+                onListeningChange = { isVoiceListening = it },
+                voiceLocale = voiceLocale,
+                onToggleVoiceLocale = {
+                    voiceLocale = if (voiceLocale == VoiceSearchLocale.EN_IN) VoiceSearchLocale.HI_IN else VoiceSearchLocale.EN_IN
+                    onToast("Voice search language: ${voiceLocale.label}")
+                },
+                onToast = onToast,
+                modifier = Modifier.padding(horizontal = 20.dp)
+            )
+        }
 
-            // Live API Error Banner
+        if (searchQuery.isNotBlank()) {
+            LiveCustomerSearchResultsOverlay(
+                query = searchQuery,
+                matches = searchMatches,
+                baseUrl = uiState.session.baseUrl,
+                authToken = uiState.session.token.orEmpty(),
+                isSendingEmailPdf = uiState.isSendingEmailPdf,
+                onClearSearch = { searchQuery = "" },
+                onEmailPdf = onSendEmailPdf,
+                onRenewOrder = onRenewOrder,
+                onToast = onToast,
+                modifier = Modifier
+                    .weight(1f)
+                    .widthIn(max = 640.dp)
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 640.dp),
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 128.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+                    // Live API Error Banner
             if (!uiState.dataError.isNullOrBlank()) {
                 item {
                     Surface(
@@ -337,9 +396,11 @@ fun DashboardScreen(
             // High-Contrast Glossy Rainbow Sales Bar Graph (Weekly / Monthly toggle)
             item {
                 RainbowSalesChartCard(
-                    title = if (uiState.isDistributorOrAdmin) "Network Sales Pulse" else "Sales Overview",
+                    title = if (uiState.isDistributorOrAdmin) "Network Sales Pulse" else s.salesOverview,
                     weeklySeries = uiState.liveWeeklySales,
                     monthlySeries = uiState.liveMonthlySales,
+                    weeklyUnits = uiState.liveWeeklyUnits,
+                    monthlyUnits = uiState.liveMonthlyUnits,
                     valueFormatter = { PlatformUtils.formatInr(it.toDouble()) },
                     emptyMessage = "Sales graph populates automatically from live /orders.php entries",
                     modifier = Modifier
@@ -378,8 +439,8 @@ fun DashboardScreen(
             // Recent Customer Orders Header
             item {
                 ClaySectionHeader(
-                    title = "Recent Customer Orders",
-                    actionLabel = "Refresh",
+                    title = s.recentCustomerOrders,
+                    actionLabel = s.refresh,
                     onActionClick = onRefresh,
                     modifier = Modifier.padding(horizontal = 20.dp)
                 )
@@ -399,6 +460,7 @@ fun DashboardScreen(
                 }
             } else {
                 items(orders, key = { it.id }) { order ->
+                    val shortOrdId = PlatformUtils.shortNumericOrderId(order.orderNumber, order.id)
                     ExpandableOrderClayCard(
                         order = order,
                         baseUrl = uiState.session.baseUrl,
@@ -409,8 +471,8 @@ fun DashboardScreen(
                                 val ok = PlatformUtils.downloadFileToStorage(
                                     context = context,
                                     url = url,
-                                    fileName = "MagicLock_Order_${order.orderNumber}.pdf",
-                                    title = "Magic Lock Invoice ${order.orderNumber}",
+                                    fileName = "MagicLock_Order_$shortOrdId.pdf",
+                                    title = "Magic Lock Invoice #$shortOrdId",
                                     authToken = uiState.session.token
                                 )
                                 onToast(if (ok) "Downloading PDF to Downloads..." else "Opening PDF...")
@@ -421,7 +483,7 @@ fun DashboardScreen(
                         onSharePdf = { url ->
                             val msg = buildString {
                                 append("Magic Lock Order Confirmation\n")
-                                append("Order: ${order.orderNumber}\n")
+                                append("Order: #$shortOrdId\n")
                                 append("Product: ${order.productName}\n")
                                 append("Customer: ${order.customerName}\n")
                                 append("Amount: ${PlatformUtils.formatInr(order.amountCharged)} (${order.paymentMode})\n")
@@ -437,15 +499,15 @@ fun DashboardScreen(
                                     PlatformUtils.downloadAndSharePdf(
                                         context = context,
                                         pdfUrl = url,
-                                        fileName = "MagicLock_Order_${order.orderNumber}.pdf",
-                                        subject = "Magic Lock Invoice ${order.orderNumber}",
+                                        fileName = "MagicLock_Order_$shortOrdId.pdf",
+                                        subject = "Magic Lock Invoice #$shortOrdId",
                                         authToken = uiState.session.token,
                                         fallbackMessage = msg
                                     )
                                 } else {
                                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                         type = "text/plain"
-                                        putExtra(Intent.EXTRA_SUBJECT, "Magic Lock Invoice ${order.orderNumber}")
+                                        putExtra(Intent.EXTRA_SUBJECT, "Magic Lock Invoice #$shortOrdId")
                                         putExtra(Intent.EXTRA_TEXT, msg)
                                     }
                                     context.startActivity(Intent.createChooser(shareIntent, "Share Order Details"))
@@ -458,6 +520,8 @@ fun DashboardScreen(
                             .padding(horizontal = 20.dp)
                     )
                 }
+            }
+        }
             }
         }
     }
@@ -527,9 +591,9 @@ private fun KpiClayTile(
                                 .clip(ClayPillShape)
                                 .background(
                                     Brush.linearGradient(
-                                        0f to AccentDarkYellow,
-                                        0.54f to AccentLime,
-                                        1f to AccentNeon
+                                        0f to FieryOrange,
+                                        0.55f to FieryCrimson,
+                                        1f to FieryDarkRed
                                     )
                                 )
                         )
@@ -588,7 +652,7 @@ private fun ExpandableOrderClayCard(
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    text = "${order.orderNumber}  ·  ${order.sku.ifBlank { "QTY ${order.quantity}" }}",
+                    text = "#${PlatformUtils.shortNumericOrderId(order.orderNumber, order.id)}  ·  ${order.sku.ifBlank { "QTY ${order.quantity}" }}",
                     style = MonoCodeStyle,
                     color = palette.inkSecondary,
                     maxLines = 1,

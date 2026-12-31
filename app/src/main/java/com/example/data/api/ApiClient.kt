@@ -61,7 +61,16 @@ class ApiClient(
 
     private val authInterceptor = Interceptor { chain ->
         val original = chain.request()
-        val token = tokenProvider()
+        val urlStr = original.url.toString()
+        val action = original.url.queryParameter("action").orEmpty().lowercase()
+        val isPublicAuthAction = urlStr.contains("auth.php") &&
+            (action == "login" || action == "forgot_password" || action == "reset_password")
+        val isPublicEndpoint = urlStr.contains("products.php") ||
+            urlStr.contains("guest_warranty.php") ||
+            urlStr.contains("knowledge.php")
+        val skipAuth = isPublicAuthAction || isPublicEndpoint
+
+        val token = if (skipAuth) null else tokenProvider()
         val req = if (!token.isNullOrBlank()) {
             original.newBuilder()
                 .header("Authorization", "Bearer $token")
@@ -69,11 +78,12 @@ class ApiClient(
                 .build()
         } else {
             original.newBuilder()
+                .removeHeader("Authorization")
                 .header("Accept", "application/json")
                 .build()
         }
         val response = chain.proceed(req)
-        if (response.code == 401 && !token.isNullOrBlank()) {
+        if (!skipAuth && response.code == 401 && !token.isNullOrBlank()) {
             onUnauthorized()
         }
         response

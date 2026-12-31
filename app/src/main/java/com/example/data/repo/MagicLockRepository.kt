@@ -161,8 +161,10 @@ class MagicLockRepository(
         }.recoverCatching { throw IllegalStateException(extractError(it, "Unable to change password")) }
     }
 
-    suspend fun logout() {
-        runCatching { api().logout() }
+    suspend fun logout(preserveServerToken: Boolean = false) {
+        if (!preserveServerToken) {
+            runCatching { api().logout() }
+        }
         sessionStore.clearSession()
     }
 

@@ -39,6 +39,8 @@ import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -91,10 +93,10 @@ import androidx.compose.material.icons.rounded.MarkEmailRead
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import com.example.ui.components.ClayHeroShape
-import com.example.ui.theme.AccentDarkYellow
-import com.example.ui.theme.AccentLime
-import com.example.ui.theme.AccentNeon
-import com.example.ui.theme.AccentOnGradient
+import com.example.ui.i18n.AppLocale
+import com.example.ui.theme.BrandBrightTeal
+import com.example.ui.theme.BrandDeepTeal
+import com.example.ui.theme.BrandMutedTeal
 import com.example.ui.theme.BrandNavy
 import com.example.ui.theme.BrightNavyAccent
 import com.example.ui.theme.ClayTheme
@@ -137,10 +139,9 @@ fun NewOrderScreen(
         pdfUrl: String,
         pdfToken: String
     ) -> Unit,
-    onCreateOrder: (
-        product: ProductItem,
-        qty: Int,
-        amountCharged: Double,
+    onCreateMultiOrder: (
+        items: List<Pair<ProductItem, Int>>,
+        totalAmount: Double,
         name: String,
         phone: String,
         email: String,
@@ -160,11 +161,14 @@ fun NewOrderScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
     val navPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     var step by remember { mutableIntStateOf(1) }
+    var multiProductMode by remember { mutableStateOf(false) }
     var selectedProduct by remember(products) { mutableStateOf(products.firstOrNull()) }
     var quantity by remember { mutableIntStateOf(1) }
+    var selectedQuantities by remember { mutableStateOf<Map<Int, Int>>(emptyMap()) }
 
     // Step 2 KYC state
     var customerName by remember { mutableStateOf("") }
@@ -217,7 +221,19 @@ fun NewOrderScreen(
     val isKycStepValid = isNameValid && isPhoneValid && isAadhaarValid && isEmailValid &&
         isAddressValid && isCityValid && isPinValid && isStateValid
 
-    val computedDefaultTotal = (selectedProduct?.price ?: 0.0) * quantity
+    val selectedOrderItems: List<Pair<ProductItem, Int>> = remember(multiProductMode, selectedProduct, quantity, selectedQuantities, products) {
+        if (multiProductMode) {
+            products.mapNotNull { prod ->
+                val qty = selectedQuantities[prod.id] ?: 0
+                if (qty > 0) prod to qty else null
+            }
+        } else {
+            val single = selectedProduct
+            if (single != null) listOf(single to quantity) else emptyList()
+        }
+    }
+
+    val computedDefaultTotal = selectedOrderItems.sumOf { (prod, qty) -> prod.price * qty }
     val parsedCustomAmount = customAmountText.toDoubleOrNull()
     val effectiveAmount = parsedCustomAmount ?: computedDefaultTotal
     val isPaymentStepValid = (paymentMode == "Cash" || paymentMode == "UPI") && effectiveAmount > 0.0
@@ -340,14 +356,14 @@ fun NewOrderScreen(
                                     )
                                     .clip(CircleShape)
                                     .background(
-                                        Brush.linearGradient(listOf(AccentDarkYellow, AccentLime, AccentNeon))
+                                        Brush.linearGradient(listOf(BrandDeepTeal, BrandMutedTeal, BrandBrightTeal))
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Verified,
                                     contentDescription = "Order punched",
-                                    tint = AccentOnGradient,
+                                    tint = Color.White,
                                     modifier = Modifier.size(38.dp)
                                 )
                             }
@@ -377,12 +393,13 @@ fun NewOrderScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        val shortOrderId = PlatformUtils.shortNumericOrderId(done.orderNumber, done.orderId)
                         ClayCard(
                             elevation = 8.dp,
                             contentPadding = PaddingValues(14.dp),
                             onClick = {
-                                clipboardManager.setText(AnnotatedString(done.orderNumber))
-                                onToast("Order number copied")
+                                clipboardManager.setText(AnnotatedString(shortOrderId))
+                                onToast("Order ID #$shortOrderId copied")
                             },
                             modifier = Modifier.weight(1f)
                         ) {
@@ -392,21 +409,21 @@ fun NewOrderScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "ORDER NO.",
+                                    text = "ORDER ID",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.inkMuted,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Icon(
                                     imageVector = Icons.Rounded.ContentCopy,
-                                    contentDescription = "Copy order number",
+                                    contentDescription = "Copy order ID",
                                     tint = palette.accentPrimary,
                                     modifier = Modifier.size(14.dp)
                                 )
                             }
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = done.orderNumber,
+                                text = "#$shortOrderId",
                                 style = MonoCodeStyle,
                                 color = palette.inkPrimary,
                                 fontWeight = FontWeight.Bold,
@@ -470,8 +487,8 @@ fun NewOrderScreen(
                         ) {
                             ClayIconBadge(
                                 icon = Icons.Rounded.MarkEmailRead,
-                                backgroundColor = AccentLime,
-                                iconTint = AccentOnGradient,
+                                backgroundColor = BrandDeepTeal,
+                                iconTint = Color.White,
                                 size = 38.dp
                             )
                             Column(modifier = Modifier.weight(1f)) {
@@ -499,7 +516,14 @@ fun NewOrderScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(Modifier.height(8.dp))
-                        SummaryRow("Product", "${selectedProduct?.name.orEmpty()} × $quantity")
+                        if (selectedOrderItems.size > 1) {
+                            selectedOrderItems.forEach { (itemProd, itemQty) ->
+                                SummaryRow(itemProd.name, "× $itemQty (${PlatformUtils.formatInr(itemProd.price * itemQty)})")
+                            }
+                        } else {
+                            val only = selectedOrderItems.firstOrNull()
+                            SummaryRow("Product", "${only?.first?.name.orEmpty()} × ${only?.second ?: 1}")
+                        }
                         SummaryRow("Customer", customerName.trim())
                         SummaryRow("Mobile", phoneDigits)
                         SummaryRow("City / State", "$customerCity, $customerState")
@@ -604,6 +628,74 @@ fun NewOrderScreen(
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
+                                if (products.isNotEmpty()) {
+                                    item {
+                                        ClayCard(
+                                            elevation = 8.dp,
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            highlighted = multiProductMode,
+                                            onClick = {
+                                                val next = !multiProductMode
+                                                multiProductMode = next
+                                                if (next && selectedQuantities.isEmpty() && selectedProduct != null) {
+                                                    selectedQuantities = mapOf(selectedProduct!!.id to quantity)
+                                                } else if (!next && selectedOrderItems.isNotEmpty()) {
+                                                    selectedProduct = selectedOrderItems.first().first
+                                                    quantity = selectedOrderItems.first().second
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            testTag = "multi_product_checkbox_card"
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Checkbox(
+                                                        checked = multiProductMode,
+                                                        onCheckedChange = { next ->
+                                                            multiProductMode = next
+                                                            if (next && selectedQuantities.isEmpty() && selectedProduct != null) {
+                                                                selectedQuantities = mapOf(selectedProduct!!.id to quantity)
+                                                            } else if (!next && selectedOrderItems.isNotEmpty()) {
+                                                                selectedProduct = selectedOrderItems.first().first
+                                                                quantity = selectedOrderItems.first().second
+                                                            }
+                                                        },
+                                                        colors = CheckboxDefaults.colors(
+                                                            checkedColor = BrandDeepTeal,
+                                                            checkmarkColor = Color.White,
+                                                            uncheckedColor = palette.inkSecondary
+                                                        ),
+                                                        modifier = Modifier.testTag("add_multiple_products_checkbox")
+                                                    )
+                                                    Column {
+                                                        Text(
+                                                            text = s.addMultipleProducts,
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            color = palette.inkPrimary,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                        Text(
+                                                            text = if (multiProductMode) {
+                                                                "${selectedOrderItems.size} selected · ${PlatformUtils.formatInr(computedDefaultTotal)}"
+                                                            } else {
+                                                                "Punch multiple products in one order"
+                                                            },
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = palette.accentTeal
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 if (products.isEmpty()) {
                                     item {
                                         ClayEmptyStateCard(
@@ -616,25 +708,62 @@ fun NewOrderScreen(
                                     }
                                 } else {
                                     items(products, key = { it.id }) { product ->
-                                        val isSelected = selectedProduct?.id == product.id
+                                        val isSelected = if (multiProductMode) {
+                                            (selectedQuantities[product.id] ?: 0) > 0
+                                        } else {
+                                            selectedProduct?.id == product.id
+                                        }
+                                        val currentQty = if (multiProductMode) {
+                                            selectedQuantities[product.id] ?: 1
+                                        } else {
+                                            if (isSelected) quantity else 1
+                                        }
                                         ProductSelectClayCard(
                                             product = product,
                                             isSelected = isSelected,
-                                            quantity = if (isSelected) quantity else 1,
+                                            quantity = currentQty,
                                             onSelect = {
-                                                selectedProduct = product
-                                                quantity = 1
-                                                customAmountText = product.price.toLong().toString()
+                                                if (multiProductMode) {
+                                                    val updated = selectedQuantities.toMutableMap()
+                                                    if (updated.containsKey(product.id)) {
+                                                        updated.remove(product.id)
+                                                    } else {
+                                                        updated[product.id] = 1
+                                                    }
+                                                    selectedQuantities = updated
+                                                    val sum = products.sumOf { p -> (updated[p.id] ?: 0) * p.price }
+                                                    customAmountText = if (sum > 0.0) sum.toLong().toString() else ""
+                                                } else {
+                                                    selectedProduct = product
+                                                    quantity = 1
+                                                    customAmountText = product.price.toLong().toString()
+                                                }
                                             },
                                             onDecreaseQty = {
-                                                if (quantity > 1) {
+                                                if (multiProductMode) {
+                                                    val curr = selectedQuantities[product.id] ?: 1
+                                                    val updated = selectedQuantities.toMutableMap()
+                                                    if (curr > 1) updated[product.id] = curr - 1 else updated.remove(product.id)
+                                                    selectedQuantities = updated
+                                                    val sum = products.sumOf { p -> (updated[p.id] ?: 0) * p.price }
+                                                    customAmountText = if (sum > 0.0) sum.toLong().toString() else ""
+                                                } else if (quantity > 1) {
                                                     quantity--
                                                     customAmountText = (product.price * quantity).toLong().toString()
                                                 }
                                             },
                                             onIncreaseQty = {
-                                                quantity++
-                                                customAmountText = (product.price * quantity).toLong().toString()
+                                                if (multiProductMode) {
+                                                    val curr = selectedQuantities[product.id] ?: 0
+                                                    val updated = selectedQuantities.toMutableMap()
+                                                    updated[product.id] = curr + 1
+                                                    selectedQuantities = updated
+                                                    val sum = products.sumOf { p -> (updated[p.id] ?: 0) * p.price }
+                                                    customAmountText = sum.toLong().toString()
+                                                } else {
+                                                    quantity++
+                                                    customAmountText = (product.price * quantity).toLong().toString()
+                                                }
                                             }
                                         )
                                     }
@@ -656,11 +785,11 @@ fun NewOrderScreen(
                                         .padding(top = 14.dp, bottom = navPad + 16.dp)
                                 ) {
                                     ClayPrimaryButton(
-                                        text = "Continue to next step",
-                                        enabled = selectedProduct != null,
+                                        text = s.continueNextStep,
+                                        enabled = selectedOrderItems.isNotEmpty(),
                                         onClick = {
-                                            if (customAmountText.isBlank() && selectedProduct != null) {
-                                                customAmountText = (selectedProduct!!.price * quantity).toLong().toString()
+                                            if (computedDefaultTotal > 0.0) {
+                                                customAmountText = computedDefaultTotal.toLong().toString()
                                             }
                                             step = 2
                                         },
@@ -940,8 +1069,15 @@ fun NewOrderScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(Modifier.height(12.dp))
-                                SummaryRow("Product", "${prod?.name ?: ""} × $quantity")
-                                SummaryRow("SKU", prod?.sku ?: "—")
+                                if (selectedOrderItems.size > 1) {
+                                    selectedOrderItems.forEach { (itemProd, itemQty) ->
+                                        SummaryRow("${itemProd.name} (${itemProd.sku})", "× $itemQty")
+                                    }
+                                } else {
+                                    val only = selectedOrderItems.firstOrNull()
+                                    SummaryRow("Product", "${only?.first?.name ?: ""} × ${only?.second ?: 1}")
+                                    SummaryRow("SKU", only?.first?.sku ?: "—")
+                                }
                                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = palette.divider)
                                 SummaryRow("Customer", customerName.trim())
                                 SummaryRow("Phone", phoneDigits)
@@ -999,12 +1135,12 @@ fun NewOrderScreen(
                                 ClayPrimaryButton(
                                     text = "Confirm & Punch Order",
                                     isLoading = isLoading,
-                                    enabled = !isLoading && prod != null && isKycStepValid && isPaymentStepValid,
+                                    enabled = !isLoading && selectedOrderItems.isNotEmpty() && isKycStepValid && isPaymentStepValid,
                                     onClick = {
-                                        if (prod != null) {
+                                        if (selectedOrderItems.isNotEmpty()) {
                                             onClearError()
-                                            onCreateOrder(
-                                                prod, quantity, effectiveAmount,
+                                            onCreateMultiOrder(
+                                                selectedOrderItems, effectiveAmount,
                                                 customerName, phoneDigits, emailTrimmed,
                                                 customerAddress, customerCity, pinDigits, customerState, aadhaarDigits,
                                                 paymentMode, paymentStatus, paymentRef, serialNumber, notes
@@ -1103,14 +1239,14 @@ private fun ProductSelectClayCard(
                         modifier = Modifier
                             .size(26.dp)
                             .clip(CircleShape)
-                            .background(if (isSelected) AccentLime else palette.inputSurface),
+                            .background(if (isSelected) BrandDeepTeal else palette.inputSurface),
                         contentAlignment = Alignment.Center
                     ) {
                         if (isSelected) {
                             Icon(
                                 imageVector = Icons.Rounded.CheckCircle,
                                 contentDescription = "Selected",
-                                tint = AccentOnGradient,
+                                tint = Color.White,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -1242,8 +1378,8 @@ private fun PaymentModeClayCard(
         ) {
             ClayIconBadge(
                 icon = icon,
-                backgroundColor = if (selected) AccentLime else palette.inputSurface,
-                iconTint = if (selected) AccentOnGradient else palette.inkSecondary,
+                backgroundColor = if (selected) BrandDeepTeal else palette.inputSurface,
+                iconTint = if (selected) Color.White else palette.inkSecondary,
                 size = 38.dp
             )
             if (selected) {

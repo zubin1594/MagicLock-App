@@ -169,6 +169,44 @@ data class MainUiState(
                     pair.first to (if (f.isFinite() && f >= 0f) f else 0f)
                 }
         }
+
+    val liveWeeklyUnits: List<Int>
+        get() {
+            val currentOrders = scopedOrders
+            if (currentOrders.isEmpty()) return emptyList()
+            val inputFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val dayFmt = SimpleDateFormat("EEE", Locale.US)
+            val counts = linkedMapOf(
+                "Mon" to 0, "Tue" to 0, "Wed" to 0, "Thu" to 0,
+                "Fri" to 0, "Sat" to 0, "Sun" to 0
+            )
+            currentOrders.forEach { order ->
+                val rawDate = order.orderDate.trim()
+                val day = runCatching {
+                    if (rawDate.length >= 10) {
+                        inputFmt.parse(rawDate.take(10))?.let { dayFmt.format(it) } ?: "Mon"
+                    } else "Mon"
+                }.getOrDefault("Mon")
+                counts[day] = (counts[day] ?: 0) + order.quantity.coerceAtLeast(1)
+            }
+            return counts.values.toList()
+        }
+
+    val liveMonthlyUnits: List<Int>
+        get() {
+            val currentOrders = scopedOrders
+            if (currentOrders.isEmpty()) return emptyList()
+            val buckets = linkedMapOf<String, Int>()
+            currentOrders.forEach { order ->
+                val rawDate = order.orderDate.trim()
+                val sortKey = if (rawDate.length >= 7) rawDate.take(7) else "0000-00"
+                buckets[sortKey] = (buckets[sortKey] ?: 0) + order.quantity.coerceAtLeast(1)
+            }
+            return buckets.entries
+                .sortedBy { it.key }
+                .takeLast(7)
+                .map { it.value }
+        }
 }
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -258,8 +296,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleDarkMode(enabled: Boolean) {
+        _uiState.update { it.copy(session = it.session.copy(isDarkMode = enabled)) }
         viewModelScope.launch {
             sessionStore.setDarkMode(enabled)
+        }
+    }
+
+    fun setAppLanguage(langCode: String) {
+        val safe = if (langCode == "hi") "hi" else "en"
+        val matchingAi = SUPPORTED_AI_LANGUAGES.firstOrNull { it.code == safe }
+        _uiState.update { state ->
+            state.copy(
+                session = state.session.copy(appLanguage = safe),
+                selectedAiLanguage = matchingAi ?: state.selectedAiLanguage
+            )
+        }
+        viewModelScope.launch {
+            sessionStore.setAppLanguage(safe)
         }
     }
 
@@ -301,6 +354,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (ok) {
             if (_uiState.value.isAuthenticated) {
                 unlockApp()
+            } else if (session.hasQuickAuthCredentials) {
+                unlockedThisLaunch = true
+                viewModelScope.launch {
+                    val restored = sessionStore.restoreSessionFromQuickAuth()
+                    if (restored) {
+                        _uiState.update {
+                            it.copy(
+                                isAppLocked = false,
+                                forcePasswordLogin = false,
+                                authError = null,
+                                session = it.session.copy(
+                                    token = it.session.quickAuthToken,
+                                    expiresAt = it.session.quickAuthExpiresAt,
+                                    user = it.session.quickAuthUser
+                                )
+                            )
+                        }
+                        refreshAllData()
+                    } else {
+                        _uiState.update {
+                            it.copy(toastMessage = "Passcode verified. Sign in with Email & Password once to start a new session.")
+                        }
+                    }
+                }
             } else {
                 _uiState.update {
                     it.copy(toastMessage = "Passcode verified. Sign in with Email & Password once to start a new session.")
@@ -315,14 +392,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun returnToAppLock() {
-        if (_uiState.value.isAuthenticated && _uiState.value.session.hasAppLockConfigured) {
+        val s = _uiState.value.session
+        if ((_uiState.value.isAuthenticated || s.hasQuickAuthCredentials) && s.hasAppLockConfigured) {
             _uiState.update { it.copy(forcePasswordLogin = false, isAppLocked = true, authError = null) }
         }
     }
 
     fun handleBiometricUnlockedFromLogin() {
+        val session = _uiState.value.session
         if (_uiState.value.isAuthenticated) {
             unlockApp()
+        } else if (session.hasQuickAuthCredentials) {
+            unlockedThisLaunch = true
+            viewModelScope.launch {
+                val restored = sessionStore.restoreSessionFromQuickAuth()
+                if (restored) {
+                    _uiState.update {
+                        it.copy(
+                            isAppLocked = false,
+                            forcePasswordLogin = false,
+                            authError = null,
+                            session = it.session.copy(
+                                token = it.session.quickAuthToken,
+                                expiresAt = it.session.quickAuthExpiresAt,
+                                user = it.session.quickAuthUser
+                            )
+                        )
+                    }
+                    refreshAllData()
+                } else {
+                    _uiState.update {
+                        it.copy(toastMessage = "Biometrics verified. Sign in with Email & Password once to start a new session.")
+                    }
+                }
+            }
         } else {
             _uiState.update {
                 it.copy(toastMessage = "Biometrics verified. Sign in with Email & Password once to start a new session.")
@@ -601,12 +704,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             )
             res.onSuccess { created ->
+                val shortOrd = PlatformUtils.shortNumericOrderId(created.orderNumber, created.orderId)
                 _uiState.update {
                     it.copy(
                         isLoading = false,
                         orderSubmitError = null,
                         lastCreatedOrder = created,
-                        toastMessage = "Order ${created.orderNumber} punched · PDF emailed to ${customerEmail.trim()}"
+                        toastMessage = "Order #$shortOrd punched · PDF emailed to ${customerEmail.trim()}"
                     )
                 }
                 // Fire automated email PDF delivery endpoint in background
@@ -628,6 +732,147 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 onComplete(created)
             }.onFailure { err ->
                 val msg = err.message ?: "Order submission failed. Please verify connection and retry."
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        orderSubmitError = msg,
+                        toastMessage = msg
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Supports punching one or multiple selected products in a single order wizard flow.
+     * Allocates totalAmount proportionally across line items (last item absorbs rounding diff).
+     */
+    fun submitMultiProductOrder(
+        items: List<Pair<ProductItem, Int>>,
+        totalAmount: Double,
+        customerName: String,
+        customerPhone: String,
+        customerEmail: String,
+        customerAddress: String,
+        customerCity: String,
+        customerPin: String,
+        customerState: String,
+        customerAadhaar: String,
+        paymentMode: String,
+        paymentStatus: String,
+        paymentRef: String,
+        serialNumber: String,
+        notes: String,
+        onComplete: (CreateOrderResponse) -> Unit
+    ) {
+        if (items.isEmpty()) return
+        if (items.size == 1) {
+            val (prod, qty) = items.first()
+            submitOrder(
+                product = prod,
+                quantity = qty,
+                amountCharged = totalAmount,
+                customerName = customerName,
+                customerPhone = customerPhone,
+                customerEmail = customerEmail,
+                customerAddress = customerAddress,
+                customerCity = customerCity,
+                customerPin = customerPin,
+                customerState = customerState,
+                customerAadhaar = customerAadhaar,
+                paymentMode = paymentMode,
+                paymentStatus = paymentStatus,
+                paymentRef = paymentRef,
+                serialNumber = serialNumber,
+                notes = notes,
+                onComplete = onComplete
+            )
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, orderSubmitError = null) }
+            launch { syncPreciseGpsAutomatically("OrderPunch") }
+
+            val catalogSum = items.sumOf { (p, q) -> p.price * q }.takeIf { it > 0.0 } ?: 1.0
+            var allocated = 0.0
+            val createdList = mutableListOf<CreateOrderResponse>()
+            var failureMessage: String? = null
+
+            items.forEachIndexed { idx, (product, qty) ->
+                val isLast = idx == items.lastIndex
+                val lineAmount = if (isLast) {
+                    (totalAmount - allocated).coerceAtLeast(1.0)
+                } else {
+                    val share = Math.round((totalAmount * ((product.price * qty) / catalogSum))).toDouble()
+                        .coerceAtLeast(1.0)
+                    allocated += share
+                    share
+                }
+                val itemNote = buildString {
+                    if (notes.isNotBlank()) append(notes.trim()).append(" · ")
+                    append("Multi-item ${idx + 1}/${items.size}")
+                }
+                val res = repository.createOrder(
+                    CreateOrderRequest(
+                        productId = product.id,
+                        quantity = qty,
+                        customerName = customerName.trim(),
+                        customerPhone = customerPhone.trim(),
+                        customerEmail = customerEmail.trim(),
+                        customerAddress = customerAddress.trim(),
+                        customerCity = customerCity.trim(),
+                        customerPin = customerPin.trim(),
+                        customerState = customerState.trim(),
+                        customerAadhaar = customerAadhaar.trim(),
+                        unitPrice = product.price,
+                        amountCharged = lineAmount,
+                        paymentMode = paymentMode,
+                        paymentStatus = paymentStatus,
+                        paymentRef = paymentRef.trim(),
+                        serialNumber = serialNumber.trim(),
+                        notes = itemNote
+                    )
+                )
+                res.onSuccess { created ->
+                    createdList.add(created)
+                    val resolvedPdf = ApiConfig.insurancePdfUrl(created.pdfUrl, created.pdfToken, _uiState.value.session.baseUrl)
+                    if (PlatformUtils.isValidEmail(customerEmail)) {
+                        launch {
+                            repository.sendEmailPdf(
+                                orderId = created.orderId,
+                                orderNumber = created.orderNumber,
+                                policyNumber = created.policyNumber,
+                                customerEmail = customerEmail.trim(),
+                                pdfUrl = resolvedPdf,
+                                pdfToken = created.pdfToken,
+                                documentType = "invoice_and_insurance"
+                            )
+                        }
+                    }
+                }.onFailure { err ->
+                    if (failureMessage == null) {
+                        failureMessage = err.message ?: "Failed to punch ${product.name}."
+                    }
+                }
+            }
+
+            if (createdList.isNotEmpty()) {
+                val primary = createdList.first()
+                val shortOrd = PlatformUtils.shortNumericOrderId(primary.orderNumber, primary.orderId)
+                val partialNote = if (failureMessage != null) " (${createdList.size}/${items.size} punched)" else " (${createdList.size} items)"
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        orderSubmitError = failureMessage,
+                        lastCreatedOrder = primary,
+                        toastMessage = "Order #$shortOrd punched$partialNote · PDF emailed to ${customerEmail.trim()}"
+                    )
+                }
+                refreshAllData(syncGps = false)
+                onComplete(primary)
+            } else {
+                val msg = failureMessage ?: "Order submission failed. Please verify connection and retry."
                 _uiState.update {
                     it.copy(
                         isLoading = false,
@@ -989,17 +1234,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 query = query,
                 langCode = lang.code
             )
+            var finalText = reply.text
+            var finalSources: List<KnowledgeItem> = emptyList()
+            var statusNote: String? = null
+
+            if (reply.isError && reply.isHighVolume) {
+                val kbRes = runCatching { repository.searchKnowledge(query, lang.code) }.getOrDefault(emptyList())
+                if (kbRes.isNotEmpty()) {
+                    val top = kbRes.first()
+                    finalText = "${top.title}\n\n${top.answer}".trim()
+                    finalSources = kbRes.take(3)
+                    statusNote = "AI busy — answered from Magic Lock Knowledge Base"
+                } else {
+                    finalText = if (_uiState.value.session.appLanguage == "hi") {
+                        "सुरक्षा AI पर अभी बहुत अधिक ट्रैफ़िक है। कृपया कुछ सेकंड बाद दोबारा प्रयास करें।"
+                    } else {
+                        "Ask Suraksha!!! is experiencing high volume right now. We retried automatically—please tap send again in a few seconds."
+                    }
+                    statusNote = "High volume · please retry shortly"
+                }
+            }
+
             _uiState.update { state ->
                 state.copy(
                     isAiThinking = false,
                     chatMessages = state.chatMessages.map { msg ->
                         if (msg.id == aiMsgId) {
                             msg.copy(
-                                text = reply.text,
-                                sources = emptyList(),
+                                text = finalText,
+                                sources = finalSources,
                                 isLoading = false,
-                                statusNote = null,
-                                autoSpeak = viaVoice
+                                statusNote = statusNote,
+                                autoSpeak = viaVoice && (!reply.isError || finalSources.isNotEmpty())
                             )
                         } else msg
                     }
@@ -1020,8 +1286,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun logout() {
         unlockedThisLaunch = false
+        val keepQuickAuthToken = _uiState.value.session.hasAppLockConfigured &&
+            _uiState.value.session.hasQuickAuthCredentials
         viewModelScope.launch {
-            repository.logout()
+            repository.logout(preserveServerToken = keepQuickAuthToken)
             _uiState.update {
                 it.copy(
                     isGuestMode = false,

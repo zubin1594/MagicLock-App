@@ -70,6 +70,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -92,6 +93,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
@@ -108,6 +111,9 @@ import com.example.ui.components.ClayPillShape
 import com.example.ui.components.ClayPrimaryButton
 import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.MagicLockLogoTile
+import com.example.ui.i18n.AppLocale
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.appStringsFor
 import com.example.ui.screens.AiAssistantScreen
 import com.example.ui.screens.AlertsCenterScreen
 import com.example.ui.screens.AppLockScreen
@@ -125,15 +131,14 @@ import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.SocialOnboardingGateDialog
 import com.example.ui.screens.TelecallerCrmScreen
 import com.example.ui.state.MainViewModel
-import com.example.ui.theme.AccentDarkYellow
-import com.example.ui.theme.AccentLime
-import com.example.ui.theme.AccentNeon
-import com.example.ui.theme.AccentOnGradient
+import com.example.ui.theme.BrandBrightTeal
+import com.example.ui.theme.BrandDeepTeal
+import com.example.ui.theme.BrandMutedTeal
 import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.MagicLockTheme
 
-private enum class DealerTab { HOME, REPORTS, SURAKSHA, PROFILE }
-private enum class TelecallerTab { LEADS, FOLLOWUPS, SURAKSHA, PROFILE }
+private enum class DealerTab { HOME, REPORTS, PROFILE }
+private enum class TelecallerTab { LEADS, FOLLOWUPS, PROFILE }
 
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -148,8 +153,11 @@ class MainActivity : FragmentActivity() {
 @Composable
 private fun MagicLockAppEntry(viewModel: MainViewModel = viewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    MagicLockTheme(darkTheme = uiState.isDarkMode) {
-        MagicLockRootApp(viewModel = viewModel)
+    val strings = remember(uiState.session.appLanguage) { appStringsFor(uiState.session.appLanguage) }
+    CompositionLocalProvider(LocalAppStrings provides strings) {
+        MagicLockTheme(darkTheme = uiState.isDarkMode) {
+            MagicLockRootApp(viewModel = viewModel)
+        }
     }
 }
 
@@ -157,6 +165,7 @@ private fun MagicLockAppEntry(viewModel: MainViewModel = viewModel()) {
 private fun MagicLockRootApp(viewModel: MainViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -169,6 +178,7 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
     var showEditProfileScreen by remember { mutableStateOf(false) }
     var showQuickActions by remember { mutableStateOf(false) }
     var showNewOrderScreen by remember { mutableStateOf(false) }
+    var showAskSurakshaPopup by remember { mutableStateOf(false) }
     var renewTargetOrder by remember { mutableStateOf<OrderItem?>(null) }
     var showRenewSheet by remember { mutableStateOf(false) }
 
@@ -241,7 +251,7 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(20.dp))
-                    CircularProgressIndicator(color = AccentNeon, strokeWidth = 3.dp)
+                    CircularProgressIndicator(color = BrandBrightTeal, strokeWidth = 3.dp)
                 }
             }
 
@@ -266,7 +276,7 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                     onToggleDarkMode = { viewModel.toggleDarkMode(it) },
                     isBiometricEnabled = uiState.session.isBiometricEnabled,
                     isPasscodeEnabled = uiState.session.isPasscodeEnabled,
-                    hasActiveSessionForQuickUnlock = uiState.isAuthenticated && uiState.session.hasAppLockConfigured,
+                    hasActiveSessionForQuickUnlock = (uiState.isAuthenticated || uiState.session.hasQuickAuthCredentials) && uiState.session.hasAppLockConfigured,
                     onBiometricUnlocked = { viewModel.handleBiometricUnlockedFromLogin() },
                     onOpenPasscodeLogin = { viewModel.returnToAppLock() },
                     onVerifyPasscode = { pin -> viewModel.verifyPasscode(pin) },
@@ -323,13 +333,17 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                             if (isTelecaller) {
                                 TelecallerNavigationRail(
                                     activeTab = telecallerTab,
+                                    isSurakshaOpen = showAskSurakshaPopup,
                                     onSelect = { telecallerTab = it },
+                                    onSurakshaClick = { showAskSurakshaPopup = true },
                                     onPlusClick = { showQuickActions = true }
                                 )
                             } else {
                                 DealerNavigationRail(
                                     activeTab = dealerTab,
+                                    isSurakshaOpen = showAskSurakshaPopup,
                                     onSelect = { dealerTab = it },
+                                    onSurakshaClick = { showAskSurakshaPopup = true },
                                     onPlusClick = { showQuickActions = true }
                                 )
                             }
@@ -381,9 +395,9 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                                 documentType = "invoice_and_insurance"
                                             )
                                         },
-                                        onCreateOrder = { prod, qty, amt, name, phone, email, addr, city, pin, state, aadhaar, mode, status, ref, serial, notes, done ->
-                                            viewModel.submitOrder(
-                                                prod, qty, amt, name, phone, email, addr, city, pin, state, aadhaar,
+                                        onCreateMultiOrder = { items, totalAmt, name, phone, email, addr, city, pin, state, aadhaar, mode, status, ref, serial, notes, done ->
+                                            viewModel.submitMultiProductOrder(
+                                                items, totalAmt, name, phone, email, addr, city, pin, state, aadhaar,
                                                 mode, status, ref, serial, notes, done
                                             )
                                         }
@@ -428,14 +442,6 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                                 viewModel.updateLeadDetails(id, st, next, notes, done)
                                             }
                                         )
-                                        TelecallerTab.SURAKSHA -> AiAssistantScreen(
-                                            uiState = uiState,
-                                            onOpenAlerts = { showAlerts = true },
-                                            onSendMessage = { q, viaVoice -> viewModel.sendAiMessage(q, viaVoice) },
-                                            onConsumeAutoSpeak = { viewModel.consumeAutoSpeak(it) },
-                                            onSelectLanguage = { viewModel.selectAiLanguage(it) },
-                                            onToast = { viewModel.showToast(it) }
-                                        )
                                         TelecallerTab.PROFILE -> ProfileScreen(
                                             uiState = uiState,
                                             onOpenAlerts = { showAlerts = true },
@@ -445,6 +451,7 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                             },
                                             onOpenEditProfile = { showEditProfileScreen = true },
                                             onToggleDarkMode = { viewModel.toggleDarkMode(it) },
+                                            onSelectAppLanguage = { viewModel.setAppLanguage(it) },
                                             onToggleBiometric = { viewModel.setBiometricEnabled(it) },
                                             onEnablePasscode = { viewModel.enablePasscode(it) },
                                             onDisablePasscode = { viewModel.disablePasscode() },
@@ -496,14 +503,6 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                             },
                                             onToast = { viewModel.showToast(it) }
                                         )
-                                        DealerTab.SURAKSHA -> AiAssistantScreen(
-                                            uiState = uiState,
-                                            onOpenAlerts = { showAlerts = true },
-                                            onSendMessage = { q, viaVoice -> viewModel.sendAiMessage(q, viaVoice) },
-                                            onConsumeAutoSpeak = { viewModel.consumeAutoSpeak(it) },
-                                            onSelectLanguage = { viewModel.selectAiLanguage(it) },
-                                            onToast = { viewModel.showToast(it) }
-                                        )
                                         DealerTab.PROFILE -> ProfileScreen(
                                             uiState = uiState,
                                             onOpenAlerts = { showAlerts = true },
@@ -513,6 +512,7 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                             },
                                             onOpenEditProfile = { showEditProfileScreen = true },
                                             onToggleDarkMode = { viewModel.toggleDarkMode(it) },
+                                            onSelectAppLanguage = { viewModel.setAppLanguage(it) },
                                             onToggleBiometric = { viewModel.setBiometricEnabled(it) },
                                             onEnablePasscode = { viewModel.enablePasscode(it) },
                                             onDisablePasscode = { viewModel.disablePasscode() },
@@ -535,18 +535,17 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                         TelecallerTab.LEADS -> 0
                                         TelecallerTab.FOLLOWUPS -> 1
                                         TelecallerTab.PROFILE -> 2
-                                        TelecallerTab.SURAKSHA -> -1
                                     }
                                     FloatingPillWithDualFabs(
                                         activeTabIndex = activeIndex,
                                         tabCount = 3,
-                                        isSurakshaSelected = telecallerTab == TelecallerTab.SURAKSHA,
-                                        onSurakshaClick = { telecallerTab = TelecallerTab.SURAKSHA },
+                                        isSurakshaSelected = showAskSurakshaPopup,
+                                        onSurakshaClick = { showAskSurakshaPopup = true },
                                         onPlusClick = { showQuickActions = true },
                                         modifier = Modifier.align(Alignment.BottomCenter)
                                     ) {
                                         ClayNavItem(
-                                            label = "Leads",
+                                            label = s.navLeads,
                                             icon = Icons.Rounded.Groups,
                                             selected = telecallerTab == TelecallerTab.LEADS,
                                             tag = "nav_leads",
@@ -554,7 +553,7 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                             modifier = Modifier.weight(1f)
                                         )
                                         ClayNavItem(
-                                            label = "Follow-ups",
+                                            label = s.navFollowUps,
                                             icon = Icons.Rounded.Schedule,
                                             selected = telecallerTab == TelecallerTab.FOLLOWUPS,
                                             tag = "nav_followups",
@@ -562,7 +561,7 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                             modifier = Modifier.weight(1f)
                                         )
                                         ClayNavItem(
-                                            label = "Profile",
+                                            label = s.navProfile,
                                             icon = Icons.Rounded.Person,
                                             selected = telecallerTab == TelecallerTab.PROFILE,
                                             tag = "nav_profile",
@@ -575,18 +574,17 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                         DealerTab.HOME -> 0
                                         DealerTab.REPORTS -> 1
                                         DealerTab.PROFILE -> 2
-                                        DealerTab.SURAKSHA -> -1
                                     }
                                     FloatingPillWithDualFabs(
                                         activeTabIndex = activeIndex,
                                         tabCount = 3,
-                                        isSurakshaSelected = dealerTab == DealerTab.SURAKSHA,
-                                        onSurakshaClick = { dealerTab = DealerTab.SURAKSHA },
+                                        isSurakshaSelected = showAskSurakshaPopup,
+                                        onSurakshaClick = { showAskSurakshaPopup = true },
                                         onPlusClick = { showQuickActions = true },
                                         modifier = Modifier.align(Alignment.BottomCenter)
                                     ) {
                                         ClayNavItem(
-                                            label = "Home",
+                                            label = s.navHome,
                                             icon = Icons.Rounded.Home,
                                             selected = dealerTab == DealerTab.HOME,
                                             tag = "nav_home",
@@ -594,7 +592,7 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                             modifier = Modifier.weight(1f)
                                         )
                                         ClayNavItem(
-                                            label = "Reports",
+                                            label = s.navReports,
                                             icon = Icons.Rounded.Assessment,
                                             selected = dealerTab == DealerTab.REPORTS,
                                             tag = "nav_reports",
@@ -605,7 +603,7 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                             modifier = Modifier.weight(1f)
                                         )
                                         ClayNavItem(
-                                            label = "Profile",
+                                            label = s.navProfile,
                                             icon = Icons.Rounded.Person,
                                             selected = dealerTab == DealerTab.PROFILE,
                                             tag = "nav_profile",
@@ -649,6 +647,27 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                             }
                         }
                     )
+                }
+
+                // Animated Floating Popup Modal for Ask Suraksha!!! AI
+                if (showAskSurakshaPopup) {
+                    AskSurakshaPopupDialog(
+                        onDismiss = { showAskSurakshaPopup = false }
+                    ) {
+                        AiAssistantScreen(
+                            uiState = uiState,
+                            isPopup = true,
+                            onClose = { showAskSurakshaPopup = false },
+                            onOpenAlerts = {
+                                showAskSurakshaPopup = false
+                                showAlerts = true
+                            },
+                            onSendMessage = { q, viaVoice -> viewModel.sendAiMessage(q, viaVoice) },
+                            onConsumeAutoSpeak = { viewModel.consumeAutoSpeak(it) },
+                            onSelectLanguage = { viewModel.selectAiLanguage(it) },
+                            onToast = { viewModel.showToast(it) }
+                        )
+                    }
                 }
 
                 if (showRenewSheet) {
@@ -748,10 +767,11 @@ private fun FloatingPillWithDualFabs(
         label = "askSurakshaBob"
     )
 
+    val s = AppLocale.strings
     val accentBrush = Brush.linearGradient(
-        0f to AccentDarkYellow,
-        0.54f to AccentLime,
-        1f to AccentNeon
+        0f to BrandDeepTeal,
+        0.55f to BrandMutedTeal,
+        1f to BrandBrightTeal
     )
 
     Box(
@@ -778,15 +798,15 @@ private fun FloatingPillWithDualFabs(
                             spotColor = palette.accentGlow
                         )
                         .clip(ClayPillShape)
-                        .background(accentBrush)
+                        .background(BrandDeepTeal)
                         .clickable(onClick = onSurakshaClick)
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                         .testTag("ask_suraksha_tooltip")
                 ) {
                     Text(
-                        text = "Ask Suraksha!!!",
+                        text = s.askSurakshaTitle,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        color = AccentOnGradient,
+                        color = Color.White,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1
                     )
@@ -832,8 +852,8 @@ private fun FloatingPillWithDualFabs(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = "Ask Suraksha!!!",
-                        tint = if (isSurakshaSelected) AccentOnGradient else palette.accentPrimary,
+                        contentDescription = s.askSurakshaTitle,
+                        tint = if (isSurakshaSelected) Color.White else palette.accentPrimary,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -934,7 +954,7 @@ private fun FloatingPillWithDualFabs(
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = "Quick actions menu",
-                        tint = AccentOnGradient,
+                        tint = Color.White,
                         modifier = Modifier.size(28.dp)
                     )
                 }
@@ -1018,7 +1038,7 @@ private fun ClayNavItem(
 ) {
     val palette = ClayTheme.colors
     val tint by animateColorAsState(
-        targetValue = if (selected) AccentOnGradient else palette.inkSecondary,
+        targetValue = if (selected) Color.White else palette.inkSecondary,
         animationSpec = tween(durationMillis = 220),
         label = "navItemTint"
     )
@@ -1058,12 +1078,94 @@ private fun ClayNavItem(
 }
 
 @Composable
+private fun AskSurakshaPopupDialog(
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val palette = ClayTheme.colors
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+
+    val scale by animateFloatAsState(
+        targetValue = if (entered) 1f else 0.88f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "askSurakshaPopupScale"
+    )
+    val alpha by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = tween(durationMillis = 200),
+        label = "askSurakshaPopupAlpha"
+    )
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = if (palette.isDark) 0.68f else 0.45f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                )
+                .padding(horizontal = 14.dp, vertical = 28.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 560.dp)
+                    .fillMaxHeight(0.86f)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        this.alpha = alpha
+                    }
+                    .shadow(
+                        elevation = 24.dp,
+                        shape = RoundedCornerShape(28.dp),
+                        ambientColor = palette.accentGlow,
+                        spotColor = palette.accentGlow
+                    )
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(palette.canvas)
+                    .border(
+                        width = 1.dp,
+                        color = BrandBrightTeal.copy(alpha = 0.35f),
+                        shape = RoundedCornerShape(28.dp)
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+                    .testTag("ask_suraksha_popup_dialog")
+            ) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
 private fun DealerNavigationRail(
     activeTab: DealerTab,
+    isSurakshaOpen: Boolean,
     onSelect: (DealerTab) -> Unit,
+    onSurakshaClick: () -> Unit,
     onPlusClick: () -> Unit
 ) {
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
     NavigationRail(
         containerColor = palette.surfaceSheet,
         header = {
@@ -1073,35 +1175,38 @@ private fun DealerNavigationRail(
                     .minimumInteractiveComponentSize()
                     .size(52.dp)
                     .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(AccentDarkYellow, AccentLime, AccentNeon)))
+                    .background(Brush.linearGradient(listOf(BrandDeepTeal, BrandMutedTeal, BrandBrightTeal)))
                     .clickable(onClick = onPlusClick),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Quick actions", tint = AccentOnGradient)
+                Icon(Icons.Rounded.Add, contentDescription = "Quick actions", tint = Color.White)
             }
         }
     ) {
         val colors = NavigationRailItemDefaults.colors(
-            selectedIconColor = AccentOnGradient,
+            selectedIconColor = Color.White,
             selectedTextColor = palette.accentPrimary,
-            indicatorColor = AccentLime,
+            indicatorColor = BrandDeepTeal,
             unselectedIconColor = palette.inkSecondary,
             unselectedTextColor = palette.inkSecondary
         )
-        NavigationRailItem(selected = activeTab == DealerTab.HOME, onClick = { onSelect(DealerTab.HOME) }, icon = { Icon(Icons.Rounded.Home, "Home") }, label = { Text("Home") }, colors = colors)
-        NavigationRailItem(selected = activeTab == DealerTab.REPORTS, onClick = { onSelect(DealerTab.REPORTS) }, icon = { Icon(Icons.Rounded.Assessment, "Reports") }, label = { Text("Reports") }, colors = colors)
-        NavigationRailItem(selected = activeTab == DealerTab.SURAKSHA, onClick = { onSelect(DealerTab.SURAKSHA) }, icon = { Icon(Icons.Rounded.AutoAwesome, "Ask Suraksha!!!") }, label = { Text("Ask Suraksha!!!") }, colors = colors)
-        NavigationRailItem(selected = activeTab == DealerTab.PROFILE, onClick = { onSelect(DealerTab.PROFILE) }, icon = { Icon(Icons.Rounded.Person, "Profile") }, label = { Text("Profile") }, colors = colors)
+        NavigationRailItem(selected = activeTab == DealerTab.HOME, onClick = { onSelect(DealerTab.HOME) }, icon = { Icon(Icons.Rounded.Home, s.navHome) }, label = { Text(s.navHome) }, colors = colors)
+        NavigationRailItem(selected = activeTab == DealerTab.REPORTS, onClick = { onSelect(DealerTab.REPORTS) }, icon = { Icon(Icons.Rounded.Assessment, s.navReports) }, label = { Text(s.navReports) }, colors = colors)
+        NavigationRailItem(selected = isSurakshaOpen, onClick = onSurakshaClick, icon = { Icon(Icons.Rounded.AutoAwesome, s.askSurakshaTitle) }, label = { Text(s.askSurakshaTitle) }, colors = colors)
+        NavigationRailItem(selected = activeTab == DealerTab.PROFILE, onClick = { onSelect(DealerTab.PROFILE) }, icon = { Icon(Icons.Rounded.Person, s.navProfile) }, label = { Text(s.navProfile) }, colors = colors)
     }
 }
 
 @Composable
 private fun TelecallerNavigationRail(
     activeTab: TelecallerTab,
+    isSurakshaOpen: Boolean,
     onSelect: (TelecallerTab) -> Unit,
+    onSurakshaClick: () -> Unit,
     onPlusClick: () -> Unit
 ) {
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
     NavigationRail(
         containerColor = palette.surfaceSheet,
         header = {
@@ -1111,24 +1216,24 @@ private fun TelecallerNavigationRail(
                     .minimumInteractiveComponentSize()
                     .size(52.dp)
                     .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(AccentDarkYellow, AccentLime, AccentNeon)))
+                    .background(Brush.linearGradient(listOf(BrandDeepTeal, BrandMutedTeal, BrandBrightTeal)))
                     .clickable(onClick = onPlusClick),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Quick actions", tint = AccentOnGradient)
+                Icon(Icons.Rounded.Add, contentDescription = "Quick actions", tint = Color.White)
             }
         }
     ) {
         val colors = NavigationRailItemDefaults.colors(
-            selectedIconColor = AccentOnGradient,
+            selectedIconColor = Color.White,
             selectedTextColor = palette.accentPrimary,
-            indicatorColor = AccentLime,
+            indicatorColor = BrandDeepTeal,
             unselectedIconColor = palette.inkSecondary,
             unselectedTextColor = palette.inkSecondary
         )
-        NavigationRailItem(selected = activeTab == TelecallerTab.LEADS, onClick = { onSelect(TelecallerTab.LEADS) }, icon = { Icon(Icons.Rounded.Groups, "Leads") }, label = { Text("Leads") }, colors = colors)
-        NavigationRailItem(selected = activeTab == TelecallerTab.FOLLOWUPS, onClick = { onSelect(TelecallerTab.FOLLOWUPS) }, icon = { Icon(Icons.Rounded.Schedule, "Follow-ups") }, label = { Text("Follow-ups") }, colors = colors)
-        NavigationRailItem(selected = activeTab == TelecallerTab.SURAKSHA, onClick = { onSelect(TelecallerTab.SURAKSHA) }, icon = { Icon(Icons.Rounded.AutoAwesome, "Ask Suraksha!!!") }, label = { Text("Ask Suraksha!!!") }, colors = colors)
-        NavigationRailItem(selected = activeTab == TelecallerTab.PROFILE, onClick = { onSelect(TelecallerTab.PROFILE) }, icon = { Icon(Icons.Rounded.Person, "Profile") }, label = { Text("Profile") }, colors = colors)
+        NavigationRailItem(selected = activeTab == TelecallerTab.LEADS, onClick = { onSelect(TelecallerTab.LEADS) }, icon = { Icon(Icons.Rounded.Groups, s.navLeads) }, label = { Text(s.navLeads) }, colors = colors)
+        NavigationRailItem(selected = activeTab == TelecallerTab.FOLLOWUPS, onClick = { onSelect(TelecallerTab.FOLLOWUPS) }, icon = { Icon(Icons.Rounded.Schedule, s.navFollowUps) }, label = { Text(s.navFollowUps) }, colors = colors)
+        NavigationRailItem(selected = isSurakshaOpen, onClick = onSurakshaClick, icon = { Icon(Icons.Rounded.AutoAwesome, s.askSurakshaTitle) }, label = { Text(s.askSurakshaTitle) }, colors = colors)
+        NavigationRailItem(selected = activeTab == TelecallerTab.PROFILE, onClick = { onSelect(TelecallerTab.PROFILE) }, icon = { Icon(Icons.Rounded.Person, s.navProfile) }, label = { Text(s.navProfile) }, colors = colors)
     }
 }

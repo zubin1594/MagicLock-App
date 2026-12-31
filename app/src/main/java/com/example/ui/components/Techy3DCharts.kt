@@ -47,11 +47,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.AccentDarkYellow
-import com.example.ui.theme.AccentLime
-import com.example.ui.theme.AccentNeon
-import com.example.ui.theme.AccentOnGradient
+import com.example.ui.i18n.AppLocale
 import com.example.ui.theme.ClayTheme
+import com.example.ui.theme.FieryCrimson
+import com.example.ui.theme.FieryDarkRed
+import com.example.ui.theme.FieryOrange
 import com.example.ui.theme.RainbowChartPalette
 import kotlin.math.PI
 import kotlin.math.sin
@@ -125,13 +125,16 @@ fun RainbowSalesChartCard(
     monthlySeries: List<Pair<String, Float>>,
     valueFormatter: (Float) -> String,
     emptyMessage: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    weeklyUnits: List<Int> = emptyList(),
+    monthlyUnits: List<Int> = emptyList()
 ) {
     val palette = ClayTheme.colors
     var mode by remember { mutableStateOf("weekly") }
     val activeSeries = remember(mode, weeklySeries, monthlySeries) {
         sanitizeSeries(if (mode == "weekly") weeklySeries else monthlySeries)
     }
+    val activeUnits = if (mode == "weekly") weeklyUnits else monthlyUnits
     var selectedIndex by remember(mode, activeSeries.size) {
         mutableIntStateOf((activeSeries.lastIndex).coerceAtLeast(0))
     }
@@ -169,7 +172,12 @@ fun RainbowSalesChartCard(
                 )
                 val tooltipText = if (activeSeries.isNotEmpty()) {
                     val (lbl, value) = activeSeries[safeSelectedIndex]
-                    "$lbl • ${valueFormatter(value)}"
+                    val unitCount = activeUnits.getOrNull(safeSelectedIndex)
+                    if (unitCount != null) {
+                        "$lbl • ${valueFormatter(value)} • $unitCount unit${if (unitCount == 1) "" else "s"}"
+                    } else {
+                        "$lbl • ${valueFormatter(value)}"
+                    }
                 } else {
                     "Tap a bar to inspect"
                 }
@@ -184,18 +192,20 @@ fun RainbowSalesChartCard(
             }
             Spacer(Modifier.width(10.dp))
 
-            // Clean, balanced Weekly / Monthly toggle pill (uniform margins & inner padding)
+            val s = AppLocale.strings
+            // Balanced Weekly / Monthly toggle pill (uniform 4.dp outer padding, zero uneven gap)
             Row(
                 modifier = Modifier
+                    .height(44.dp)
                     .clip(ClayPillShape)
                     .background(palette.trackBg)
                     .border(1.dp, palette.rimBorder, ClayPillShape)
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                    .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ChartModeTogglePill(
-                    label = "Weekly",
+                    label = s.weekly,
                     selected = mode == "weekly",
                     onClick = {
                         mode = "weekly"
@@ -204,7 +214,7 @@ fun RainbowSalesChartCard(
                     testTag = "chart_toggle_weekly"
                 )
                 ChartModeTogglePill(
-                    label = "Monthly",
+                    label = s.monthly,
                     selected = mode == "monthly",
                     onClick = {
                         mode = "monthly"
@@ -292,7 +302,7 @@ fun RainbowSalesChartCard(
                                     )
                                     .border(
                                         width = if (isSelected) 1.5.dp else 0.7.dp,
-                                        color = if (isSelected) AccentNeon else Color.White.copy(alpha = 0.22f),
+                                        color = if (isSelected) Color.White else Color.White.copy(alpha = 0.24f),
                                         shape = barShape
                                     )
                             ) {
@@ -330,27 +340,31 @@ private fun ChartModeTogglePill(
 ) {
     val palette = ClayTheme.colors
     val activeBrush = Brush.linearGradient(
-        0f to AccentDarkYellow,
-        0.54f to AccentLime,
-        1f to AccentNeon
+        0f to FieryOrange,
+        0.55f to FieryCrimson,
+        1f to FieryDarkRed
     )
     Box(
         modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .heightIn(min = 32.dp)
+            .height(36.dp)
             .clip(ClayPillShape)
             .background(
                 brush = if (selected) activeBrush else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
             )
+            .border(
+                width = if (selected) 0.8.dp else 0.dp,
+                color = if (selected) Color.White.copy(alpha = 0.28f) else Color.Transparent,
+                shape = ClayPillShape
+            )
             .clickable(onClick = onClick)
             .testTag(testTag)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-            color = if (selected) AccentOnGradient else palette.inkSecondary,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+            color = if (selected) Color.White else palette.inkSecondary,
             fontWeight = FontWeight.Bold,
             maxLines = 1
         )
@@ -496,7 +510,7 @@ fun Techy3DBarChartCard(
                                     )
                                     .border(
                                         width = if (isSelected) 1.5.dp else 0.6.dp,
-                                        color = if (isSelected) AccentNeon else Color.White.copy(alpha = 0.22f),
+                                        color = if (isSelected) Color.White else Color.White.copy(alpha = 0.22f),
                                         shape = barShape
                                     )
                             ) {

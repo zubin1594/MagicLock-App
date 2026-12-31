@@ -69,7 +69,10 @@ import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.ClayStatusPill
 import com.example.ui.components.ClayTopHeader
 import com.example.ui.components.statusPillColors
+import com.example.ui.i18n.AppLocale
 import com.example.ui.state.MainUiState
+import com.example.ui.theme.BrandDeepTeal
+import com.example.ui.theme.BrandMutedTeal
 import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.DeepTeal
 import com.example.ui.theme.ErrorCrimson
@@ -91,11 +94,18 @@ fun ReportsScreen(
 ) {
     val context = LocalContext.current
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
     val lockedState = uiState.user?.state?.ifBlank { "Assigned Territory" } ?: "Assigned Territory"
 
+    var reportSection by remember {
+        mutableStateOf(
+            if (initialFilter == "Regular" || initialFilter == "Renewed") "INSURANCE" else "SALES"
+        )
+    }
     var filterMode by remember { mutableStateOf(initialFilter) }
     LaunchedEffect(initialFilter) {
         filterMode = initialFilter
+        reportSection = if (initialFilter == "Regular" || initialFilter == "Renewed") "INSURANCE" else "SALES"
     }
 
     var fromDateMillis by remember { mutableStateOf<Long?>(null) }
@@ -132,13 +142,21 @@ fun ReportsScreen(
     val regularPolicies = remember(stateOrders) { stateOrders.filter { it.insuranceType.equals("Regular", true) } }
     val renewedPolicies = remember(stateOrders) { stateOrders.filter { it.insuranceType.equals("Renewed", true) } }
     val pendingOrders = remember(stateOrders) { stateOrders.filter { !it.paymentStatus.equals("Paid", true) } }
+    val insuranceOrders = remember(stateOrders) {
+        stateOrders.filter { it.policyNumber.isNotBlank() || it.insuranceType.isNotBlank() }
+    }
 
-    val visibleOrders = remember(stateOrders, filterMode) {
-        when (filterMode) {
-            "Regular" -> stateOrders.filter { it.insuranceType.equals("Regular", true) }
-            "Renewed" -> stateOrders.filter { it.insuranceType.equals("Renewed", true) }
-            "Pending" -> stateOrders.filter { !it.paymentStatus.equals("Paid", true) }
-            else -> stateOrders
+    val visibleOrders = remember(stateOrders, insuranceOrders, reportSection, filterMode) {
+        when (reportSection) {
+            "INSURANCE" -> when (filterMode) {
+                "Regular" -> insuranceOrders.filter { it.insuranceType.equals("Regular", true) }
+                "Renewed" -> insuranceOrders.filter { it.insuranceType.equals("Renewed", true) }
+                else -> insuranceOrders
+            }
+            else -> when (filterMode) {
+                "Pending" -> stateOrders.filter { !it.paymentStatus.equals("Paid", true) }
+                else -> stateOrders
+            }
         }
     }
 
@@ -155,8 +173,8 @@ fun ReportsScreen(
         ) {
             item {
                 ClayTopHeader(
-                    title = "Reports & Exports",
-                    subtitle = "Territory locked to $lockedState",
+                    title = s.reportsTitle,
+                    subtitle = "${s.stateLockedPrefix}: $lockedState",
                     unreadCount = uiState.unreadBroadcastCount,
                     onBellClick = onOpenAlerts
                 )
@@ -252,7 +270,7 @@ fun ReportsScreen(
 
                     Spacer(Modifier.height(14.dp))
                     ClayPrimaryButton(
-                        text = "Download Reports",
+                        text = s.downloadReports,
                         icon = Icons.Rounded.Download,
                         onClick = { showDownloadSheet = true },
                         modifier = Modifier.fillMaxWidth(),
@@ -262,19 +280,58 @@ fun ReportsScreen(
             }
 
             item {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    listOf("All", "Regular", "Renewed", "Pending").forEach { tab ->
+                    // Primary Report Type Switcher: BOTH Sales Report & Insurance Report
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         ClayFilterChip(
-                            label = tab,
-                            selected = filterMode == tab,
-                            onClick = { filterMode = tab },
-                            modifier = Modifier.weight(1f)
+                            label = "${s.salesReportTab} (${stateOrders.size})",
+                            selected = reportSection == "SALES",
+                            onClick = {
+                                reportSection = "SALES"
+                                if (filterMode == "Regular" || filterMode == "Renewed") filterMode = "All"
+                            },
+                            modifier = Modifier.weight(1f),
+                            testTag = "report_tab_sales"
                         )
+                        ClayFilterChip(
+                            label = "${s.insuranceReportTab} (${insuranceOrders.size})",
+                            selected = reportSection == "INSURANCE",
+                            onClick = {
+                                reportSection = "INSURANCE"
+                                if (filterMode == "Pending") filterMode = "All"
+                            },
+                            modifier = Modifier.weight(1f),
+                            testTag = "report_tab_insurance"
+                        )
+                    }
+
+                    // Contextual Sub-Filters
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val subTabs = if (reportSection == "INSURANCE") {
+                            listOf("All", "Regular", "Renewed")
+                        } else {
+                            listOf("All", "Pending")
+                        }
+                        subTabs.forEach { tab ->
+                            ClayFilterChip(
+                                label = tab,
+                                selected = filterMode == tab,
+                                onClick = { filterMode = tab },
+                                modifier = Modifier.weight(1f),
+                                testTag = "report_subtab_${tab.lowercase()}"
+                            )
+                        }
                     }
                 }
             }
@@ -284,13 +341,14 @@ fun ReportsScreen(
                     ClayEmptyStateCard(
                         icon = Icons.Rounded.Assessment,
                         title = "No matching records in $lockedState",
-                        subtitle = "Live order and insurance policy records for your state will populate here.",
+                        subtitle = "Live ${if (reportSection == "SALES") "sales" else "insurance"} records for your selected date filter will appear here.",
                         modifier = Modifier.padding(horizontal = 20.dp)
                     )
                 }
             } else {
-                items(visibleOrders, key = { it.id }) { order ->
+                items(visibleOrders, key = { "${reportSection}_${it.id}" }) { order ->
                     val (pillBg, pillFg) = statusPillColors(order.paymentStatus)
+                    val shortOrdId = PlatformUtils.shortNumericOrderId(order.orderNumber, order.id)
                     ClayCard(
                         elevation = 10.dp,
                         contentPadding = PaddingValues(16.dp),
@@ -305,7 +363,17 @@ fun ReportsScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(order.customerName, style = MaterialTheme.typography.titleMedium, color = palette.inkPrimary, fontWeight = FontWeight.Bold)
-                                Text("${order.orderNumber} · ${order.insuranceType}", style = MonoCodeStyle, color = palette.inkSecondary)
+                                val metaLine = if (reportSection == "INSURANCE") {
+                                    "#$shortOrdId · ${order.policyNumber.ifBlank { order.insuranceType }}"
+                                } else {
+                                    "#$shortOrdId · ${order.productName.ifBlank { order.paymentMode }}"
+                                }
+                                Text(metaLine, style = MonoCodeStyle, color = palette.inkSecondary, maxLines = 1)
+                                Text(
+                                    text = "${order.orderDate.take(10)} · ${order.paymentMode}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.inkMuted
+                                )
                             }
                             ClayStatusPill(text = order.paymentStatus, backgroundColor = pillBg, contentColor = pillFg)
                         }
@@ -321,12 +389,20 @@ fun ReportsScreen(
                                 color = palette.accentPrimary,
                                 fontWeight = FontWeight.Bold
                             )
-                            ClaySecondaryButton(
-                                text = "Renew",
-                                icon = Icons.Rounded.Shield,
-                                contentColor = palette.accentTeal,
-                                onClick = { onRenewOrder(order) }
-                            )
+                            if (reportSection == "INSURANCE") {
+                                ClaySecondaryButton(
+                                    text = "Renew",
+                                    icon = Icons.Rounded.Shield,
+                                    contentColor = palette.accentTeal,
+                                    onClick = { onRenewOrder(order) }
+                                )
+                            } else {
+                                ClayStatusPill(
+                                    text = order.insuranceType.ifBlank { "Standard" },
+                                    backgroundColor = palette.accentSoftBg,
+                                    contentColor = palette.accentPrimary
+                                )
+                            }
                         }
                     }
                 }
@@ -446,7 +522,13 @@ private fun MultiReportDownloadSheet(
                         subtitle = "State: $stateLabel | Dates: $dateRangeLabel",
                         headers = listOf("Order", "Customer", "Product", "Mode", "Amount"),
                         rows = allOrders.map {
-                            listOf(it.orderNumber, it.customerName, it.productName, it.paymentMode, PlatformUtils.formatInr(it.amountCharged))
+                            listOf(
+                                "#${PlatformUtils.shortNumericOrderId(it.orderNumber, it.id)}",
+                                it.customerName,
+                                it.productName,
+                                it.paymentMode,
+                                PlatformUtils.formatInr(it.amountCharged)
+                            )
                         },
                         filePrefix = "magiclock_sales"
                     )
@@ -470,7 +552,7 @@ private fun MultiReportDownloadSheet(
                         subtitle = "State: $stateLabel | Dates: $dateRangeLabel",
                         headers = listOf("Policy", "Customer", "Order", "Valid Till", "Status"),
                         rows = regularOrders.map {
-                            listOf(it.policyNumber, it.customerName, it.orderNumber, it.endDate, it.paymentStatus)
+                            listOf(it.policyNumber, it.customerName, "#${PlatformUtils.shortNumericOrderId(it.orderNumber, it.id)}", it.endDate, it.paymentStatus)
                         },
                         filePrefix = "magiclock_insurance_regular"
                     )
@@ -494,7 +576,7 @@ private fun MultiReportDownloadSheet(
                         subtitle = "State: $stateLabel | Dates: $dateRangeLabel",
                         headers = listOf("Policy", "Customer", "Order", "Valid Till", "Status"),
                         rows = renewedOrders.map {
-                            listOf(it.policyNumber, it.customerName, it.orderNumber, it.endDate, it.paymentStatus)
+                            listOf(it.policyNumber, it.customerName, "#${PlatformUtils.shortNumericOrderId(it.orderNumber, it.id)}", it.endDate, it.paymentStatus)
                         },
                         filePrefix = "magiclock_insurance_renewed"
                     )
@@ -518,7 +600,7 @@ private fun MultiReportDownloadSheet(
                         subtitle = "State: $stateLabel | Dates: $dateRangeLabel",
                         headers = listOf("Order", "Customer", "Phone", "Mode", "Due"),
                         rows = pendingOrders.map {
-                            listOf(it.orderNumber, it.customerName, it.customerPhone, it.paymentMode, PlatformUtils.formatInr(it.amountCharged))
+                            listOf("#${PlatformUtils.shortNumericOrderId(it.orderNumber, it.id)}", it.customerName, it.customerPhone, it.paymentMode, PlatformUtils.formatInr(it.amountCharged))
                         },
                         filePrefix = "magiclock_pending"
                     )

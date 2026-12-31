@@ -334,7 +334,7 @@ fun RenewPolicySheet(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(order.customerName, style = MaterialTheme.typography.titleSmall, color = palette.inkPrimary, fontWeight = FontWeight.Bold)
-                                Text("${order.orderNumber} · ${order.productName}", style = MaterialTheme.typography.bodySmall, color = palette.inkSecondary)
+                                Text("#${PlatformUtils.shortNumericOrderId(order.orderNumber, order.id)} · ${order.productName}", style = MaterialTheme.typography.bodySmall, color = palette.inkSecondary)
                             }
                             if (isSel) {
                                 ClayIconBadge(

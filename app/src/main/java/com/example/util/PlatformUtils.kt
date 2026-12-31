@@ -2,6 +2,7 @@ package com.example.util
 
 import android.annotation.SuppressLint
 import android.app.DownloadManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -18,7 +19,9 @@ import android.graphics.pdf.PdfDocument
 import android.location.Geocoder
 import android.net.Uri
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Environment
+import android.provider.MediaStore
 import android.util.Base64
 import androidx.core.content.FileProvider
 import com.example.R
@@ -63,6 +66,20 @@ object PlatformUtils {
         .build()
 
     fun formatInr(amount: Double): String = inrFormat.format(amount)
+
+    /**
+     * Converts any backend order number (e.g. "ML-ORD-2026-004829") into a clean,
+     * short numeric-only Order ID (e.g. "004829" or "104829").
+     */
+    fun shortNumericOrderId(raw: String, fallbackId: Int = 0): String {
+        val digits = raw.filter { it.isDigit() }
+        return when {
+            digits.length >= 6 -> digits.takeLast(6)
+            digits.isNotEmpty() -> digits
+            fallbackId > 0 -> (100000 + fallbackId).toString()
+            else -> "100000"
+        }
+    }
 
     fun nowIsoTimestamp(): String =
         SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
@@ -196,21 +213,24 @@ object PlatformUtils {
     }
 
     /**
-     * Generates a sleek, printable Magic Lock Digital ID Card PDF containing:
+     * Builds the Magic Lock Digital ID Card PDF file in app cache containing:
      * User Photo, Full Name, User Code, Area/City, Aadhaar Number, Full Address,
-     * State, Email, and Phone Number, then shares via FileProvider.
+     * State, Email, Phone Number, and a scannable QR code to https://www.magiclockdc.com.
      */
-    suspend fun generateAndShareDigitalIdCardPdf(
+    private suspend fun buildDigitalIdCardPdfFile(
         context: Context,
         user: UserProfile,
         avatarUri: String?
-    ): Boolean {
+    ): File? {
         val photoBitmap: Bitmap? = withContext(Dispatchers.IO) {
             loadAvatarBitmap(context, avatarUri, user.avatarUrl)
                 ?: runCatching { BitmapFactory.decodeResource(context.resources, R.drawable.ic_magic_lock_logo) }.getOrNull()
         }
+        val qrBitmap: Bitmap? = withContext(Dispatchers.IO) {
+            QrCodeUtil.generateQrBitmap(QrCodeUtil.MAGIC_LOCK_WEBSITE_URL, 260)
+        }
 
-        val generatedFile: File? = withContext(Dispatchers.IO) {
+        return withContext(Dispatchers.IO) {
             runCatching {
                 val dir = File(context.cacheDir, "exports").apply { mkdirs() }
                 val safeCode = user.userCode.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "PARTNER" }
@@ -228,9 +248,9 @@ object PlatformUtils {
 
                 // Sleek monochrome ID Card body centered on page
                 val cardLeft = 48f
-                val cardTop = 96f
+                val cardTop = 78f
                 val cardRight = pageW - 48f
-                val cardBottom = 736f
+                val cardBottom = 768f
                 val cardRect = RectF(cardLeft, cardTop, cardRight, cardBottom)
 
                 val cardShadow = Paint().apply {
@@ -249,25 +269,25 @@ object PlatformUtils {
                 canvas.drawRoundRect(cardRect, 24f, 24f, cardBg)
 
                 val rimPaint = Paint().apply {
-                    color = 0x33FFFFFF
+                    color = 0x66FF5514.toInt()
                     style = Paint.Style.STROKE
                     strokeWidth = 1.5f
                     isAntiAlias = true
                 }
                 canvas.drawRoundRect(cardRect, 24f, 24f, rimPaint)
 
-                // Fiery Orange -> Dark Red top accent bar
+                // Magic Lock Orange -> Crimson -> Dark Red top accent bar
                 val accentPaint = Paint().apply {
                     shader = LinearGradient(
                         cardLeft, cardTop, cardRight, cardTop + 120f,
                         intArrayOf(0xFFFF5514.toInt(), 0xFFB91C1C.toInt(), 0xFF7F1010.toInt()),
-                        floatArrayOf(0f, 0.58f, 1f),
+                        floatArrayOf(0f, 0.56f, 1f),
                         Shader.TileMode.CLAMP
                     )
                     isAntiAlias = true
                 }
-                canvas.drawRoundRect(RectF(cardLeft, cardTop, cardRight, cardTop + 128f), 24f, 24f, accentPaint)
-                canvas.drawRect(cardLeft, cardTop + 96f, cardRight, cardTop + 128f, accentPaint)
+                canvas.drawRoundRect(RectF(cardLeft, cardTop, cardRight, cardTop + 124f), 24f, 24f, accentPaint)
+                canvas.drawRect(cardLeft, cardTop + 92f, cardRight, cardTop + 124f, accentPaint)
 
                 val brandTitle = Paint().apply {
                     color = 0xFFFFFFFF.toInt()
@@ -276,21 +296,21 @@ object PlatformUtils {
                     isAntiAlias = true
                 }
                 val brandSub = Paint().apply {
-                    color = 0xFFFFE6DC.toInt()
+                    color = 0xFFE6FFFC.toInt()
                     textSize = 11.5f
                     isAntiAlias = true
                 }
-                canvas.drawText("MAGIC LOCK", cardLeft + 28f, cardTop + 50f, brandTitle)
-                canvas.drawText("AUTHORIZED DIGITAL IDENTITY CARD • magiclockdc.com", cardLeft + 28f, cardTop + 72f, brandSub)
+                canvas.drawText("MAGIC LOCK", cardLeft + 28f, cardTop + 48f, brandTitle)
+                canvas.drawText("AUTHORIZED DIGITAL IDENTITY CARD • magiclockdc.com", cardLeft + 28f, cardTop + 70f, brandSub)
 
                 val roleBadgePaint = Paint().apply {
-                    color = 0x33000000
+                    color = 0x44000000
                     isAntiAlias = true
                 }
                 val roleLabel = user.role.uppercase(Locale.US).ifBlank { "PARTNER" }
                 val badgeW = 128f
                 canvas.drawRoundRect(
-                    RectF(cardRight - badgeW - 24f, cardTop + 32f, cardRight - 24f, cardTop + 62f),
+                    RectF(cardRight - badgeW - 24f, cardTop + 30f, cardRight - 24f, cardTop + 60f),
                     14f, 14f, roleBadgePaint
                 )
                 val roleTextPaint = Paint().apply {
@@ -300,12 +320,12 @@ object PlatformUtils {
                     textAlign = Paint.Align.CENTER
                     isAntiAlias = true
                 }
-                canvas.drawText(roleLabel, cardRight - (badgeW / 2f) - 24f, cardTop + 51f, roleTextPaint)
+                canvas.drawText(roleLabel, cardRight - (badgeW / 2f) - 24f, cardTop + 49f, roleTextPaint)
 
                 // User Photo Frame
-                val photoSize = 112f
+                val photoSize = 104f
                 val photoLeft = cardLeft + 28f
-                val photoTop = cardTop + 158f
+                val photoTop = cardTop + 148f
                 val photoRect = RectF(photoLeft, photoTop, photoLeft + photoSize, photoTop + photoSize)
                 val photoFrame = Paint().apply {
                     color = 0xFFFFFFFF.toInt()
@@ -329,7 +349,7 @@ object PlatformUtils {
                 // Name + User Code beside photo
                 val namePaint = Paint().apply {
                     color = 0xFFF5F5F5.toInt()
-                    textSize = 22f
+                    textSize = 21f
                     typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                     isAntiAlias = true
                 }
@@ -345,33 +365,33 @@ object PlatformUtils {
                     isAntiAlias = true
                 }
                 val textX = photoLeft + photoSize + 24f
-                canvas.drawText(user.fullName.ifBlank { "Magic Lock Partner" }.take(26), textX, photoTop + 34f, namePaint)
-                canvas.drawText("ID: ${user.userCode.ifBlank { "ML-${user.id}" }}", textX, photoTop + 60f, codePaint)
+                canvas.drawText(user.fullName.ifBlank { "Magic Lock Partner" }.take(26), textX, photoTop + 32f, namePaint)
+                canvas.drawText("ID: ${user.userCode.ifBlank { "ML-${user.id}" }}", textX, photoTop + 58f, codePaint)
                 canvas.drawText(
                     listOf(user.city, user.state).filter { it.isNotBlank() }.joinToString(", ").ifBlank { "India" },
                     textX,
-                    photoTop + 84f,
+                    photoTop + 82f,
                     areaPaint
                 )
 
                 // Divider line
                 val dividerPaint = Paint().apply {
-                    color = 0x26FFFFFF
+                    color = 0x33FF5514
                     strokeWidth = 1f
                 }
-                val infoStartY = photoTop + photoSize + 36f
+                val infoStartY = photoTop + photoSize + 28f
                 canvas.drawLine(cardLeft + 28f, infoStartY - 12f, cardRight - 28f, infoStartY - 12f, dividerPaint)
 
                 // All required ID card detail fields
                 val labelPaint = Paint().apply {
-                    color = 0xFF8E8E93.toInt()
+                    color = 0xFFB91C1C.toInt()
                     textSize = 10f
                     typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                     isAntiAlias = true
                 }
                 val valuePaint = Paint().apply {
                     color = 0xFFF5F5F5.toInt()
-                    textSize = 13.5f
+                    textSize = 13f
                     typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
                     isAntiAlias = true
                 }
@@ -387,19 +407,50 @@ object PlatformUtils {
                     "PHONE NUMBER" to user.phone.ifBlank { "—" }
                 )
 
-                var y = infoStartY + 14f
+                var y = infoStartY + 12f
                 fields.forEachIndexed { idx, (label, value) ->
                     val colX = if (idx % 2 == 0) cardLeft + 28f else cardLeft + 266f
                     canvas.drawText(label, colX, y, labelPaint)
                     val trimmedVal = if (value.length > 34) value.take(31) + "..." else value
-                    canvas.drawText(trimmedVal, colX, y + 18f, valuePaint)
+                    canvas.drawText(trimmedVal, colX, y + 17f, valuePaint)
                     if (idx % 2 == 1) {
-                        y += 58f
+                        y += 52f
                         if (idx < fields.lastIndex) {
-                            canvas.drawLine(cardLeft + 28f, y - 24f, cardRight - 28f, y - 24f, dividerPaint)
+                            canvas.drawLine(cardLeft + 28f, y - 22f, cardRight - 28f, y - 22f, dividerPaint)
                         }
                     }
                 }
+
+                // Scannable QR Code section linking to https://www.magiclockdc.com
+                val qrSectionTop = y + 6f
+                val qrSize = 106f
+                val qrLeft = cardLeft + 28f
+                if (qrBitmap != null) {
+                    val qrFrameRect = RectF(qrLeft - 5f, qrSectionTop - 5f, qrLeft + qrSize + 5f, qrSectionTop + qrSize + 5f)
+                    canvas.drawRoundRect(qrFrameRect, 12f, 12f, photoFrame)
+                    val dstQr = RectF(qrLeft, qrSectionTop, qrLeft + qrSize, qrSectionTop + qrSize)
+                    canvas.drawBitmap(qrBitmap, null, dstQr, Paint(Paint.FILTER_BITMAP_FLAG))
+                }
+                val qrTitlePaint = Paint().apply {
+                    color = 0xFFFF5514.toInt()
+                    textSize = 13f
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                    isAntiAlias = true
+                }
+                val qrSubPaint = Paint().apply {
+                    color = 0xFFD4D4D8.toInt()
+                    textSize = 11f
+                    isAntiAlias = true
+                }
+                val qrNotePaint = Paint().apply {
+                    color = 0xFF8E8E93.toInt()
+                    textSize = 10f
+                    isAntiAlias = true
+                }
+                val qrTextX = qrLeft + qrSize + 24f
+                canvas.drawText("SCAN TO VERIFY", qrTextX, qrSectionTop + 34f, qrTitlePaint)
+                canvas.drawText("https://www.magiclockdc.com", qrTextX, qrSectionTop + 56f, qrSubPaint)
+                canvas.drawText("Official Magic Lock Website & Support", qrTextX, qrSectionTop + 76f, qrNotePaint)
 
                 // Footer Verification Stamp
                 val footerPaint = Paint().apply {
@@ -408,8 +459,8 @@ object PlatformUtils {
                     isAntiAlias = true
                 }
                 val issued = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US).format(Date())
-                canvas.drawLine(cardLeft + 28f, cardBottom - 54f, cardRight - 28f, cardBottom - 54f, dividerPaint)
-                canvas.drawText("Verified Magic Lock Network Credential  •  Issued $issued", cardLeft + 28f, cardBottom - 30f, footerPaint)
+                canvas.drawLine(cardLeft + 28f, cardBottom - 46f, cardRight - 28f, cardBottom - 46f, dividerPaint)
+                canvas.drawText("Verified Magic Lock Network Credential  •  Issued $issued", cardLeft + 28f, cardBottom - 24f, footerPaint)
 
                 doc.finishPage(page)
                 FileOutputStream(outFile).use { out -> doc.writeTo(out) }
@@ -417,7 +468,14 @@ object PlatformUtils {
                 outFile
             }.getOrNull()
         }
+    }
 
+    suspend fun generateAndShareDigitalIdCardPdf(
+        context: Context,
+        user: UserProfile,
+        avatarUri: String?
+    ): Boolean {
+        val generatedFile = buildDigitalIdCardPdfFile(context, user, avatarUri)
         return withContext(Dispatchers.Main) {
             if (generatedFile != null) {
                 runCatching {
@@ -435,6 +493,50 @@ object PlatformUtils {
             } else {
                 false
             }
+        }
+    }
+
+    /**
+     * Saves the generated Digital ID Card PDF directly to the device Downloads folder
+     * using MediaStore on API 29+ (zero storage permissions needed).
+     */
+    suspend fun saveDigitalIdCardPdfToDownloads(
+        context: Context,
+        user: UserProfile,
+        avatarUri: String?
+    ): String? {
+        val generatedFile = buildDigitalIdCardPdfFile(context, user, avatarUri) ?: return null
+        val safeCode = user.userCode.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "PARTNER" }
+        val fileName = "MagicLock_ID_${safeCode}_${System.currentTimeMillis() % 10000}.pdf"
+
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                        put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                        put(MediaStore.Downloads.IS_PENDING, 1)
+                    }
+                    val resolver = context.contentResolver
+                    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: return@runCatching null
+                    resolver.openOutputStream(uri)?.use { out ->
+                        generatedFile.inputStream().use { input -> input.copyTo(out) }
+                    }
+                    values.clear()
+                    values.put(MediaStore.Downloads.IS_PENDING, 0)
+                    resolver.update(uri, values, null, null)
+                    fileName
+                } else {
+                    @Suppress("DEPRECATION")
+                    val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                    downloadsDir.mkdirs()
+                    val dest = File(downloadsDir, fileName)
+                    generatedFile.copyTo(dest, overwrite = true)
+                    fileName
+                }
+            }.getOrNull()
         }
     }
 
@@ -489,6 +591,19 @@ object PlatformUtils {
         if (digits.isBlank()) return
         runCatching {
             val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$digits")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }
+    }
+
+    fun openWhatsAppChat(context: Context, phone: String = ApiConfig.COMPANY_WHATSAPP) {
+        runCatching {
+            val digits = phone.filter { it.isDigit() }
+            if (digits.isBlank()) return
+            val withCountry = if (digits.length == 10) "91$digits" else digits
+            val uri = Uri.parse("https://wa.me/$withCountry")
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
@@ -664,7 +779,7 @@ object PlatformUtils {
         var page = doc.startPage(pageInfo)
         var canvas = page.canvas
 
-        val headerBg = Paint().apply { color = 0xFF002555.toInt() }
+        val headerBg = Paint().apply { color = 0xFFB91C1C.toInt() }
         val titlePaint = Paint().apply {
             color = 0xFFFFFFFF.toInt()
             textSize = 18f
@@ -672,12 +787,12 @@ object PlatformUtils {
             isAntiAlias = true
         }
         val subPaint = Paint().apply {
-            color = 0xFFD8E2FF.toInt()
+            color = 0xFFFFEDD5.toInt()
             textSize = 10f
             isAntiAlias = true
         }
         val colPaint = Paint().apply {
-            color = 0xFF002555.toInt()
+            color = 0xFF7F1010.toInt()
             textSize = 9f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             isAntiAlias = true

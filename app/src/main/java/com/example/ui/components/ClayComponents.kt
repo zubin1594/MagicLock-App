@@ -1,8 +1,14 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -72,11 +78,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ui.theme.AccentDarkYellow
-import com.example.ui.theme.AccentLime
-import com.example.ui.theme.AccentNeon
-import com.example.ui.theme.AccentOnGradient
 import com.example.ui.theme.ClayTheme
+import com.example.ui.theme.FieryCrimson
+import com.example.ui.theme.FieryDarkRed
+import com.example.ui.theme.FieryOrange
 
 val ClayCardShape = RoundedCornerShape(24.dp)
 val ClayHeroShape = RoundedCornerShape(30.dp)
@@ -264,7 +269,8 @@ fun ClayCard(
 }
 
 /**
- * Primary CTA Button with exact Fiery Orange -> Dark Red gradient (`.btn-accent`).
+ * Primary CTA Button with Magic Lock deep teal (#00635D), crisp white text,
+ * and a continuous left-to-right shimmer/shine highlight animation.
  */
 @Composable
 fun ClayPrimaryButton(
@@ -276,7 +282,7 @@ fun ClayPrimaryButton(
     isLoading: Boolean = false,
     containerTop: Color? = null,
     containerBottom: Color? = null,
-    contentColor: Color = AccentOnGradient,
+    contentColor: Color = Color.White,
     testTag: String? = null
 ) {
     val palette = ClayTheme.colors
@@ -288,6 +294,17 @@ fun ClayPrimaryButton(
         label = "accentBtnScale"
     )
 
+    val shimmerTransition = rememberInfiniteTransition(label = "ctaShimmerTransition")
+    val shimmerProgress by shimmerTransition.animateFloat(
+        initialValue = -0.35f,
+        targetValue = 1.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "ctaShimmerProgress"
+    )
+
     val bgBrush = when {
         !enabled -> Brush.linearGradient(
             if (palette.isDark) listOf(Color(0xFF1E1E1E), Color(0xFF161616))
@@ -297,13 +314,13 @@ fun ClayPrimaryButton(
             listOf(containerTop, containerBottom)
         )
         else -> Brush.linearGradient(
-            0f to AccentDarkYellow,
-            0.54f to AccentLime,
-            1f to AccentNeon
+            0f to FieryOrange,
+            0.52f to FieryCrimson,
+            1f to FieryDarkRed
         )
     }
 
-    val glowColor = containerBottom?.copy(alpha = 0.45f) ?: palette.accentGlow
+    val glowColor = containerBottom?.copy(alpha = 0.40f) ?: palette.accentGlow
 
     Box(
         modifier = modifier
@@ -321,11 +338,29 @@ fun ClayPrimaryButton(
             )
             .clip(ClayPillShape)
             .background(bgBrush)
+            .drawWithContent {
+                drawContent()
+                if (enabled && !isLoading && size.width > 0f && size.height > 0f) {
+                    val bandWidth = size.width * 0.34f
+                    val centerX = size.width * shimmerProgress
+                    val shimmerBrush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = 0.24f),
+                            FieryOrange.copy(alpha = 0.20f),
+                            Color.Transparent
+                        ),
+                        start = Offset(centerX - bandWidth, 0f),
+                        end = Offset(centerX + bandWidth, size.height)
+                    )
+                    drawRect(brush = shimmerBrush)
+                }
+            }
             .then(
                 if (enabled) {
                     Modifier.border(
                         width = 1.dp,
-                        color = Color.White.copy(alpha = 0.14f),
+                        color = Color.White.copy(alpha = 0.26f),
                         shape = ClayPillShape
                     )
                 } else {
@@ -517,7 +552,7 @@ fun ClayCircleIconButton(
                     .size(9.dp)
                     .clip(CircleShape)
                     .background(
-                        Brush.linearGradient(listOf(AccentDarkYellow, AccentLime, AccentNeon))
+                        Brush.linearGradient(listOf(FieryOrange, FieryCrimson))
                     )
             )
         }
@@ -738,9 +773,9 @@ fun ClayFilterChip(
 ) {
     val palette = ClayTheme.colors
     val activeBrush = Brush.linearGradient(
-        0f to AccentDarkYellow,
-        0.54f to AccentLime,
-        1f to AccentNeon
+        0f to FieryOrange,
+        0.55f to FieryCrimson,
+        1f to FieryDarkRed
     )
     Box(
         modifier = modifier
@@ -762,7 +797,7 @@ fun ClayFilterChip(
             )
             .border(
                 width = 1.dp,
-                color = if (selected) Color.Transparent else palette.rimBorder,
+                color = if (selected) Color.White.copy(alpha = 0.28f) else palette.rimBorder,
                 shape = ClayPillShape
             )
             .clickable(onClick = onClick)
@@ -773,7 +808,7 @@ fun ClayFilterChip(
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = if (selected) AccentOnGradient else palette.inkSecondary,
+            color = if (selected) Color.White else palette.inkSecondary,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -906,7 +941,7 @@ fun ClayIconBadge(
 @Composable
 fun AccentGradientIconBadge(
     icon: ImageVector,
-    iconTint: Color = AccentOnGradient,
+    iconTint: Color = Color.White,
     size: Dp = 40.dp
 ) {
     val palette = ClayTheme.colors
@@ -924,9 +959,9 @@ fun AccentGradientIconBadge(
             .clip(shape)
             .background(
                 Brush.linearGradient(
-                    0f to AccentDarkYellow,
-                    0.54f to AccentLime,
-                    1f to AccentNeon
+                    0f to FieryOrange,
+                    0.55f to FieryCrimson,
+                    1f to FieryDarkRed
                 )
             ),
         contentAlignment = Alignment.Center

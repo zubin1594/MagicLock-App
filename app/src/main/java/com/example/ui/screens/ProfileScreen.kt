@@ -43,9 +43,14 @@ import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Pin
 import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Chat
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.Image
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -90,17 +95,20 @@ import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.ClayStatusPill
 import com.example.ui.components.ClayTextField
 import com.example.ui.components.ClayTopHeader
+import com.example.ui.components.ClayFilterChip
+import com.example.ui.i18n.AppLocale
 import com.example.ui.state.MainUiState
-import com.example.ui.theme.AccentDarkYellow
-import com.example.ui.theme.AccentLime
-import com.example.ui.theme.AccentNeon
-import com.example.ui.theme.AccentOnGradient
+import com.example.ui.theme.BrandBrightTeal
+import com.example.ui.theme.BrandDeepTeal
+import com.example.ui.theme.BrandMutedTeal
 import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.FacebookBlue
 import com.example.ui.theme.InstagramRose
 import com.example.ui.theme.MonoCodeStyle
+import com.example.ui.theme.WhatsAppGreen
 import com.example.ui.theme.YouTubeRed
 import com.example.util.PlatformUtils
+import com.example.util.QrCodeUtil
 import kotlinx.coroutines.launch
 
 /**
@@ -117,6 +125,7 @@ fun ProfileScreen(
     onOpenDownloads: () -> Unit,
     onOpenEditProfile: () -> Unit,
     onToggleDarkMode: (Boolean) -> Unit,
+    onSelectAppLanguage: (String) -> Unit = {},
     onToggleBiometric: (Boolean) -> Unit,
     onEnablePasscode: (String) -> Unit,
     onDisablePasscode: () -> Unit,
@@ -129,12 +138,15 @@ fun ProfileScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
     val user = uiState.user
 
     var showChangePassword by remember { mutableStateOf(false) }
     var showCustomizeDashboard by remember { mutableStateOf(false) }
     var showSetupPinDialog by remember { mutableStateOf(false) }
+    var showLogoutConfirm by remember { mutableStateOf(false) }
     var isSharingIdPdf by remember { mutableStateOf(false) }
+    var isDownloadingIdPdf by remember { mutableStateOf(false) }
 
     val biometricAvailable = remember(context) {
         BiometricManager.from(context).canAuthenticate(
@@ -221,13 +233,13 @@ fun ProfileScreen(
                                     .align(Alignment.BottomEnd)
                                     .size(24.dp)
                                     .clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(AccentDarkYellow, AccentLime, AccentNeon))),
+                                    .background(Brush.linearGradient(listOf(BrandDeepTeal, BrandMutedTeal, BrandBrightTeal))),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.CameraAlt,
                                     contentDescription = "Change photo",
-                                    tint = AccentOnGradient,
+                                    tint = Color.White,
                                     modifier = Modifier.size(13.dp)
                                 )
                             }
@@ -275,13 +287,32 @@ fun ProfileScreen(
                 }
             }
 
-            // Sleek Magic Lock Digital ID Card Preview + Share ID Card PDF
+            // Sleek Magic Lock Digital ID Card Preview + Download ID + Share ID
             if (user != null) {
                 item {
                     DigitalIdCardSection(
                         user = user,
                         avatarModel = avatarModel,
                         isSharing = isSharingIdPdf,
+                        isDownloading = isDownloadingIdPdf,
+                        onDownloadPdf = {
+                            if (!isDownloadingIdPdf) {
+                                isDownloadingIdPdf = true
+                                scope.launch {
+                                    val savedName = PlatformUtils.saveDigitalIdCardPdfToDownloads(
+                                        context = context,
+                                        user = user,
+                                        avatarUri = uiState.session.avatarUri
+                                    )
+                                    isDownloadingIdPdf = false
+                                    if (savedName != null) {
+                                        onToast("ID Card saved to Downloads: $savedName")
+                                    } else {
+                                        onToast("Could not save Digital ID Card PDF.")
+                                    }
+                                }
+                            }
+                        },
                         onSharePdf = {
                             if (!isSharingIdPdf) {
                                 isSharingIdPdf = true
@@ -343,12 +374,75 @@ fun ProfileScreen(
                             checked = uiState.isDarkMode,
                             onCheckedChange = onToggleDarkMode,
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = AccentOnGradient,
-                                checkedTrackColor = AccentLime,
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = BrandDeepTeal,
                                 uncheckedThumbColor = palette.inkPrimary,
                                 uncheckedTrackColor = palette.trackBg
                             ),
                             modifier = Modifier.testTag("profile_dark_mode_switch")
+                        )
+                    }
+                }
+            }
+
+            // App Language Toggle (English / हिन्दी)
+            item {
+                ClayCard(
+                    elevation = 10.dp,
+                    contentPadding = PaddingValues(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            ClayIconBadge(
+                                icon = Icons.Rounded.Language,
+                                backgroundColor = palette.accentSoftBg,
+                                iconTint = palette.accentPrimary,
+                                size = 40.dp
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = s.languageSection,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = palette.inkPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = s.languageSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.inkSecondary
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ClayFilterChip(
+                            label = "English",
+                            selected = uiState.session.appLanguage != "hi",
+                            onClick = { onSelectAppLanguage("en") },
+                            modifier = Modifier.weight(1f),
+                            testTag = "profile_lang_en"
+                        )
+                        ClayFilterChip(
+                            label = "हिन्दी (Hindi)",
+                            selected = uiState.session.appLanguage == "hi",
+                            onClick = { onSelectAppLanguage("hi") },
+                            modifier = Modifier.weight(1f),
+                            testTag = "profile_lang_hi"
                         )
                     }
                 }
@@ -409,8 +503,8 @@ fun ProfileScreen(
                                     }
                                 },
                                 colors = SwitchDefaults.colors(
-                                    checkedThumbColor = AccentOnGradient,
-                                    checkedTrackColor = AccentLime,
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = BrandDeepTeal,
                                     uncheckedThumbColor = palette.inkPrimary,
                                     uncheckedTrackColor = palette.trackBg
                                 ),
@@ -458,8 +552,8 @@ fun ProfileScreen(
                                     }
                                 },
                                 colors = SwitchDefaults.colors(
-                                    checkedThumbColor = AccentOnGradient,
-                                    checkedTrackColor = AccentLime,
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = BrandDeepTeal,
                                     uncheckedThumbColor = palette.inkPrimary,
                                     uncheckedTrackColor = palette.trackBg
                                 ),
@@ -536,7 +630,7 @@ fun ProfileScreen(
                         .padding(horizontal = 20.dp)
                 ) {
                     Text(
-                        text = "Official Magic Lock Channels",
+                        text = s.officialChannelsTitle,
                         style = MaterialTheme.typography.titleMedium,
                         color = palette.inkPrimary,
                         fontWeight = FontWeight.Bold
@@ -569,18 +663,31 @@ fun ProfileScreen(
                         )
                     }
                     Spacer(Modifier.height(8.dp))
-                    ClaySecondaryButton(
-                        text = "YouTube Channel (@magiclockdc)",
-                        icon = Icons.Rounded.PlayCircle,
-                        contentColor = YouTubeRed,
-                        onClick = { PlatformUtils.openUrl(context, ApiConfig.COMPANY_YOUTUBE) },
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        testTag = "profile_youtube"
-                    )
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ClaySecondaryButton(
+                            text = "YouTube",
+                            icon = Icons.Rounded.PlayCircle,
+                            contentColor = YouTubeRed,
+                            onClick = { PlatformUtils.openUrl(context, ApiConfig.COMPANY_YOUTUBE) },
+                            modifier = Modifier.weight(1f),
+                            testTag = "profile_youtube"
+                        )
+                        ClaySecondaryButton(
+                            text = "WhatsApp",
+                            icon = Icons.Rounded.Chat,
+                            contentColor = WhatsAppGreen,
+                            onClick = { PlatformUtils.openWhatsAppChat(context, ApiConfig.COMPANY_WHATSAPP) },
+                            modifier = Modifier.weight(1f),
+                            testTag = "profile_whatsapp"
+                        )
+                    }
                 }
             }
 
-            // Logout
+            // Logout with confirmation popup
             item {
                 Box(
                     modifier = Modifier
@@ -588,10 +695,10 @@ fun ProfileScreen(
                         .padding(horizontal = 20.dp)
                 ) {
                     ClaySecondaryButton(
-                        text = "Sign Out",
+                        text = s.signOut,
                         icon = Icons.AutoMirrored.Rounded.Logout,
                         contentColor = palette.errorText,
-                        onClick = onLogout,
+                        onClick = { showLogoutConfirm = true },
                         modifier = Modifier.fillMaxWidth(),
                         testTag = "profile_logout_button"
                     )
@@ -633,6 +740,49 @@ fun ProfileScreen(
             }
         )
     }
+    if (showLogoutConfirm) {
+        Dialog(onDismissRequest = { showLogoutConfirm = false }) {
+            ClayCard(
+                shape = ClayHeroShape,
+                contentPadding = PaddingValues(22.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(
+                        text = s.signOutConfirmTitle,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = palette.inkPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = s.signOutConfirmBody,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.inkSecondary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ClaySecondaryButton(
+                            text = s.cancel,
+                            onClick = { showLogoutConfirm = false },
+                            modifier = Modifier.weight(1f),
+                            testTag = "logout_confirm_cancel"
+                        )
+                        ClayPrimaryButton(
+                            text = s.signOut,
+                            onClick = {
+                                showLogoutConfirm = false
+                                onLogout()
+                            },
+                            modifier = Modifier.weight(1f),
+                            testTag = "logout_confirm_yes"
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -640,9 +790,15 @@ private fun DigitalIdCardSection(
     user: UserProfile,
     avatarModel: Any?,
     isSharing: Boolean,
+    isDownloading: Boolean,
+    onDownloadPdf: () -> Unit,
     onSharePdf: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val s = AppLocale.strings
+    val qrBitmap = remember {
+        QrCodeUtil.generateQrBitmap(QrCodeUtil.MAGIC_LOCK_WEBSITE_URL, 240)
+    }
     val palette = ClayTheme.colors
     val cardShape = RoundedCornerShape(22.dp)
 
@@ -688,15 +844,15 @@ private fun DigitalIdCardSection(
                 .background(Color(0xFF0A0A0A))
                 .border(1.dp, Color(0x33FFFFFF), cardShape)
         ) {
-            // Dark yellow -> lime -> neon header strip
+            // Magic Lock deep teal -> muted teal -> aqua header strip
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
                         Brush.linearGradient(
-                            0f to AccentDarkYellow,
-                            0.54f to AccentLime,
-                            1f to AccentNeon
+                            0f to BrandDeepTeal,
+                            0.58f to BrandMutedTeal,
+                            1f to BrandBrightTeal
                         )
                     )
                     .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -707,19 +863,19 @@ private fun DigitalIdCardSection(
                     Text(
                         text = "MAGIC LOCK",
                         style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.2.sp),
-                        color = AccentOnGradient,
+                        color = Color.White,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
                         text = "AUTHORIZED DIGITAL ID • magiclockdc.com",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                        color = Color(0xFF1F2900)
+                        color = Color(0xFFE6FFFC)
                     )
                 }
                 Text(
                     text = user.userCode.ifBlank { "ML-${user.id}" },
                     style = MonoCodeStyle.copy(fontSize = 11.sp),
-                    color = AccentOnGradient,
+                    color = Color.White,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -753,7 +909,7 @@ private fun DigitalIdCardSection(
                             Icon(
                                 imageVector = Icons.Rounded.Person,
                                 contentDescription = null,
-                                tint = AccentDarkYellow,
+                                tint = BrandDeepTeal,
                                 modifier = Modifier.size(30.dp)
                             )
                         }
@@ -777,44 +933,86 @@ private fun DigitalIdCardSection(
                         Text(
                             text = user.phone.ifBlank { "—" },
                             style = MonoCodeStyle.copy(fontSize = 11.sp),
-                            color = AccentNeon
+                            color = BrandBrightTeal
                         )
                     }
                 }
 
-                HorizontalDivider(color = Color(0x26FFFFFF))
+                HorizontalDivider(color = Color(0x332ED1C6))
 
-                // Compact ID details preview covering all 9 required fields
+                // Compact ID details preview covering all 9 required fields + QR code
                 IdPreviewRow("Area / City", user.city.ifBlank { "—" }, "Aadhaar", formatAadhaarCompact(user.aadhaar))
                 IdPreviewRow("State", user.state.ifBlank { "—" }, "Email", user.email.ifBlank { "—" })
-                Column {
-                    Text(
-                        text = "FULL ADDRESS",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                        color = Color(0xFF71717A),
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = user.address.ifBlank { "—" },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFE4E4E7),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text(
+                            text = "FULL ADDRESS",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                            color = Color(0xFF71717A),
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = user.address.ifBlank { "—" },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFE4E4E7),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "SCAN TO VERIFY • magiclockdc.com",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                            color = BrandBrightTeal,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    if (qrBitmap != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(62.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.White)
+                                .padding(3.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                bitmap = qrBitmap.asImageBitmap(),
+                                contentDescription = "QR code linking to magiclockdc.com",
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
                 }
             }
         }
 
         Spacer(Modifier.height(14.dp))
-        ClayPrimaryButton(
-            text = if (isSharing) "Generating PDF..." else "Share ID Card PDF",
-            icon = Icons.Rounded.Share,
-            isLoading = isSharing,
-            enabled = !isSharing,
-            onClick = onSharePdf,
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            testTag = "share_id_card_pdf_button"
-        )
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            ClaySecondaryButton(
+                text = if (isDownloading) "Saving..." else s.downloadId,
+                icon = Icons.Rounded.Download,
+                enabled = !isDownloading && !isSharing,
+                onClick = onDownloadPdf,
+                modifier = Modifier.weight(1f),
+                testTag = "download_id_card_pdf_button"
+            )
+            ClayPrimaryButton(
+                text = if (isSharing) "PDF..." else s.shareId,
+                icon = Icons.Rounded.Share,
+                isLoading = isSharing,
+                enabled = !isSharing && !isDownloading,
+                onClick = onSharePdf,
+                modifier = Modifier.weight(1f),
+                testTag = "share_id_card_pdf_button"
+            )
+        }
     }
 }
 
@@ -1070,7 +1268,7 @@ private fun CustomizeDashboardSheet(
                                 .size(26.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (isSelected) Brush.linearGradient(listOf(AccentDarkYellow, AccentLime, AccentNeon))
+                                    if (isSelected) Brush.linearGradient(listOf(BrandDeepTeal, BrandMutedTeal, BrandBrightTeal))
                                     else Brush.linearGradient(listOf(palette.trackBg, palette.trackBg))
                                 ),
                             contentAlignment = Alignment.Center
@@ -1079,7 +1277,7 @@ private fun CustomizeDashboardSheet(
                                 Icon(
                                     imageVector = Icons.Rounded.CheckCircle,
                                     contentDescription = "Selected",
-                                    tint = AccentOnGradient,
+                                    tint = Color.White,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }

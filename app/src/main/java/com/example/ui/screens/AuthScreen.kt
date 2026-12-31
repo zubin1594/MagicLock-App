@@ -77,10 +77,14 @@ import com.example.ui.components.ClayPrimaryButton
 import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.ClayTextField
 import com.example.ui.components.MagicLockLogoTile
-import com.example.ui.theme.AccentDarkYellow
-import com.example.ui.theme.AccentLime
-import com.example.ui.theme.AccentNeon
-import com.example.ui.theme.AccentOnGradient
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import com.example.ui.i18n.AppLocale
+import com.example.ui.theme.BrandBrightTeal
+import com.example.ui.theme.BrandDeepTeal
+import com.example.ui.theme.BrandMutedTeal
 import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.SuccessGreen
 
@@ -115,11 +119,13 @@ fun AuthScreen(
 ) {
     val context = LocalContext.current
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var showForgotDialog by remember { mutableStateOf(false) }
     var showPinDialog by remember { mutableStateOf(false) }
+    var showGuestWarningDialog by remember { mutableStateOf(false) }
 
     val statusPad = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -190,13 +196,13 @@ fun AuthScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                text = "Sign in to your account",
+                                text = s.signInTitle,
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = palette.inkPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Enter your registered credentials to continue.",
+                                text = s.signInSubtitle,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = palette.inkSecondary
                             )
@@ -205,7 +211,7 @@ fun AuthScreen(
                         ClayTextField(
                             value = email,
                             onValueChange = { email = it },
-                            label = "Email",
+                            label = s.emailLabel,
                             placeholder = "name@magiclockdc.com",
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                             leadingIcon = {
@@ -221,8 +227,8 @@ fun AuthScreen(
                         ClayTextField(
                             value = password,
                             onValueChange = { password = it },
-                            label = "Password",
-                            placeholder = "Enter password",
+                            label = s.passwordLabel,
+                            placeholder = s.passwordLabel,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                             visualTransformation = if (showPassword) {
                                 VisualTransformation.None
@@ -261,7 +267,7 @@ fun AuthScreen(
                                 contentAlignment = Alignment.CenterEnd
                             ) {
                                 Text(
-                                    text = "Forgot Password?",
+                                    text = s.forgotPassword,
                                     style = MaterialTheme.typography.labelLarge,
                                     color = palette.accentPrimary,
                                     fontWeight = FontWeight.Bold
@@ -286,7 +292,7 @@ fun AuthScreen(
                         }
 
                         ClayPrimaryButton(
-                            text = "Sign In",
+                            text = s.signInButton,
                             isLoading = isLoading,
                             enabled = !isLoading && email.isNotBlank() && password.isNotBlank(),
                             onClick = { onLogin(email, password) },
@@ -346,13 +352,7 @@ fun AuthScreen(
                                     text = "Login with 4-Digit Passcode",
                                     icon = Icons.Rounded.Pin,
                                     contentColor = palette.accentPrimary,
-                                    onClick = {
-                                        if (hasActiveSessionForQuickUnlock) {
-                                            onOpenPasscodeLogin()
-                                        } else {
-                                            showPinDialog = true
-                                        }
-                                    },
+                                    onClick = { showPinDialog = true },
                                     modifier = Modifier.fillMaxWidth(),
                                     testTag = "login_passcode_button"
                                 )
@@ -362,14 +362,24 @@ fun AuthScreen(
                 }
 
                 ClaySecondaryButton(
-                    text = "Continue as Guest Customer",
+                    text = s.continueAsGuest,
                     icon = Icons.Rounded.PersonOutline,
-                    onClick = onEnterGuestMode,
+                    onClick = { showGuestWarningDialog = true },
                     modifier = Modifier.fillMaxWidth(),
                     testTag = "continue_guest_button"
                 )
             }
         }
+    }
+
+    if (showGuestWarningDialog) {
+        GuestCustomerWarningDialog(
+            onCancel = { showGuestWarningDialog = false },
+            onContinue = {
+                showGuestWarningDialog = false
+                onEnterGuestMode()
+            }
+        )
     }
 
     if (showForgotDialog) {
@@ -395,6 +405,76 @@ fun AuthScreen(
                 ok
             }
         )
+    }
+}
+
+@Composable
+private fun GuestCustomerWarningDialog(
+    onCancel: () -> Unit,
+    onContinue: () -> Unit
+) {
+    val palette = ClayTheme.colors
+    val s = AppLocale.strings
+
+    Dialog(onDismissRequest = onCancel) {
+        ClayCard(
+            shape = ClayHeroShape,
+            contentPadding = PaddingValues(22.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                ClayIconBadge(
+                    icon = Icons.Rounded.WarningAmber,
+                    backgroundColor = palette.warningPillBg,
+                    iconTint = palette.warningPillFg,
+                    size = 52.dp
+                )
+                Text(
+                    text = s.guestWarningTitle,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = palette.inkPrimary,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = buildAnnotatedString {
+                        append(s.guestWarningBody)
+                        append("\n\n")
+                        withStyle(
+                            SpanStyle(
+                                fontWeight = FontWeight.ExtraBold,
+                                color = palette.inkPrimary
+                            )
+                        ) {
+                            append(s.guestWarningDealerBold)
+                        }
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.inkSecondary,
+                    textAlign = TextAlign.Center
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ClaySecondaryButton(
+                        text = s.cancel,
+                        onClick = onCancel,
+                        modifier = Modifier.weight(0.46f),
+                        testTag = "guest_warning_cancel"
+                    )
+                    ClayPrimaryButton(
+                        text = s.continueLabel,
+                        onClick = onContinue,
+                        modifier = Modifier.weight(1f),
+                        testTag = "guest_warning_continue"
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -543,18 +623,18 @@ private fun ForgotPasswordDialog(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(
-                                        Brush.linearGradient(
-                                            listOf(AccentDarkYellow, AccentLime, AccentNeon)
-                                        )
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(BrandDeepTeal, BrandMutedTeal, BrandBrightTeal)
                                     )
-                                    .padding(10.dp),
+                                )
+                                .padding(10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = if (step == 1) Icons.Rounded.MarkEmailRead else Icons.Rounded.LockReset,
                                     contentDescription = null,
-                                    tint = AccentOnGradient
+                                    tint = androidx.compose.ui.graphics.Color.White
                                 )
                             }
                             Column {
@@ -966,7 +1046,7 @@ private fun ForgotStepPill(
             .then(
                 if (active) {
                     Modifier.background(
-                        Brush.linearGradient(listOf(AccentDarkYellow, AccentLime, AccentNeon))
+                        Brush.linearGradient(listOf(BrandDeepTeal, BrandMutedTeal))
                     )
                 } else {
                     Modifier
@@ -981,7 +1061,7 @@ private fun ForgotStepPill(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = when {
-                active -> AccentOnGradient
+                active -> androidx.compose.ui.graphics.Color.White
                 completed -> palette.successPillFg
                 else -> palette.inkSecondary
             },

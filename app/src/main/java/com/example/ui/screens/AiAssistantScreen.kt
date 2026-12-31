@@ -50,6 +50,7 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Stop
@@ -92,10 +93,10 @@ import com.example.ui.state.AiLanguageOption
 import com.example.ui.state.ChatMessage
 import com.example.ui.state.MainUiState
 import com.example.ui.state.SUPPORTED_AI_LANGUAGES
-import com.example.ui.theme.AccentDarkYellow
-import com.example.ui.theme.AccentLime
-import com.example.ui.theme.AccentNeon
-import com.example.ui.theme.AccentOnGradient
+import com.example.ui.i18n.AppLocale
+import com.example.ui.theme.BrandBrightTeal
+import com.example.ui.theme.BrandDeepTeal
+import com.example.ui.theme.BrandMutedTeal
 import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.ErrorCrimson
 import com.example.ui.theme.QuickPromptDarkRed
@@ -124,12 +125,15 @@ private data class AmbientParticle(
 fun AiAssistantScreen(
     uiState: MainUiState,
     embeddedInGuest: Boolean = false,
+    isPopup: Boolean = false,
+    onClose: (() -> Unit)? = null,
     onOpenAlerts: (() -> Unit)? = null,
     onSendMessage: (query: String, viaVoice: Boolean) -> Unit,
     onConsumeAutoSpeak: (messageId: String) -> Unit,
     onSelectLanguage: (AiLanguageOption) -> Unit,
     onToast: (String) -> Unit = {}
 ) {
+    val s = AppLocale.strings
     val context = LocalContext.current
     val palette = ClayTheme.colors
     var inputText by remember { mutableStateOf("") }
@@ -373,7 +377,7 @@ fun AiAssistantScreen(
                 val cx = w * p.xFraction + cos(angle) * 24f
                 val cy = h * p.yFraction + sin(angle * 0.85f) * 32f
                 val pulse = 0.65f + 0.35f * sin(angle * 1.6f)
-                val color = if (p.isNeon) AccentNeon else AccentDarkYellow
+                val color = if (p.isNeon) BrandBrightTeal else BrandDeepTeal
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(color.copy(alpha = baseAlpha * pulse), Color.Transparent),
@@ -396,14 +400,14 @@ fun AiAssistantScreen(
                 .fillMaxSize()
                 .widthIn(max = 640.dp)
                 .imePadding()
-                .padding(bottom = if (embeddedInGuest) 8.dp else 112.dp)
+                .padding(bottom = if (embeddedInGuest || isPopup) 8.dp else 112.dp)
         ) {
             if (!embeddedInGuest) {
                 ClayTopHeader(
-                    title = "Ask Suraksha!!!",
-                    subtitle = "Magic Lock Voice & Chat AI Assistant",
+                    title = s.askSurakshaTitle,
+                    subtitle = s.askSurakshaSubtitle,
                     unreadCount = uiState.unreadBroadcastCount,
-                    onBellClick = onOpenAlerts,
+                    onBellClick = if (isPopup) null else onOpenAlerts,
                     trailing = {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ClayCircleIconButton(
@@ -417,6 +421,20 @@ fun AiAssistantScreen(
                                 },
                                 testTag = "suraksha_voice_mute_toggle"
                             )
+                            if (onClose != null) {
+                                ClayCircleIconButton(
+                                    icon = Icons.Rounded.Close,
+                                    contentDescription = s.close,
+                                    containerColor = palette.inputSurface,
+                                    iconTint = palette.inkPrimary,
+                                    onClick = {
+                                        stopSpeaking()
+                                        stopListening()
+                                        onClose()
+                                    },
+                                    testTag = "suraksha_popup_close_button"
+                                )
+                            }
                         }
                     }
                 )
@@ -464,7 +482,7 @@ fun AiAssistantScreen(
             AnimatedVisibility(visible = isListening) {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = if (palette.isDark) Color(0xE6141A08) else Color(0xF0F4FEE0),
+                    color = if (palette.isDark) Color(0xE6061A19) else Color(0xF0E6FAF8),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 6.dp)
@@ -513,9 +531,9 @@ fun AiAssistantScreen(
                                 val barHeight = (size.height * amp).coerceIn(4f, size.height)
                                 val x = i * (barWidth + gap)
                                 val barColor = when {
-                                    i % 3 == 0 -> AccentNeon
-                                    i % 3 == 1 -> AccentLime
-                                    else -> AccentDarkYellow
+                                    i % 3 == 0 -> BrandBrightTeal
+                                    i % 3 == 1 -> BrandMutedTeal
+                                    else -> BrandDeepTeal
                                 }
                                 drawRoundRect(
                                     color = barColor,
@@ -561,7 +579,7 @@ fun AiAssistantScreen(
                             modifier = Modifier.padding(top = 6.dp)
                         ) {
                             Text(
-                                text = "Quick Questions for Ask Suraksha!!!",
+                                text = s.aiQuickQuestions,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = palette.inkSecondary,
                                 fontWeight = FontWeight.Bold
@@ -646,7 +664,7 @@ fun AiAssistantScreen(
                         .clip(CircleShape)
                         .background(
                             brush = if (sendActive) {
-                                Brush.linearGradient(listOf(AccentDarkYellow, AccentLime, AccentNeon))
+                                Brush.linearGradient(listOf(BrandDeepTeal, BrandMutedTeal, BrandBrightTeal))
                             } else {
                                 Brush.linearGradient(listOf(palette.inputSurface, palette.inputSurface))
                             }
@@ -669,7 +687,7 @@ fun AiAssistantScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.Send,
                             contentDescription = "Send to Ask Suraksha!!!",
-                            tint = if (sendActive) AccentOnGradient else palette.inkMuted,
+                            tint = if (sendActive) Color.White else palette.inkMuted,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -696,13 +714,13 @@ private fun SurakshaChatBubble(
                     .widthIn(max = 310.dp)
                     .clip(RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp))
                     .background(
-                        Brush.linearGradient(listOf(AccentDarkYellow, AccentLime, AccentNeon))
+                        Brush.linearGradient(listOf(BrandDeepTeal, BrandMutedTeal))
                     )
             ) {
                 Text(
                     text = message.text,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = AccentOnGradient,
+                    color = Color.White,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                 )
@@ -722,8 +740,8 @@ private fun SurakshaChatBubble(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ClayIconBadge(
                             icon = Icons.Rounded.AutoAwesome,
-                            backgroundColor = AccentLime,
-                            iconTint = AccentOnGradient,
+                            backgroundColor = BrandDeepTeal,
+                            iconTint = Color.White,
                             size = 26.dp
                         )
                         Spacer(Modifier.width(8.dp))
@@ -776,6 +794,15 @@ private fun SurakshaChatBubble(
                         style = MaterialTheme.typography.bodyMedium,
                         color = palette.inkPrimary
                     )
+                    if (!message.statusNote.isNullOrBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = message.statusNote,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.accentTeal,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }
