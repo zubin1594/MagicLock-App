@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Pin
@@ -133,6 +134,7 @@ fun ProfileScreen(
     onAvatarPicked: (String) -> Unit,
     onChangePassword: (current: String, newPass: String, confirm: String, onDone: () -> Unit) -> Unit,
     onToast: (String) -> Unit,
+    onLockApp: () -> Unit = {},
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
@@ -687,13 +689,24 @@ fun ProfileScreen(
                 }
             }
 
-            // Logout with confirmation popup
+            // Lock App (keeps session & quick unlock intact) + Sign Out
             item {
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
+                        .padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    if (uiState.session.hasAppLockConfigured) {
+                        ClaySecondaryButton(
+                            text = "Lock App",
+                            icon = Icons.Rounded.Lock,
+                            contentColor = palette.accentPrimary,
+                            onClick = onLockApp,
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "profile_lock_app_button"
+                        )
+                    }
                     ClaySecondaryButton(
                         text = s.signOut,
                         icon = Icons.AutoMirrored.Rounded.Logout,
@@ -755,7 +768,11 @@ fun ProfileScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = s.signOutConfirmBody,
+                        text = if (uiState.session.hasAppLockConfigured) {
+                            "${s.signOutConfirmBody}\n\nNote: To just lock the screen without signing out, use \"Lock App\". Quick unlock (Biometrics / 4-Digit Passcode) will remain saved unless your server session expires."
+                        } else {
+                            s.signOutConfirmBody
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = palette.inkSecondary
                     )

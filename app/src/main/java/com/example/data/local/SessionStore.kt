@@ -248,6 +248,22 @@ class SessionStore(private val context: Context) {
     }
 
     /**
+     * Used strictly on HTTP 401 Unauthorized (token truly expired/revoked on server).
+     * Clears both active session and expired quick-auth token while preserving the user's
+     * local biometric/passcode preference so they can re-bind automatically after one login.
+     */
+    suspend fun clearSessionAndQuickAuthToken() {
+        context.magicLockDataStore.edit { prefs ->
+            prefs.remove(Keys.TOKEN)
+            prefs.remove(Keys.EXPIRES_AT)
+            prefs.remove(Keys.USER_JSON)
+            prefs.remove(Keys.QUICK_AUTH_TOKEN)
+            prefs.remove(Keys.QUICK_AUTH_EXPIRES_AT)
+            prefs.remove(Keys.QUICK_AUTH_USER_JSON)
+        }
+    }
+
+    /**
      * Restores the active session directly from persistent ml_quick_auth vault.
      * Returns true when a saved token & user were restored.
      */

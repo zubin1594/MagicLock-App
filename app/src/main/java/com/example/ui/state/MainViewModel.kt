@@ -218,10 +218,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         tokenProvider = { _uiState.value.session.token },
         onUnauthorized = {
             viewModelScope.launch {
-                sessionStore.clearSession()
+                sessionStore.clearSessionAndQuickAuthToken()
+                unlockedThisLaunch = false
                 _uiState.update {
                     it.copy(
                         isGuestMode = false,
+                        isAppLocked = false,
+                        forcePasswordLogin = true,
                         orders = emptyList(),
                         dealers = emptyList(),
                         broadcasts = emptyList(),
@@ -256,7 +259,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 initialBootstrapHandled = true
 
                 val nowAuth = !stored.token.isNullOrBlank() && stored.user != null
-                val shouldLockOnOpen = isFirstEmission && nowAuth && stored.hasAppLockConfigured && !unlockedThisLaunch
+                val hasLockReady = (nowAuth || stored.hasQuickAuthCredentials) && stored.hasAppLockConfigured
+                val shouldLockOnOpen = isFirstEmission && hasLockReady && !unlockedThisLaunch
 
                 _uiState.update {
                     it.copy(
@@ -266,6 +270,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
 
+                // Do NOT call protected APIs (fetchMe / refreshAllData) while locked on cold start,
+                // so Biometrics/PIN always unlocks straight into Dashboard without premature 401 wipes.
                 if (nowAuth && !wasAuth && stored.user != null) {
                     val gateDone = sessionStore.isSocialGateDone(stored.user)
                     val (igDone, ytDone) = if (gateDone) true to true else sessionStore.getSocialGateState(stored.user)
@@ -276,8 +282,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             showSocialGate = !gateDone && !(igDone && ytDone)
                         )
                     }
-                    launch { repository.fetchMe() }
-                    refreshAllData()
+                    if (!shouldLockOnOpen) {
+                        launch { repository.fetchMe() }
+                        refreshAllData()
+                    }
                 }
             }
         }
@@ -343,9 +351,52 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun lockApp() {
+        val s = _uiState.value.session
+        if ((_uiState.value.isAuthenticated || s.hasQuickAuthCredentials) && s.hasAppLockConfigured) {
+            unlockedThisLaunch = false
+            _uiState.update {
+                it.copy(
+                    isAppLocked = true,
+                    forcePasswordLogin = false,
+                    authError = null,
+                    toastMessage = "App locked"
+                )
+            }
+        } else {
+            _uiState.update {
+                it.copy(toastMessage = "Enable Biometric Unlock or 4-Digit Passcode first to lock the app.")
+            }
+        }
+    }
+
     fun unlockApp() {
         unlockedThisLaunch = true
-        _uiState.update { it.copy(isAppLocked = false, forcePasswordLogin = false) }
+        val hadData = _uiState.value.orders.isNotEmpty() || _uiState.value.products.isNotEmpty()
+        _uiState.update { state ->
+            val restoredSession = if (state.session.token.isNullOrBlank() && state.session.hasQuickAuthCredentials) {
+                state.session.copy(
+                    token = state.session.quickAuthToken,
+                    expiresAt = state.session.quickAuthExpiresAt,
+                    user = state.session.quickAuthUser
+                )
+            } else state.session
+            state.copy(
+                session = restoredSession,
+                isAppLocked = false,
+                forcePasswordLogin = false,
+                authError = null
+            )
+        }
+        viewModelScope.launch {
+            if (_uiState.value.session.token.isNullOrBlank() && _uiState.value.session.hasQuickAuthCredentials) {
+                sessionStore.restoreSessionFromQuickAuth()
+            }
+            launch { repository.fetchMe() }
+            if (!hadData) {
+                refreshAllData()
+            }
+        }
     }
 
     fun verifyPasscode(pin: String): Boolean {

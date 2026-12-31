@@ -268,6 +268,17 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                 )
             }
 
+            uiState.isAppLocked && !uiState.forcePasswordLogin && (uiState.isAuthenticated || uiState.session.hasQuickAuthCredentials) -> {
+                AppLockScreen(
+                    userName = (uiState.user ?: uiState.session.quickAuthUser)?.fullName.orEmpty(),
+                    isBiometricEnabled = uiState.session.isBiometricEnabled,
+                    isPasscodeEnabled = uiState.session.isPasscodeEnabled,
+                    onVerifyPasscode = { pin -> viewModel.verifyPasscode(pin) },
+                    onBiometricUnlocked = { viewModel.unlockApp() },
+                    onFallbackPasswordLogin = { viewModel.bypassLockToPasswordLogin() }
+                )
+            }
+
             !uiState.isAuthenticated || uiState.forcePasswordLogin -> {
                 AuthScreen(
                     isLoading = uiState.isLoading,
@@ -287,17 +298,6 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                         viewModel.resetPassword(email, otp, newPass, confirmPass, cb)
                     },
                     onEnterGuestMode = { viewModel.enterGuestMode() }
-                )
-            }
-
-            uiState.isAppLocked -> {
-                AppLockScreen(
-                    userName = uiState.user?.fullName.orEmpty(),
-                    isBiometricEnabled = uiState.session.isBiometricEnabled,
-                    isPasscodeEnabled = uiState.session.isPasscodeEnabled,
-                    onVerifyPasscode = { pin -> viewModel.verifyPasscode(pin) },
-                    onBiometricUnlocked = { viewModel.unlockApp() },
-                    onFallbackPasswordLogin = { viewModel.bypassLockToPasswordLogin() }
                 )
             }
 
@@ -461,6 +461,7 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                                 viewModel.changePassword(c, n, cf, done)
                                             },
                                             onToast = { viewModel.showToast(it) },
+                                            onLockApp = { viewModel.lockApp() },
                                             onLogout = { viewModel.logout() }
                                         )
                                     }
@@ -522,6 +523,7 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                                 viewModel.changePassword(c, n, cf, done)
                                             },
                                             onToast = { viewModel.showToast(it) },
+                                            onLockApp = { viewModel.lockApp() },
                                             onLogout = { viewModel.logout() }
                                         )
                                     }
