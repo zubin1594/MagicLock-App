@@ -76,6 +76,8 @@ import com.example.ui.components.ClayInputShape
 import com.example.ui.components.ClayPrimaryButton
 import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.ClayTextField
+import com.example.ui.components.FrostedModalDefaults
+import com.example.ui.components.FrostedModalDialog
 import com.example.ui.components.MagicLockLogoTile
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.ui.text.SpanStyle
@@ -415,65 +417,139 @@ private fun GuestCustomerWarningDialog(
 ) {
     val palette = ClayTheme.colors
     val s = AppLocale.strings
+    val accentGradient = Brush.linearGradient(
+        0f to com.example.ui.theme.FieryOrange,
+        0.52f to com.example.ui.theme.FieryCrimson,
+        1f to com.example.ui.theme.FieryDarkRed
+    )
 
-    Dialog(onDismissRequest = onCancel) {
-        ClayCard(
-            shape = ClayHeroShape,
-            contentPadding = PaddingValues(22.dp),
-            modifier = Modifier.fillMaxWidth()
+    val titleColor = palette.inkPrimary
+    val bodyColor = palette.inkSecondary
+    val calloutBg = palette.warningPillBg
+    val calloutBorder = palette.warningPillFg.copy(alpha = 0.55f)
+    val calloutText = palette.warningPillFg
+
+    FrostedModalDialog(
+        onDismissRequest = onCancel,
+        maxWidth = 420.dp,
+        horizontalPadding = 22.dp,
+        contentPadding = PaddingValues(24.dp),
+        testTag = "guest_warning_dialog"
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                ClayIconBadge(
-                    icon = Icons.Rounded.WarningAmber,
-                    backgroundColor = palette.warningPillBg,
-                    iconTint = palette.warningPillFg,
-                    size = 52.dp
-                )
-                Text(
-                    text = s.guestWarningTitle,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = palette.inkPrimary,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = buildAnnotatedString {
-                        append(s.guestWarningBody)
-                        append("\n\n")
-                        withStyle(
-                            SpanStyle(
-                                fontWeight = FontWeight.ExtraBold,
-                                color = palette.inkPrimary
-                            )
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(calloutBg)
+                            .border(1.dp, calloutBorder, RoundedCornerShape(16.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WarningAmber,
+                            contentDescription = "Important guest notice",
+                            tint = calloutText,
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
+
+                    Text(
+                        text = s.guestWarningTitle,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = titleColor,
+                        fontWeight = FontWeight.ExtraBold,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Text(
+                        text = s.guestWarningBody,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = bodyColor,
+                        textAlign = TextAlign.Center,
+                        fontWeight = FontWeight.Medium
+                    )
+
+                    // High-contrast callout box for bold Dealer/Distributor instruction
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(calloutBg)
+                            .border(1.2.dp, calloutBorder, RoundedCornerShape(14.dp))
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = buildAnnotatedString {
+                                withStyle(
+                                    SpanStyle(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = calloutText
+                                    )
+                                ) {
+                                    append(s.guestWarningDealerBold)
+                                }
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
+                    Spacer(Modifier.height(2.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            onClick = onCancel,
+                            shape = RoundedCornerShape(14.dp),
+                            color = palette.trackBg,
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                palette.frameBorder
+                            ),
+                            modifier = Modifier
+                                .weight(0.46f)
+                                .height(48.dp)
+                                .testTag("guest_warning_cancel")
                         ) {
-                            append(s.guestWarningDealerBold)
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = s.cancel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = titleColor
+                                )
+                            }
                         }
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = palette.inkSecondary,
-                    textAlign = TextAlign.Center
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    ClaySecondaryButton(
-                        text = s.cancel,
-                        onClick = onCancel,
-                        modifier = Modifier.weight(0.46f),
-                        testTag = "guest_warning_cancel"
-                    )
-                    ClayPrimaryButton(
-                        text = s.continueLabel,
-                        onClick = onContinue,
-                        modifier = Modifier.weight(1f),
-                        testTag = "guest_warning_continue"
-                    )
-                }
-            }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(accentGradient)
+                                .border(
+                                    1.dp,
+                                    palette.accentRing.copy(alpha = 0.55f),
+                                    RoundedCornerShape(14.dp)
+                                )
+                                .clickable(onClick = onContinue)
+                                .testTag("guest_warning_continue"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = s.continueLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = androidx.compose.ui.graphics.Color.White
+                            )
+                        }
+                    }
         }
     }
 }
@@ -487,16 +563,16 @@ private fun LoginPasscodeVerifyDialog(
     var pin by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
 
-    Dialog(onDismissRequest = onDismiss) {
-        ClayCard(
-            shape = ClayHeroShape,
-            contentPadding = PaddingValues(22.dp),
-            modifier = Modifier.fillMaxWidth()
+    FrostedModalDialog(
+        onDismissRequest = onDismiss,
+        maxWidth = 420.dp,
+        contentPadding = PaddingValues(22.dp),
+        testTag = "login_passcode_dialog"
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
                 Text(
                     text = "Enter 4-Digit Passcode",
                     style = MaterialTheme.typography.headlineSmall,
@@ -545,7 +621,6 @@ private fun LoginPasscodeVerifyDialog(
                         testTag = "login_passcode_dialog_submit"
                     )
                 }
-            }
         }
     }
 }
@@ -587,28 +662,19 @@ private fun ForgotPasswordDialog(
         newPassword.length >= 6 &&
         newPassword == confirmPassword
 
-    Dialog(
+    FrostedModalDialog(
         onDismissRequest = { if (!isSubmitting && !isResending) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        dismissOnBackPress = !isSubmitting && !isResending,
+        dismissOnClickOutside = !isSubmitting && !isResending,
+        maxWidth = 460.dp,
+        contentPadding = PaddingValues(22.dp),
+        scrollable = true,
+        testTag = "forgot_password_dialog"
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .widthIn(max = 460.dp)
-                .imePadding()
+        Column(
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            ClayCard(
-                shape = ClayHeroShape,
-                contentPadding = PaddingValues(22.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
                     // Header
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1025,8 +1091,6 @@ private fun ForgotPasswordDialog(
                             )
                         }
                     }
-                }
-            }
         }
     }
 }

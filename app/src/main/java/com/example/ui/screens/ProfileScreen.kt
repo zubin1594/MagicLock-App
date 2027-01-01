@@ -4,6 +4,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,13 +20,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -70,20 +80,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
+import com.example.R
+import java.util.Calendar
 import com.example.data.api.ApiConfig
 import com.example.data.api.UserProfile
 import com.example.data.local.DashboardWidgetIds
@@ -97,6 +118,8 @@ import com.example.ui.components.ClayStatusPill
 import com.example.ui.components.ClayTextField
 import com.example.ui.components.ClayTopHeader
 import com.example.ui.components.ClayFilterChip
+import com.example.ui.components.FrostedModalDefaults
+import com.example.ui.components.FrostedModalDialog
 import com.example.ui.i18n.AppLocale
 import com.example.ui.state.MainUiState
 import com.example.ui.theme.BrandBrightTeal
@@ -165,7 +188,8 @@ fun ProfileScreen(
         }
     }
 
-    val avatarModel: Any? = uiState.session.avatarUri ?: user?.avatarUrl
+    val avatarModel: Any? = ApiConfig.resolveMediaUrl(user?.effectivePhotoUrl, uiState.session.baseUrl)
+        ?: uiState.session.avatarUri
     val currentWidgets = if (uiState.isTelecaller) uiState.session.telecallerWidgets else uiState.session.dealerWidgets
 
     Box(
@@ -754,48 +778,47 @@ fun ProfileScreen(
         )
     }
     if (showLogoutConfirm) {
-        Dialog(onDismissRequest = { showLogoutConfirm = false }) {
-            ClayCard(
-                shape = ClayHeroShape,
-                contentPadding = PaddingValues(22.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text(
-                        text = s.signOutConfirmTitle,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = palette.inkPrimary,
-                        fontWeight = FontWeight.Bold
+        FrostedModalDialog(
+            onDismissRequest = { showLogoutConfirm = false },
+            maxWidth = 420.dp,
+            contentPadding = PaddingValues(22.dp),
+            testTag = "logout_confirm_dialog"
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(
+                    text = s.signOutConfirmTitle,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = palette.inkPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = if (uiState.session.hasAppLockConfigured) {
+                        "${s.signOutConfirmBody}\n\nNote: To just lock the screen without signing out, use \"Lock App\". Quick unlock (Biometrics / 4-Digit Passcode) will remain saved unless your server session expires."
+                    } else {
+                        s.signOutConfirmBody
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.inkSecondary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ClaySecondaryButton(
+                        text = s.cancel,
+                        onClick = { showLogoutConfirm = false },
+                        modifier = Modifier.weight(1f),
+                        testTag = "logout_confirm_cancel"
                     )
-                    Text(
-                        text = if (uiState.session.hasAppLockConfigured) {
-                            "${s.signOutConfirmBody}\n\nNote: To just lock the screen without signing out, use \"Lock App\". Quick unlock (Biometrics / 4-Digit Passcode) will remain saved unless your server session expires."
-                        } else {
-                            s.signOutConfirmBody
+                    ClayPrimaryButton(
+                        text = s.signOut,
+                        onClick = {
+                            showLogoutConfirm = false
+                            onLogout()
                         },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.inkSecondary
+                        modifier = Modifier.weight(1f),
+                        testTag = "logout_confirm_yes"
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        ClaySecondaryButton(
-                            text = s.cancel,
-                            onClick = { showLogoutConfirm = false },
-                            modifier = Modifier.weight(1f),
-                            testTag = "logout_confirm_cancel"
-                        )
-                        ClayPrimaryButton(
-                            text = s.signOut,
-                            onClick = {
-                                showLogoutConfirm = false
-                                onLogout()
-                            },
-                            modifier = Modifier.weight(1f),
-                            testTag = "logout_confirm_yes"
-                        )
-                    }
                 }
             }
         }
@@ -813,24 +836,53 @@ private fun DigitalIdCardSection(
     modifier: Modifier = Modifier
 ) {
     val s = AppLocale.strings
-    val qrBitmap = remember {
-        QrCodeUtil.generateQrBitmap(QrCodeUtil.MAGIC_LOCK_WEBSITE_URL, 240)
-    }
     val palette = ClayTheme.colors
-    val cardShape = RoundedCornerShape(22.dp)
+    val colorScheme = MaterialTheme.colorScheme
+    val accentStart = com.example.ui.theme.FieryOrange
+    val accentMid = com.example.ui.theme.FieryCrimson
+    val accentEnd = com.example.ui.theme.FieryDarkRed
+    val accentGradient = Brush.linearGradient(
+        0f to accentStart,
+        0.55f to accentMid,
+        1f to accentEnd
+    )
+    val accentStrong = if (palette.isDark) colorScheme.primary else accentMid
+    val accentOnWhite = accentMid
+
+    val partnerCode = user.userCode.ifBlank { "ML-${user.id.coerceAtLeast(1001)}" }
+    val roleLabel = user.role.ifBlank { "DEALER" }.uppercase()
+    val fullNameLabel = user.fullName.ifBlank { "Magic Lock Partner" }
+    val issueYear = remember { Calendar.getInstance().get(Calendar.YEAR) }
+    val issueDateLabel = remember(issueYear) { "01 JAN $issueYear" }
+    val expiryDateLabel = remember(issueYear) { "31 DEC ${issueYear + 2}" }
+    val locationLabel = listOf(user.city, user.state)
+        .filter { it.isNotBlank() }
+        .joinToString(", ")
+        .ifBlank { "India" }
+
+    val qrBitmap = remember {
+        QrCodeUtil.generateQrBitmap(QrCodeUtil.MAGIC_LOCK_WEBSITE_URL, 260)
+    }
+
+    val holderShape = RoundedCornerShape(22.dp)
+    val cardShape = RoundedCornerShape(14.dp)
 
     ClayCard(
         shape = ClayHeroShape,
         elevation = 14.dp,
-        contentPadding = PaddingValues(18.dp),
+        contentPadding = PaddingValues(16.dp),
         modifier = modifier
     ) {
+        // Section header
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Icon(
                     imageVector = Icons.Rounded.Badge,
                     contentDescription = null,
@@ -847,167 +899,442 @@ private fun DigitalIdCardSection(
             ClayStatusPill(
                 text = user.role.ifBlank { "Partner" },
                 backgroundColor = palette.accentSoftBg,
-                contentColor = palette.accentPrimary
+                contentColor = accentStrong
             )
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
 
-        // Sleek Pitch-Black Printable ID Preview
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(cardShape)
-                .background(Color(0xFF0A0A0A))
-                .border(1.dp, Color(0x33FFFFFF), cardShape)
+        // Centered Hanging Portrait ID Badge (standard 5.4 x 8.56 cm aspect ratio)
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter
         ) {
-            // Magic Lock deep teal -> muted teal -> aqua header strip
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.linearGradient(
-                            0f to BrandDeepTeal,
-                            0.58f to BrandMutedTeal,
-                            1f to BrandBrightTeal
-                        )
-                    )
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "MAGIC LOCK",
-                        style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.2.sp),
-                        color = Color.White,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Text(
-                        text = "AUTHORIZED DIGITAL ID • magiclockdc.com",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                        color = Color(0xFFE6FFFC)
-                    )
-                }
-                Text(
-                    text = user.userCode.ifBlank { "ML-${user.id}" },
-                    style = MonoCodeStyle.copy(fontSize = 11.sp),
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                // Woven lanyard ribbon + metallic/frosted strap clip looping down into punch-hole
+                LanyardStrapAndClip(
+                    accentStart = accentStart,
+                    accentMid = accentMid,
+                    isDark = palette.isDark,
+                    modifier = Modifier
+                        .zIndex(2f)
+                        .offset(y = 20.dp)
+                )
+
+                // Glossy translucent plastic ID holder sleeve
+                Box(
+                    modifier = Modifier
+                        .zIndex(1f)
+                        .fillMaxWidth(0.84f)
+                        .widthIn(max = 266.dp)
+                        .shadow(
+                            elevation = if (palette.isDark) 20.dp else 14.dp,
+                            shape = holderShape,
+                            ambientColor = palette.accentGlow,
+                            spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.85f else 0.30f)
+                        )
+                        .clip(holderShape)
+                        .background(
+                            Brush.linearGradient(
+                                0f to Color(0xFFF3F4F6),
+                                0.35f to Color(0xFFE5E7EB),
+                                0.65f to Color(0xFFF9FAFB),
+                                1f to Color(0xFFD1D5DB)
+                            )
+                        )
+                        .border(
+                            width = 1.4.dp,
+                            brush = Brush.linearGradient(
+                                0f to Color.White.copy(alpha = 0.95f),
+                                0.5f to Color(0xFFC4C8CE),
+                                1f to Color.White.copy(alpha = 0.85f)
+                            ),
+                            shape = holderShape
+                        )
+                        .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White)
-                            .border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(12.dp)),
-                        contentAlignment = Alignment.Center
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        if (avatarModel != null) {
-                            AsyncImage(
-                                model = avatarModel,
-                                contentDescription = "ID card photo",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.Person,
-                                contentDescription = null,
-                                tint = BrandDeepTeal,
-                                modifier = Modifier.size(30.dp)
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = user.fullName.ifBlank { "Magic Lock Partner" },
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Color(0xFFF5F5F5),
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = listOf(user.city, user.state).filter { it.isNotBlank() }.joinToString(", ").ifBlank { "India" },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFA1A1AA),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = user.phone.ifBlank { "—" },
-                            style = MonoCodeStyle.copy(fontSize = 11.sp),
-                            color = BrandBrightTeal
-                        )
-                    }
-                }
-
-                HorizontalDivider(color = Color(0x332ED1C6))
-
-                // Compact ID details preview covering all 9 required fields + QR code
-                IdPreviewRow("Area / City", user.city.ifBlank { "—" }, "Aadhaar", formatAadhaarCompact(user.aadhaar))
-                IdPreviewRow("State", user.state.ifBlank { "—" }, "Email", user.email.ifBlank { "—" })
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                        Text(
-                            text = "FULL ADDRESS",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                            color = Color(0xFF71717A),
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = user.address.ifBlank { "—" },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFE4E4E7),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "SCAN TO VERIFY • magiclockdc.com",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
-                            color = BrandBrightTeal,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    if (qrBitmap != null) {
+                        // Top punch-hole slot cutout where lanyard strap clip locks in
                         Box(
                             modifier = Modifier
-                                .size(62.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color.White)
-                                .padding(3.dp),
-                            contentAlignment = Alignment.Center
+                                .padding(top = 2.dp, bottom = 8.dp)
+                                .width(52.dp)
+                                .height(13.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(
+                                    if (palette.isDark) Color(0xFF0E0E10) else Color(0xFFD6D8DD)
+                                )
+                                .border(
+                                    1.dp,
+                                    Color.Black.copy(alpha = 0.20f),
+                                    RoundedCornerShape(999.dp)
+                                )
+                        )
+
+                        // Actual Portrait ID Card (exact 5.4 x 8.56 cm ratio = 0.631f)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(54f / 85.6f)
+                                .shadow(
+                                    elevation = 4.dp,
+                                    shape = cardShape,
+                                    ambientColor = Color.Black.copy(alpha = 0.12f),
+                                    spotColor = Color.Black.copy(alpha = 0.16f)
+                                )
+                                .clip(cardShape)
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to Color(0xFFFFFFFF),
+                                        0.6f to Color(0xFFFCFCFD),
+                                        1f to Color(0xFFF3F4F6)
+                                    )
+                                )
+                                .border(0.8.dp, Color(0x1F000000), cardShape)
                         ) {
-                            Image(
-                                bitmap = qrBitmap.asImageBitmap(),
-                                contentDescription = "QR code linking to magiclockdc.com",
-                                modifier = Modifier.fillMaxSize()
-                            )
+                            // Diagonal slanted bottom theme accent band (matches reference badge)
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val w = size.width
+                                val h = size.height
+                                // Main slanted band rising cleanly left -> right
+                                val bandPath = Path().apply {
+                                    moveTo(0f, h * 0.60f)
+                                    lineTo(w, h * 0.525f)
+                                    lineTo(w, h)
+                                    lineTo(0f, h)
+                                    close()
+                                }
+                                drawPath(path = bandPath, brush = accentGradient)
+
+                                // Subtle lighter geometric accent sheen slice at top-right of band
+                                val accentEdgePath = Path().apply {
+                                    moveTo(0f, h * 0.60f)
+                                    lineTo(w, h * 0.525f)
+                                    lineTo(w, h * 0.536f)
+                                    lineTo(0f, h * 0.611f)
+                                    close()
+                                }
+                                drawPath(
+                                    path = accentEdgePath,
+                                    color = Color.White.copy(alpha = 0.28f)
+                                )
+
+                                // Soft translucent diagonal polygon depth facet inside bottom band
+                                val facetPath = Path().apply {
+                                    moveTo(w * 0.42f, h)
+                                    lineTo(w, h * 0.64f)
+                                    lineTo(w, h)
+                                    close()
+                                }
+                                drawPath(
+                                    path = facetPath,
+                                    color = Color.Black.copy(alpha = 0.14f)
+                                )
+
+                                // Twin up-chevron graphic motif in top-right (matching Image 2)
+                                val chX = w - 24.dp.toPx()
+                                val chBaseY = 26.dp.toPx()
+                                val chW = 7.dp.toPx()
+                                val chH = 4.8.dp.toPx()
+                                listOf(0f, 8.dp.toPx()).forEach { dy ->
+                                    val tri = Path().apply {
+                                        moveTo(chX, chBaseY + dy - chH)
+                                        lineTo(chX + chW, chBaseY + dy)
+                                        lineTo(chX - chW, chBaseY + dy)
+                                        close()
+                                    }
+                                    drawPath(path = tri, color = accentOnWhite)
+                                }
+
+                                // Twin down-chevron graphic motif mid-left beside photo (matching Image 2)
+                                val lcX = 24.dp.toPx()
+                                val lcBaseY = h * 0.40f
+                                val lcW = 6.2.dp.toPx()
+                                val lcH = 4.4.dp.toPx()
+                                listOf(0f, 7.5.dp.toPx()).forEach { dy ->
+                                    val tri = Path().apply {
+                                        moveTo(lcX - lcW, lcBaseY + dy)
+                                        lineTo(lcX + lcW, lcBaseY + dy)
+                                        lineTo(lcX, lcBaseY + dy + lcH)
+                                        close()
+                                    }
+                                    drawPath(path = tri, color = accentOnWhite)
+                                }
+                            }
+
+                            // Card Foreground Content
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                // 1. TOP SECTION: Magic Lock logo + Brand + AUTHORIZED PARTNER ID
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(end = 22.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color.White)
+                                            .border(1.dp, accentOnWhite.copy(alpha = 0.28f), RoundedCornerShape(8.dp))
+                                            .padding(2.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Image(
+                                            painter = painterResource(id = R.drawable.ic_magic_lock_logo),
+                                            contentDescription = "Magic Lock logo",
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = "MAGIC LOCK",
+                                            fontSize = 13.sp,
+                                            letterSpacing = 1.2.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color(0xFF111111),
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = "AUTHORIZED PARTNER ID",
+                                            fontSize = 7.2.sp,
+                                            letterSpacing = 0.7.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = accentOnWhite,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+
+                                Spacer(Modifier.height(10.dp))
+
+                                // 2. CENTER PROFILE AREA: Photo + corner accent triangle + Name + Role
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Box(
+                                        modifier = Modifier.size(96.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        // Corner accent triangle peeking behind top-right of photo (Image 2 signature)
+                                        Canvas(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .align(Alignment.TopEnd)
+                                                .offset(x = 6.dp, y = (-6).dp)
+                                        ) {
+                                            val tri = Path().apply {
+                                                moveTo(0f, 0f)
+                                                lineTo(size.width, 0f)
+                                                lineTo(size.width, size.height)
+                                                close()
+                                            }
+                                            drawPath(path = tri, color = accentOnWhite)
+                                        }
+
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .shadow(4.dp, RoundedCornerShape(8.dp))
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(Color.White)
+                                                .border(1.5.dp, accentOnWhite.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                                                .padding(2.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(Color(0xFFF1F5F9)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (avatarModel != null) {
+                                                    AsyncImage(
+                                                        model = avatarModel,
+                                                        contentDescription = "Partner profile photo",
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                } else {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Person,
+                                                        contentDescription = "Partner placeholder",
+                                                        tint = accentOnWhite,
+                                                        modifier = Modifier.size(48.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Spacer(Modifier.height(8.dp))
+
+                                    Text(
+                                        text = fullNameLabel,
+                                        fontSize = 15.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(0xFF111111),
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 4.dp)
+                                    )
+
+                                    Spacer(Modifier.height(3.dp))
+
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(accentOnWhite.copy(alpha = 0.12f))
+                                            .border(0.8.dp, accentOnWhite.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+                                            .padding(horizontal = 10.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = roleLabel,
+                                            fontSize = 8.5.sp,
+                                            letterSpacing = 1.0.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = accentOnWhite,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+
+                                // Push partner details cleanly onto the slanted bottom theme band
+                                Spacer(Modifier.weight(1f))
+
+                                // 3. SLANTED BOTTOM BAND CONTENT (White text + QR Code ONLY)
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text(
+                                        text = "ID: $partnerCode",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 0.4.sp,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+
+                                    if (user.email.isNotBlank()) {
+                                        Text(
+                                            text = user.email,
+                                            fontSize = 9.sp,
+                                            color = Color.White.copy(alpha = 0.94f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.Bottom
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .padding(end = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            if (user.phone.isNotBlank()) {
+                                                Text(
+                                                    text = "CALL: ${user.phone}",
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontSize = 8.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.White,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            Text(
+                                                text = locationLabel,
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Color.White.copy(alpha = 0.92f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Spacer(Modifier.height(1.dp))
+                                            Text(
+                                                text = "ISSUED: $issueDateLabel",
+                                                fontFamily = FontFamily.Monospace,
+                                                fontSize = 7.2.sp,
+                                                color = Color.White.copy(alpha = 0.80f),
+                                                maxLines = 1
+                                            )
+                                            Text(
+                                                text = "VALID:  $expiryDateLabel",
+                                                fontFamily = FontFamily.Monospace,
+                                                fontSize = 7.4.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                maxLines = 1
+                                            )
+                                        }
+
+                                        // QR Code ONLY (no barcode, no signature, no hologram)
+                                        if (qrBitmap != null) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(54.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(Color.White)
+                                                    .padding(3.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Image(
+                                                    bitmap = qrBitmap.asImageBitmap(),
+                                                    contentDescription = "QR code linking to magiclockdc.com",
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Subtle glossy diagonal plastic sleeve highlight sheen
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val sheen = Path().apply {
+                                    moveTo(0f, 0f)
+                                    lineTo(size.width * 0.42f, 0f)
+                                    lineTo(0f, size.height * 0.56f)
+                                    close()
+                                }
+                                drawPath(
+                                    path = sheen,
+                                    brush = Brush.linearGradient(
+                                        0f to Color.White.copy(alpha = 0.22f),
+                                        1f to Color.Transparent
+                                    )
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1033,47 +1360,105 @@ private fun DigitalIdCardSection(
     }
 }
 
+/**
+ * Woven lanyard ribbon + frosted metallic clip extending smoothly down into the
+ * top center punch-hole slot of the vertical portrait ID badge holder.
+ */
 @Composable
-private fun IdPreviewRow(
-    labelLeft: String,
-    valueLeft: String,
-    labelRight: String,
-    valueRight: String
+private fun LanyardStrapAndClip(
+    accentStart: Color,
+    accentMid: Color,
+    isDark: Boolean,
+    modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = labelLeft.uppercase(),
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                color = Color(0xFF71717A),
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = valueLeft,
-                style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFFE4E4E7),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+        // Woven lanyard ribbon with subtle theme trim edges
+        Box(
+            modifier = Modifier
+                .width(30.dp)
+                .height(34.dp)
+                .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                .background(
+                    Brush.horizontalGradient(
+                        0f to Color(0xFF27272A),
+                        0.5f to Color(0xFF52525B),
+                        1f to Color(0xFF27272A)
+                    )
+                )
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                // Fine woven fabric crosshatch texture
+                var y = 3.dp.toPx()
+                while (y < size.height) {
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.08f),
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                    y += 3.5.dp.toPx()
+                }
+                // Thin global theme accent edge stitch lines
+                drawLine(
+                    color = accentStart.copy(alpha = 0.85f),
+                    start = Offset(2.5.dp.toPx(), 0f),
+                    end = Offset(2.5.dp.toPx(), size.height),
+                    strokeWidth = 1.4.dp.toPx()
+                )
+                drawLine(
+                    color = accentMid.copy(alpha = 0.85f),
+                    start = Offset(size.width - 2.5.dp.toPx(), 0f),
+                    end = Offset(size.width - 2.5.dp.toPx(), size.height),
+                    strokeWidth = 1.4.dp.toPx()
+                )
+            }
         }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = labelRight.uppercase(),
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                color = Color(0xFF71717A),
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = valueRight,
-                style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFFE4E4E7),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+
+        // Frosted silver metallic strap buckle clamp
+        Box(
+            modifier = Modifier
+                .width(38.dp)
+                .height(17.dp)
+                .shadow(4.dp, RoundedCornerShape(4.dp))
+                .clip(RoundedCornerShape(4.dp))
+                .background(
+                    Brush.linearGradient(
+                        0f to Color(0xFFFFFFFF),
+                        0.5f to Color(0xFFD4D4D8),
+                        1f to Color(0xFFA1A1AA)
+                    )
+                )
+                .border(
+                    0.8.dp,
+                    if (isDark) Color.White.copy(alpha = 0.55f) else Color(0xFF9CA3AF),
+                    RoundedCornerShape(4.dp)
+                )
+        )
+
+        // Snap-loop strap tongue dipping cleanly down into the holder punch-hole slot
+        Box(
+            modifier = Modifier
+                .offset(y = (-2).dp)
+                .width(15.dp)
+                .height(22.dp)
+                .shadow(3.dp, RoundedCornerShape(bottomStart = 6.dp, bottomEnd = 6.dp))
+                .clip(RoundedCornerShape(bottomStart = 6.dp, bottomEnd = 6.dp))
+                .background(
+                    Brush.horizontalGradient(
+                        0f to Color(0xFFE4E4E7),
+                        0.5f to Color(0xFFFFFFFF),
+                        1f to Color(0xFFD4D4D8)
+                    )
+                )
+                .border(
+                    0.7.dp,
+                    Color(0xFF9CA3AF),
+                    RoundedCornerShape(bottomStart = 6.dp, bottomEnd = 6.dp)
+                )
+        )
     }
 }
 
@@ -1140,59 +1525,58 @@ private fun SetupPasscodeDialog(
     val mismatch = confirmPin.length == 4 && pin != confirmPin
     val valid = pin.length == 4 && confirmPin.length == 4 && pin == confirmPin
 
-    Dialog(onDismissRequest = onDismiss) {
-        ClayCard(
-            shape = ClayHeroShape,
-            contentPadding = PaddingValues(22.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = "Set 4-Digit Passcode",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = palette.inkPrimary,
-                    fontWeight = FontWeight.Bold
+    FrostedModalDialog(
+        onDismissRequest = onDismiss,
+        maxWidth = 420.dp,
+        contentPadding = PaddingValues(22.dp),
+        testTag = "setup_pin_dialog"
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = "Set 4-Digit Passcode",
+                style = MaterialTheme.typography.headlineSmall,
+                color = palette.inkPrimary,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Stored securely using salted SHA-256 hashing on this device.",
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.inkSecondary
+            )
+            ClayTextField(
+                value = pin,
+                onValueChange = { pin = it.filter { c -> c.isDigit() }.take(4) },
+                label = "New 4-Digit PIN *",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                visualTransformation = PasswordVisualTransformation(),
+                testTag = "setup_pin_input"
+            )
+            ClayTextField(
+                value = confirmPin,
+                onValueChange = { confirmPin = it.filter { c -> c.isDigit() }.take(4) },
+                label = "Confirm 4-Digit PIN *",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                visualTransformation = PasswordVisualTransformation(),
+                isError = mismatch,
+                supportingText = if (mismatch) "PINs do not match" else "${confirmPin.length}/4 digits",
+                testTag = "setup_pin_confirm_input"
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ClaySecondaryButton(
+                    text = "Cancel",
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(0.48f)
                 )
-                Text(
-                    text = "Stored securely using salted SHA-256 hashing on this device.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.inkSecondary
+                ClayPrimaryButton(
+                    text = "Enable PIN",
+                    enabled = valid,
+                    onClick = { onConfirmPin(pin) },
+                    modifier = Modifier.weight(1f),
+                    testTag = "setup_pin_save_button"
                 )
-                ClayTextField(
-                    value = pin,
-                    onValueChange = { pin = it.filter { c -> c.isDigit() }.take(4) },
-                    label = "New 4-Digit PIN *",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    visualTransformation = PasswordVisualTransformation(),
-                    testTag = "setup_pin_input"
-                )
-                ClayTextField(
-                    value = confirmPin,
-                    onValueChange = { confirmPin = it.filter { c -> c.isDigit() }.take(4) },
-                    label = "Confirm 4-Digit PIN *",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    visualTransformation = PasswordVisualTransformation(),
-                    isError = mismatch,
-                    supportingText = if (mismatch) "PINs do not match" else "${confirmPin.length}/4 digits",
-                    testTag = "setup_pin_confirm_input"
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    ClaySecondaryButton(
-                        text = "Cancel",
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(0.48f)
-                    )
-                    ClayPrimaryButton(
-                        text = "Enable PIN",
-                        enabled = valid,
-                        onClick = { onConfirmPin(pin) },
-                        modifier = Modifier.weight(1f),
-                        testTag = "setup_pin_save_button"
-                    )
-                }
             }
         }
     }
@@ -1233,7 +1617,10 @@ private fun CustomizeDashboardSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = palette.surfaceSheet
+        shape = FrostedModalDefaults.SheetShape,
+        containerColor = FrostedModalDefaults.surfaceColor(palette.isDark),
+        contentColor = palette.inkPrimary,
+        scrimColor = FrostedModalDefaults.ScrimColor
     ) {
         Column(
             modifier = Modifier
@@ -1334,7 +1721,10 @@ private fun ChangePasswordSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = palette.surfaceSheet
+        shape = FrostedModalDefaults.SheetShape,
+        containerColor = FrostedModalDefaults.surfaceColor(palette.isDark),
+        contentColor = palette.inkPrimary,
+        scrimColor = FrostedModalDefaults.ScrimColor
     ) {
         Column(
             modifier = Modifier

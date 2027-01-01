@@ -108,7 +108,8 @@ fun EditProfileScreen(
         if (uri != null) pickedPhotoUri = uri.toString()
     }
 
-    val avatarModel: Any? = pickedPhotoUri ?: user.avatarUrl
+    val avatarModel: Any? = pickedPhotoUri
+        ?: com.example.data.api.ApiConfig.resolveMediaUrl(user.effectivePhotoUrl)
     val isNameValid = name.trim().length >= 2
     val phoneDigits = phone.filter { it.isDigit() }
     val isPhoneValid = phoneDigits.length == 10

@@ -74,6 +74,7 @@ import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.ClayStatusPill
 import com.example.ui.components.ClayTextField
 import com.example.ui.components.ClayTopHeader
+import com.example.ui.components.FrostedModalDefaults
 import com.example.ui.components.Techy3DBarChartCard
 import com.example.ui.components.statusPillColors
 import com.example.ui.state.MainUiState
@@ -646,7 +647,10 @@ private fun LeadFollowupSummarySheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = palette.canvas
+        shape = FrostedModalDefaults.SheetShape,
+        containerColor = FrostedModalDefaults.surfaceColor(palette.isDark),
+        contentColor = palette.inkPrimary,
+        scrimColor = FrostedModalDefaults.ScrimColor
     ) {
         Column(
             modifier = Modifier

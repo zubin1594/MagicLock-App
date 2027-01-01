@@ -109,7 +109,10 @@ import com.example.ui.components.ClayCard
 import com.example.ui.components.ClayHeroShape
 import com.example.ui.components.ClayPillShape
 import com.example.ui.components.ClayPrimaryButton
+import androidx.compose.material3.LocalContentColor
+import com.example.ui.components.ApplyDialogBlurEffect
 import com.example.ui.components.ClaySecondaryButton
+import com.example.ui.components.FrostedModalDefaults
 import com.example.ui.components.MagicLockLogoTile
 import com.example.ui.i18n.AppLocale
 import com.example.ui.i18n.LocalAppStrings
@@ -1102,6 +1105,15 @@ private fun AskSurakshaPopupDialog(
         label = "askSurakshaPopupAlpha"
     )
 
+    val isDark = palette.isDark
+    val surfaceColor = FrostedModalDefaults.surfaceColor(isDark)
+    val sheenBrush = remember(isDark, palette.cornerGlint, palette.accentSoftBg) {
+        FrostedModalDefaults.sheenBrush(isDark, palette.cornerGlint, palette.accentSoftBg)
+    }
+    val borderBrush = remember(isDark, palette.accentRing, palette.frameBorder) {
+        FrostedModalDefaults.borderBrush(isDark, palette.accentRing, palette.frameBorder, useAccentBorder = true)
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -1110,10 +1122,11 @@ private fun AskSurakshaPopupDialog(
             dismissOnClickOutside = true
         )
     ) {
+        ApplyDialogBlurEffect()
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = if (palette.isDark) 0.68f else 0.45f))
+                .background(FrostedModalDefaults.ScrimColor)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -1134,16 +1147,17 @@ private fun AskSurakshaPopupDialog(
                     }
                     .shadow(
                         elevation = 24.dp,
-                        shape = RoundedCornerShape(28.dp),
-                        ambientColor = palette.accentGlow,
-                        spotColor = palette.accentGlow
+                        shape = FrostedModalDefaults.DialogShape,
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.72f else 0.24f),
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.72f else 0.24f)
                     )
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(palette.canvas)
+                    .clip(FrostedModalDefaults.DialogShape)
+                    .background(surfaceColor)
+                    .background(sheenBrush)
                     .border(
-                        width = 1.dp,
-                        color = BrandBrightTeal.copy(alpha = 0.35f),
-                        shape = RoundedCornerShape(28.dp)
+                        width = 1.25.dp,
+                        brush = borderBrush,
+                        shape = FrostedModalDefaults.DialogShape
                     )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -1152,7 +1166,9 @@ private fun AskSurakshaPopupDialog(
                     )
                     .testTag("ask_suraksha_popup_dialog")
             ) {
-                content()
+                CompositionLocalProvider(LocalContentColor provides palette.inkPrimary) {
+                    content()
+                }
             }
         }
     }

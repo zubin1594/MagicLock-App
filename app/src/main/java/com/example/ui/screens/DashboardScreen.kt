@@ -72,6 +72,7 @@ import com.example.ui.components.ClayStatusPill
 import com.example.ui.components.ClayTopHeader
 import com.example.ui.components.CustomerVoiceSearchBar
 import com.example.ui.components.LiveCustomerSearchResultsOverlay
+import com.example.ui.components.PaperReceiptOrderCard
 import com.example.ui.components.RainbowSalesChartCard
 import com.example.ui.components.VoiceSearchLocale
 import com.example.ui.components.filterCustomersByQuery
@@ -251,6 +252,8 @@ fun DashboardScreen(
                     user?.role?.takeIf { it.isNotBlank() }
                 ).joinToString(" · ").ifBlank { "Partner Desk" },
                 unreadCount = uiState.unreadBroadcastCount,
+                avatarModel = ApiConfig.resolveMediaUrl(user?.effectivePhotoUrl, uiState.session.baseUrl)
+                    ?: uiState.session.avatarUri,
                 onBellClick = onOpenAlerts
             )
             CustomerVoiceSearchBar(
@@ -461,7 +464,7 @@ fun DashboardScreen(
             } else {
                 items(orders, key = { it.id }) { order ->
                     val shortOrdId = PlatformUtils.shortNumericOrderId(order.orderNumber, order.id)
-                    ExpandableOrderClayCard(
+                    PaperReceiptOrderCard(
                         order = order,
                         baseUrl = uiState.session.baseUrl,
                         isSendingEmailPdf = uiState.isSendingEmailPdf,
@@ -611,202 +614,3 @@ private fun KpiClayTile(
     }
 }
 
-@Composable
-private fun ExpandableOrderClayCard(
-    order: OrderItem,
-    baseUrl: String,
-    isSendingEmailPdf: Boolean,
-    onEmailPdf: (String) -> Unit,
-    onDownloadPdf: (String) -> Unit,
-    onSharePdf: (String) -> Unit,
-    onRenew: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val palette = ClayTheme.colors
-    var expanded by remember { mutableStateOf(false) }
-    val (pillBg, pillFg) = statusPillColors(order.paymentStatus)
-    val resolvedPdfUrl = remember(order.pdfUrl, order.pdfToken, baseUrl) {
-        ApiConfig.insurancePdfUrl(order.pdfUrl, order.pdfToken, baseUrl)
-    }
-
-    ClayCard(
-        elevation = 12.dp,
-        contentPadding = PaddingValues(18.dp),
-        onClick = { expanded = !expanded },
-        testTag = "order_card_${order.id}",
-        modifier = modifier
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = order.customerName.ifBlank { "Customer" },
-                    style = MaterialTheme.typography.titleMedium,
-                    color = palette.inkPrimary,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = "#${PlatformUtils.shortNumericOrderId(order.orderNumber, order.id)}  ·  ${order.sku.ifBlank { "QTY ${order.quantity}" }}",
-                    style = MonoCodeStyle,
-                    color = palette.inkSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            ClayStatusPill(
-                text = order.paymentStatus,
-                backgroundColor = pillBg,
-                contentColor = pillFg
-            )
-        }
-
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = order.productName,
-            style = MaterialTheme.typography.bodyMedium,
-            color = palette.inkSecondary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-
-        Spacer(Modifier.height(14.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = PlatformUtils.formatInr(order.amountCharged),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = palette.accentPrimary,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "${order.paymentMode} · ${order.orderDate.take(10)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.inkMuted
-                )
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = if (expanded) "Hide details" else "View details",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.accentPrimary,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Icon(
-                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = if (expanded) "Collapse order" else "Expand order",
-                    tint = palette.accentPrimary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-        }
-
-        AnimatedVisibility(visible = expanded) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                HorizontalDivider(color = palette.divider, thickness = 1.dp)
-
-                OrderDetailRow("Phone", order.customerPhone.ifBlank { "—" })
-                if (order.customerEmail.isNotBlank()) {
-                    OrderDetailRow("Email", order.customerEmail)
-                }
-                OrderDetailRow(
-                    "Location",
-                    listOf(order.customerCity, order.customerState, order.customerPin)
-                        .filter { it.isNotBlank() }
-                        .joinToString(", ")
-                        .ifBlank { "—" }
-                )
-                if (order.customerAadhaarMasked.isNotBlank()) {
-                    OrderDetailRow("Aadhaar", order.customerAadhaarMasked)
-                }
-                if (order.policyNumber.isNotBlank()) {
-                    OrderDetailRow("Insurance Policy", "${order.policyNumber} (${order.insuranceType})")
-                }
-                if (order.endDate.isNotBlank()) {
-                    OrderDetailRow("Policy Valid Until", order.endDate)
-                }
-                if (order.createdByName.isNotBlank()) {
-                    OrderDetailRow("Punched By", "${order.createdByName} (${order.createdByRole})")
-                }
-
-                Spacer(Modifier.height(4.dp))
-                ClayPrimaryButton(
-                    text = "Email PDF",
-                    icon = Icons.Rounded.Email,
-                    enabled = !isSendingEmailPdf,
-                    onClick = { onEmailPdf(resolvedPdfUrl) },
-                    modifier = Modifier.fillMaxWidth(),
-                    testTag = "order_email_pdf_${order.id}"
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    ClaySecondaryButton(
-                        text = "Download PDF",
-                        icon = Icons.Rounded.Download,
-                        onClick = { onDownloadPdf(resolvedPdfUrl) },
-                        modifier = Modifier.weight(1f),
-                        testTag = "order_pdf_${order.id}"
-                    )
-                    ClaySecondaryButton(
-                        text = "Share PDF",
-                        icon = Icons.Rounded.Share,
-                        onClick = { onSharePdf(resolvedPdfUrl) },
-                        modifier = Modifier.weight(1f),
-                        testTag = "order_share_pdf_${order.id}"
-                    )
-                }
-
-                ClaySecondaryButton(
-                    text = "Renew Insurance Policy",
-                    icon = Icons.Rounded.Shield,
-                    contentColor = palette.accentPrimary,
-                    onClick = onRenew,
-                    modifier = Modifier.fillMaxWidth(),
-                    testTag = "order_renew_${order.id}"
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun OrderDetailRow(label: String, value: String) {
-    val palette = ClayTheme.colors
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = palette.inkMuted
-        )
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall,
-            color = palette.inkPrimary,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}

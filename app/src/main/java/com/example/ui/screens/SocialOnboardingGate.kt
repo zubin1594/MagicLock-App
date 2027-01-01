@@ -39,6 +39,7 @@ import com.example.ui.components.ClayCard
 import com.example.ui.components.ClayHeroShape
 import com.example.ui.components.ClayPrimaryButton
 import com.example.ui.components.ClayStatusPill
+import com.example.ui.components.FrostedModalDialog
 import com.example.ui.components.MagicLockLogoTile
 import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.InstagramRose
@@ -62,32 +63,19 @@ fun SocialOnboardingGateDialog(
     val context = LocalContext.current
     val palette = ClayTheme.colors
 
-    Dialog(
+    FrostedModalDialog(
         onDismissRequest = {},
-        properties = DialogProperties(
-            dismissOnBackPress = false,
-            dismissOnClickOutside = false,
-            usePlatformDefaultWidth = false
-        )
+        dismissOnBackPress = false,
+        dismissOnClickOutside = false,
+        maxWidth = 460.dp,
+        contentPadding = PaddingValues(22.dp),
+        scrollable = true,
+        testTag = "social_onboarding_dialog"
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.72f))
-                .padding(horizontal = 20.dp, vertical = 24.dp),
-            contentAlignment = Alignment.Center
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            ClayCard(
-                shape = ClayHeroShape,
-                contentPadding = PaddingValues(22.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 460.dp)
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
                     MagicLockLogoTile(size = 64.dp)
 
                     Text(
@@ -151,8 +139,6 @@ fun SocialOnboardingGateDialog(
                             color = palette.inkSecondary
                         )
                     }
-                }
-            }
         }
     }
 }

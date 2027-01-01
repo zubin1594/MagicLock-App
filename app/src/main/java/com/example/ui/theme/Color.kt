@@ -88,14 +88,14 @@ val OnDeepTealContainer = Color.White
 val PitchBlackCanvas = Color(0xFF000000)       // Pure #000000
 val DarkGlassSurface = Color(0xD10C0C0C)       // rgba(12, 12, 12, 0.82)
 val DarkGlassHover = Color(0xEB151515)         // rgba(21, 21, 21, 0.92)
-val DarkSheetSurface = Color(0xF50A0A0A)       // rgba(10, 10, 10, 0.96)
+val DarkSheetSurface = Color(0xE60E0E10)       // rgba(14, 14, 16, 0.90)
 val DarkFrameBorder = Color(0x24FFFFFF)        // rgba(255, 255, 255, 0.14)
 val DarkRimBorder = Color(0x1EFFFFFF)          // rgba(255, 255, 255, 0.12)
 val DarkCornerGlint = Color(0x38FFFFFF)        // rgba(255, 255, 255, 0.22)
 val DarkPeelShadow = Color(0x1AFFFFFF)         // rgba(255, 255, 255, 0.10)
 val DarkTextPrimary = Color(0xFFF5F5F5)        // #f5f5f5
 val DarkTextSecondary = Color(0xFFA1A1AA)      // #a1a1aa
-val DarkTextMuted = Color(0xFF71717A)          // #71717a
+val DarkTextMuted = Color(0xFF909098)          // #909098 (crisp contrast on frosted dark)
 val DarkTrackBg = Color(0x17FFFFFF)            // rgba(255, 255, 255, 0.09)
 
 // =====================================================================
@@ -104,14 +104,14 @@ val DarkTrackBg = Color(0x17FFFFFF)            // rgba(255, 255, 255, 0.09)
 val MinimalLightCanvas = Color(0xFFF4F5F7)     // #f4f5f7
 val LightGlassSurface = Color(0xC7FFFFFF)      // rgba(255, 255, 255, 0.78)
 val LightGlassHover = Color(0xF0FFFFFF)        // rgba(255, 255, 255, 0.94)
-val LightSheetSurface = Color(0xF7FFFFFF)      // rgba(255, 255, 255, 0.97)
+val LightSheetSurface = Color(0xEBFFFFFF)      // rgba(255, 255, 255, 0.92)
 val LightFrameBorder = Color(0x1F000000)       // rgba(0, 0, 0, 0.12)
 val LightRimBorder = Color(0x14000000)         // rgba(0, 0, 0, 0.08)
 val LightCornerGlint = Color(0xF5FFFFFF)       // rgba(255, 255, 255, 0.96)
 val LightPeelShadow = Color(0x24000000)        // rgba(0, 0, 0, 0.14)
 val LightTextPrimary = Color(0xFF111111)       // #111111
 val LightTextSecondary = Color(0xFF52525B)     // #52525b
-val LightTextMuted = Color(0xFF71717A)         // #71717a
+val LightTextMuted = Color(0xFF5F5F68)         // #5f5f68 (crisp contrast on frosted light)
 val LightTrackBg = Color(0x14000000)           // rgba(0, 0, 0, 0.08)
 
 // Legacy surface aliases for compatibility

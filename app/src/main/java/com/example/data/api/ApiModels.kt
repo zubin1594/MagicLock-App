@@ -45,8 +45,19 @@ data class UserProfile(
     @Json(name = "pin_code") val pinCode: String = "",
     @Json(name = "dob") val dob: String = "",
     @Json(name = "blood_group") val bloodGroup: String = "",
-    @Json(name = "avatar_url") val avatarUrl: String? = null
-)
+    @Json(name = "avatar_url") val avatarUrl: String? = null,
+    @Json(name = "profile_photo_url") val profilePhotoUrl: String? = null,
+    @Json(name = "profile_photo") val profilePhoto: String? = null
+) {
+    /**
+     * Authoritative backend profile image URL, preferring `profile_photo_url`,
+     * then `profile_photo`, with backwards-compatible fallback to `avatar_url`.
+     */
+    val effectivePhotoUrl: String?
+        get() = profilePhotoUrl?.trim()?.takeIf { it.isNotEmpty() }
+            ?: profilePhoto?.trim()?.takeIf { it.isNotEmpty() }
+            ?: avatarUrl?.trim()?.takeIf { it.isNotEmpty() }
+}
 
 @JsonClass(generateAdapter = true)
 data class UpdateProfileRequest(
@@ -80,6 +91,9 @@ data class LoginResponse(
 data class MeResponse(
     val success: Boolean = false,
     val user: UserProfile? = null,
+    @Json(name = "profile_photo_url") val profilePhotoUrl: String? = null,
+    @Json(name = "profile_photo") val profilePhoto: String? = null,
+    @Json(name = "avatar_url") val avatarUrl: String? = null,
     val message: String? = null,
     val error: String? = null
 )

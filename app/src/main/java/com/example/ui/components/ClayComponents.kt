@@ -77,6 +77,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.R
 import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.FieryCrimson
@@ -269,7 +270,7 @@ fun ClayCard(
 }
 
 /**
- * Primary CTA Button with Magic Lock deep teal (#00635D), crisp white text,
+ * Primary CTA Button with the global app fiery accent gradient, crisp white text,
  * and a continuous left-to-right shimmer/shine highlight animation.
  */
 @Composable
@@ -600,6 +601,7 @@ fun ClayTopHeader(
     title: String,
     subtitle: String,
     unreadCount: Int = 0,
+    avatarModel: Any? = null,
     onBellClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null
 ) {
@@ -635,16 +637,38 @@ fun ClayTopHeader(
                 )
             }
         }
-        if (trailing != null) {
-            trailing()
-        } else if (onBellClick != null) {
-            ClayCircleIconButton(
-                icon = Icons.Rounded.NotificationsNone,
-                contentDescription = "Broadcast alerts",
-                onClick = onBellClick,
-                badgeCount = unreadCount,
-                testTag = "header_alerts_button"
-            )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (avatarModel != null) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(palette.accentSoftBg)
+                        .border(1.5.dp, palette.accentRing.copy(alpha = 0.7f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AsyncImage(
+                        model = avatarModel,
+                        contentDescription = "Profile avatar",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+            if (trailing != null) {
+                trailing()
+            } else if (onBellClick != null) {
+                ClayCircleIconButton(
+                    icon = Icons.Rounded.NotificationsNone,
+                    contentDescription = "Broadcast alerts",
+                    onClick = onBellClick,
+                    badgeCount = unreadCount,
+                    testTag = "header_alerts_button"
+                )
+            }
         }
     }
 }

@@ -223,7 +223,7 @@ object PlatformUtils {
         avatarUri: String?
     ): File? {
         val photoBitmap: Bitmap? = withContext(Dispatchers.IO) {
-            loadAvatarBitmap(context, avatarUri, user.avatarUrl)
+            loadAvatarBitmap(context, avatarUri, user.effectivePhotoUrl)
                 ?: runCatching { BitmapFactory.decodeResource(context.resources, R.drawable.ic_magic_lock_logo) }.getOrNull()
         }
         val qrBitmap: Bitmap? = withContext(Dispatchers.IO) {
@@ -296,7 +296,7 @@ object PlatformUtils {
                     isAntiAlias = true
                 }
                 val brandSub = Paint().apply {
-                    color = 0xFFE6FFFC.toInt()
+                    color = 0xFFF5F5F5.toInt()
                     textSize = 11.5f
                     isAntiAlias = true
                 }

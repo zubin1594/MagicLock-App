@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -68,6 +69,7 @@ import com.example.ui.components.ClayPrimaryButton
 import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.ClayStatusPill
 import com.example.ui.components.ClayTopHeader
+import com.example.ui.components.FrostedModalDefaults
 import com.example.ui.components.statusPillColors
 import com.example.ui.i18n.AppLocale
 import com.example.ui.state.MainUiState
@@ -428,8 +430,13 @@ fun ReportsScreen(
     activeDatePicker?.let { mode ->
         val initialMillis = if (mode == "FROM") fromDateMillis else toDateMillis
         val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        val datePickerColors = DatePickerDefaults.colors(
+            containerColor = FrostedModalDefaults.surfaceColor(palette.isDark)
+        )
         DatePickerDialog(
             onDismissRequest = { activeDatePicker = null },
+            shape = FrostedModalDefaults.DialogShape,
+            colors = datePickerColors,
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -459,7 +466,7 @@ fun ReportsScreen(
                 }
             }
         ) {
-            DatePicker(state = datePickerState)
+            DatePicker(state = datePickerState, colors = datePickerColors)
         }
     }
 }
@@ -485,7 +492,10 @@ private fun MultiReportDownloadSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = palette.canvas
+        shape = FrostedModalDefaults.SheetShape,
+        containerColor = FrostedModalDefaults.surfaceColor(palette.isDark),
+        contentColor = palette.inkPrimary,
+        scrimColor = FrostedModalDefaults.ScrimColor
     ) {
         Column(
             modifier = Modifier

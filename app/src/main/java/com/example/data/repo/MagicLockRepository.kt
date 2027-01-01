@@ -1,7 +1,13 @@
 package com.example.data.repo
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Build
+import android.util.Base64
 import com.example.data.api.ApiClient
+import com.example.data.api.ApiConfig
 import com.example.data.api.BroadcastItem
 import com.example.data.api.ChangePasswordRequest
 import com.example.data.api.CreateOrderRequest
@@ -28,8 +34,11 @@ import com.example.data.api.UpdateLeadRequest
 import com.example.data.api.UpdateProfileRequest
 import com.example.data.api.UserProfile
 import com.example.data.local.SessionStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import retrofit2.HttpException
+import java.io.ByteArrayOutputStream
 
 /**
  * 100% Live Hostinger PHP REST API v1 Repository.
@@ -55,6 +64,23 @@ class MagicLockRepository(
         return throwable.message?.takeIf { it.isNotBlank() } ?: fallback
     }
 
+    private fun normalizeUserPhoto(
+        user: UserProfile,
+        extraPhotoUrl: String? = null
+    ): UserProfile {
+        val raw = extraPhotoUrl?.trim()?.takeIf { it.isNotEmpty() } ?: user.effectivePhotoUrl
+        val resolved = ApiConfig.resolveMediaUrl(raw, baseUrlProvider())
+        return if (resolved != null) {
+            user.copy(
+                profilePhotoUrl = resolved,
+                profilePhoto = resolved,
+                avatarUrl = resolved
+            )
+        } else {
+            user
+        }
+    }
+
     suspend fun login(email: String, password: String): Result<Pair<String, UserProfile>> {
         return runCatching {
             val res = api().login(
@@ -67,8 +93,12 @@ class MagicLockRepository(
             if (!res.success || res.auth?.token.isNullOrBlank() || res.user == null) {
                 error(res.message ?: res.error ?: "Invalid email or password.")
             }
-            sessionStore.saveSession(res.auth.token, res.auth.expiresAt, res.user)
-            res.auth.token to res.user
+            val normalizedUser = normalizeUserPhoto(res.user)
+            sessionStore.saveSession(res.auth.token, res.auth.expiresAt, normalizedUser)
+            if (!normalizedUser.effectivePhotoUrl.isNullOrBlank()) {
+                sessionStore.setAvatarUri(null)
+            }
+            res.auth.token to normalizedUser
         }.recoverCatching { throw IllegalStateException(extractError(it, "Sign in failed. Please check credentials.")) }
     }
 
@@ -117,9 +147,91 @@ class MagicLockRepository(
         return runCatching {
             val res = api().me()
             if (!res.success || res.user == null) error(res.message ?: res.error ?: "Unable to verify session")
-            sessionStore.updateUser(res.user)
-            res.user
+            val topLevelPhoto = res.profilePhotoUrl?.takeIf { it.isNotBlank() }
+                ?: res.profilePhoto?.takeIf { it.isNotBlank() }
+                ?: res.avatarUrl?.takeIf { it.isNotBlank() }
+            val normalizedUser = normalizeUserPhoto(res.user, topLevelPhoto)
+            sessionStore.updateUser(normalizedUser)
+            if (!normalizedUser.effectivePhotoUrl.isNullOrBlank()) {
+                sessionStore.setAvatarUri(null)
+            }
+            normalizedUser
         }
+    }
+
+    /**
+     * Compresses the picked image to a crisp JPEG (max 800px, quality 82) and encodes
+     * it as Base64 for the existing `POST /auth.php?action=update_profile` endpoint.
+     */
+    suspend fun encodeCompressedProfilePhotoBase64(context: Context, imageUri: Uri): String {
+        return withContext(Dispatchers.IO) {
+            val decoded = context.contentResolver.openInputStream(imageUri)?.use { input ->
+                BitmapFactory.decodeStream(input)
+            } ?: error("Could not read selected image.")
+            val maxSide = 800f
+            val scale = minOf(maxSide / decoded.width, maxSide / decoded.height, 1f)
+            val targetW = (decoded.width * scale).toInt().coerceAtLeast(1)
+            val targetH = (decoded.height * scale).toInt().coerceAtLeast(1)
+            val resized = if (targetW != decoded.width || targetH != decoded.height) {
+                Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
+            } else {
+                decoded
+            }
+            val out = ByteArrayOutputStream()
+            resized.compress(Bitmap.CompressFormat.JPEG, 82, out)
+            if (resized !== decoded) resized.recycle()
+            decoded.recycle()
+            Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+        }
+    }
+
+    suspend fun uploadProfilePhoto(
+        context: Context,
+        imageUri: Uri,
+        currentUser: UserProfile
+    ): Result<Pair<String, UserProfile>> {
+        return runCatching {
+            val base64 = encodeCompressedProfilePhotoBase64(context, imageUri)
+            val res = api().updateProfile(
+                UpdateProfileRequest(
+                    fullName = currentUser.fullName,
+                    email = currentUser.email,
+                    phone = currentUser.phone,
+                    dob = currentUser.dob,
+                    bloodGroup = currentUser.bloodGroup,
+                    address = currentUser.address,
+                    state = currentUser.state,
+                    profilePhotoBase64 = base64
+                )
+            )
+            if (!res.success) {
+                error(res.error?.takeIf { it.isNotBlank() } ?: res.message ?: "Photo upload failed.")
+            }
+            val topLevelPhoto = res.profilePhotoUrl?.takeIf { it.isNotBlank() }
+                ?: res.profilePhoto?.takeIf { it.isNotBlank() }
+                ?: res.avatarUrl?.takeIf { it.isNotBlank() }
+            var candidateUser = normalizeUserPhoto(res.user ?: currentUser, topLevelPhoto)
+
+            // If update_profile succeeded without echoing the updated URL, pull fresh profile from me()
+            if (candidateUser.effectivePhotoUrl.isNullOrBlank() ||
+                candidateUser.effectivePhotoUrl == currentUser.effectivePhotoUrl
+            ) {
+                val meRes = runCatching { api().me() }.getOrNull()
+                if (meRes != null && meRes.success && meRes.user != null) {
+                    val mePhoto = meRes.profilePhotoUrl?.takeIf { it.isNotBlank() }
+                        ?: meRes.profilePhoto?.takeIf { it.isNotBlank() }
+                        ?: meRes.avatarUrl?.takeIf { it.isNotBlank() }
+                    candidateUser = normalizeUserPhoto(meRes.user, mePhoto)
+                }
+            }
+
+            sessionStore.updateUser(candidateUser)
+            val resolvedUrl = candidateUser.effectivePhotoUrl
+            if (!resolvedUrl.isNullOrBlank()) {
+                sessionStore.setAvatarUri(null)
+            }
+            (resolvedUrl.orEmpty()) to candidateUser
+        }.recoverCatching { throw IllegalStateException(extractError(it, "Could not save profile photo.")) }
     }
 
     suspend fun updateProfile(
@@ -129,7 +241,10 @@ class MagicLockRepository(
         return runCatching {
             val res = api().updateProfile(request)
             if (!res.success) error(res.message ?: res.error ?: "Failed to update profile")
-            val updated = res.user ?: currentUser.copy(
+            val topLevelPhoto = res.profilePhotoUrl?.takeIf { it.isNotBlank() }
+                ?: res.profilePhoto?.takeIf { it.isNotBlank() }
+                ?: res.avatarUrl?.takeIf { it.isNotBlank() }
+            val rawUpdated = res.user ?: currentUser.copy(
                 fullName = request.fullName,
                 email = request.email,
                 phone = request.phone,
@@ -138,7 +253,22 @@ class MagicLockRepository(
                 address = request.address,
                 state = request.state
             )
+            var updated = normalizeUserPhoto(rawUpdated, topLevelPhoto)
+            if (!request.profilePhotoBase64.isNullOrBlank() &&
+                (updated.effectivePhotoUrl.isNullOrBlank() || updated.effectivePhotoUrl == currentUser.effectivePhotoUrl)
+            ) {
+                val meRes = runCatching { api().me() }.getOrNull()
+                if (meRes != null && meRes.success && meRes.user != null) {
+                    val mePhoto = meRes.profilePhotoUrl?.takeIf { it.isNotBlank() }
+                        ?: meRes.profilePhoto?.takeIf { it.isNotBlank() }
+                        ?: meRes.avatarUrl?.takeIf { it.isNotBlank() }
+                    updated = normalizeUserPhoto(meRes.user, mePhoto)
+                }
+            }
             sessionStore.updateUser(updated)
+            if (!updated.effectivePhotoUrl.isNullOrBlank() && !request.profilePhotoBase64.isNullOrBlank()) {
+                sessionStore.setAvatarUri(null)
+            }
             updated
         }.recoverCatching { throw IllegalStateException(extractError(it, "Profile update failed")) }
     }

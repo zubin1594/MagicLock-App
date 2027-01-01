@@ -45,6 +45,32 @@ object ApiConfig {
         }
         return ""
     }
+
+    /**
+     * Resolves a backend media URL (such as `profile_photo_url`) into a full absolute URL.
+     * Supports full http/https URLs as well as root-relative (`/uploads/...`) or API-relative paths.
+     */
+    fun resolveMediaUrl(rawUrl: String?, baseUrl: String = BASE_URL): String? {
+        val clean = rawUrl?.trim().orEmpty()
+        if (clean.isEmpty()) return null
+        if (clean.startsWith("https://", ignoreCase = true) ||
+            clean.startsWith("http://", ignoreCase = true)
+        ) {
+            return clean
+        }
+        val normalizedBase = normalizeBaseUrl(baseUrl)
+        return if (clean.startsWith("/")) {
+            val uri = runCatching { java.net.URI(normalizedBase) }.getOrNull()
+            if (uri != null && !uri.scheme.isNullOrBlank() && !uri.host.isNullOrBlank()) {
+                val portPart = if (uri.port != -1) ":${uri.port}" else ""
+                "${uri.scheme}://${uri.host}$portPart$clean"
+            } else {
+                "$normalizedBase${clean.removePrefix("/")}"
+            }
+        } else {
+            "$normalizedBase$clean"
+        }
+    }
 }
 
 class ApiClient(

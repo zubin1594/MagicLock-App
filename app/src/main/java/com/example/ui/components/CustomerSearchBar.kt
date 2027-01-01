@@ -748,33 +748,18 @@ private fun CustomerDetailsModal(
     }
     val (statusBg, statusFg) = statusPillColors(order.paymentStatus)
 
-    Dialog(
+    FrostedModalDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        maxWidth = 520.dp,
+        verticalPadding = 32.dp,
+        contentPadding = PaddingValues(20.dp),
+        scrollable = true,
+        testTag = "customer_details_modal"
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = if (palette.isDark) 0.72f else 0.45f))
-                .clickable(onClick = onDismiss)
-                .padding(horizontal = 20.dp, vertical = 32.dp),
-            contentAlignment = Alignment.Center
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            ClayCard(
-                shape = RoundedCornerShape(28.dp),
-                elevation = 24.dp,
-                contentPadding = PaddingValues(20.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 520.dp)
-                    .clickable(enabled = false) {}
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -890,8 +875,6 @@ private fun CustomerDetailsModal(
                 }
             }
         }
-    }
-}
 
 @Composable
 private fun DetailKV(label: String, value: String) {
@@ -900,7 +883,7 @@ private fun DetailKV(label: String, value: String) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = palette.inkMuted)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = palette.inkSecondary)
         Spacer(Modifier.width(12.dp))
         Text(
             text = value,

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
+import com.google.zxing.oned.Code128Writer
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 
@@ -31,6 +32,40 @@ object QrCodeUtil {
                 sizePx,
                 sizePx,
                 hints
+            )
+            val width = matrix.width
+            val height = matrix.height
+            val pixels = IntArray(width * height)
+            for (y in 0 until height) {
+                val offset = y * width
+                for (x in 0 until width) {
+                    pixels[offset + x] = if (matrix.get(x, y)) darkColor else lightColor
+                }
+            }
+            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+                setPixels(pixels, 0, width, 0, 0, width, height)
+            }
+        }.getOrNull()
+    }
+
+    /**
+     * Generates a crisp, scannable Code-128 linear barcode Bitmap using ZXing.
+     */
+    fun generateBarcodeBitmap(
+        content: String,
+        widthPx: Int = 600,
+        heightPx: Int = 110,
+        darkColor: Int = Color.rgb(17, 17, 17),
+        lightColor: Int = Color.TRANSPARENT
+    ): Bitmap? {
+        val safeContent = content.trim().filter { it.code in 32..126 }.ifBlank { "MAGICLOCK" }
+        return runCatching {
+            val matrix = Code128Writer().encode(
+                safeContent,
+                BarcodeFormat.CODE_128,
+                widthPx,
+                heightPx,
+                mapOf(EncodeHintType.MARGIN to 2)
             )
             val width = matrix.width
             val height = matrix.height

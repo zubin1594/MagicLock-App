@@ -47,6 +47,7 @@ import com.example.ui.components.ClayIconBadge
 import com.example.ui.components.ClayPrimaryButton
 import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.ClayTextField
+import com.example.ui.components.FrostedModalDefaults
 import com.example.ui.theme.AccentDarkYellow
 import com.example.ui.theme.AccentLime
 import com.example.ui.theme.AccentNeon
@@ -77,7 +78,10 @@ fun QuickActionSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = palette.surfaceSheet
+        shape = FrostedModalDefaults.SheetShape,
+        containerColor = FrostedModalDefaults.surfaceColor(palette.isDark),
+        contentColor = palette.inkPrimary,
+        scrimColor = FrostedModalDefaults.ScrimColor
     ) {
         Column(
             modifier = Modifier
@@ -207,7 +211,10 @@ fun RenewPolicySheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = palette.surfaceSheet
+        shape = FrostedModalDefaults.SheetShape,
+        containerColor = FrostedModalDefaults.surfaceColor(palette.isDark),
+        contentColor = palette.inkPrimary,
+        scrimColor = FrostedModalDefaults.ScrimColor
     ) {
         Column(
             modifier = Modifier

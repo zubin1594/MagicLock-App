@@ -1168,9 +1168,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun saveAvatarUri(uriString: String) {
+        val current = _uiState.value.user ?: return
+        val ctx = getApplication<Application>()
         viewModelScope.launch {
+            // Immediate optimistic local preview while uploading via update_profile
             sessionStore.setAvatarUri(uriString)
-            _uiState.update { it.copy(toastMessage = "Profile photo updated") }
+            _uiState.update { it.copy(isLoading = true, toastMessage = "Saving profile photo...") }
+            val res = repository.uploadProfilePhoto(
+                context = ctx,
+                imageUri = android.net.Uri.parse(uriString),
+                currentUser = current
+            )
+            res.onSuccess { (resolvedUrl, updatedUser) ->
+                _uiState.update { state ->
+                    state.copy(
+                        isLoading = false,
+                        session = state.session.copy(
+                            user = updatedUser,
+                            avatarUri = if (resolvedUrl.isNotBlank()) null else uriString
+                        ),
+                        toastMessage = if (resolvedUrl.isNotBlank()) {
+                            "Profile photo saved to cloud"
+                        } else {
+                            "Profile updated on server"
+                        }
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        toastMessage = err.message ?: "Photo upload failed. Please try again."
+                    )
+                }
+            }
         }
     }
 
@@ -1189,10 +1220,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val ctx = getApplication<Application>()
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            if (!newPhotoUri.isNullOrBlank()) {
+            val isNewLocalPhoto = !newPhotoUri.isNullOrBlank() &&
+                !newPhotoUri.startsWith("http://", ignoreCase = true) &&
+                !newPhotoUri.startsWith("https://", ignoreCase = true)
+            if (isNewLocalPhoto) {
                 sessionStore.setAvatarUri(newPhotoUri)
             }
-            val photoBase64 = PlatformUtils.encodeUriToBase64(ctx, newPhotoUri ?: _uiState.value.session.avatarUri)
+            val photoBase64 = if (isNewLocalPhoto) {
+                runCatching {
+                    repository.encodeCompressedProfilePhotoBase64(ctx, android.net.Uri.parse(newPhotoUri))
+                }.getOrElse {
+                    PlatformUtils.encodeUriToBase64(ctx, newPhotoUri)
+                }
+            } else {
+                null
+            }
             val res = repository.updateProfile(
                 currentUser = current,
                 request = UpdateProfileRequest(
@@ -1206,8 +1248,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     profilePhotoBase64 = photoBase64
                 )
             )
-            res.onSuccess {
-                _uiState.update { it.copy(isLoading = false, toastMessage = "Profile saved") }
+            res.onSuccess { updatedUser ->
+                _uiState.update { state ->
+                    state.copy(
+                        isLoading = false,
+                        session = state.session.copy(
+                            user = updatedUser,
+                            avatarUri = if (!updatedUser.effectivePhotoUrl.isNullOrBlank()) null else state.session.avatarUri
+                        ),
+                        toastMessage = "Profile saved"
+                    )
+                }
                 onDone()
             }.onFailure { err ->
                 _uiState.update {
