@@ -52,11 +52,11 @@ import com.example.ui.components.ClayIconBadge
 import com.example.ui.components.ClayPrimaryButton
 import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.ClayStatusPill
-import com.example.ui.theme.BrandNavy
+import com.example.ui.i18n.AppLocale
+import com.example.ui.theme.AccentCrimson
+import com.example.ui.theme.AccentDeepRed
+import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.ClayTheme
-import com.example.ui.theme.DeepTeal
-import com.example.ui.theme.WarmBrassDark
-import com.example.ui.theme.YouTubeRed
 import com.example.util.PlatformUtils
 
 private val DOWNLOAD_CATEGORIES = listOf("All", "Videos", "Brochures", "PDF Manuals")
@@ -78,6 +78,8 @@ fun DownloadsCenterScreen(
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
+    val isHi = s.langCode == "hi"
     var selectedCategory by remember { mutableStateOf("All") }
 
     LaunchedEffect(Unit) {
@@ -119,20 +121,20 @@ fun DownloadsCenterScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         ClayCircleIconButton(
                             icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back to Profile",
+                            contentDescription = s.back,
                             onClick = onBack,
                             testTag = "downloads_back_button"
                         )
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = "Media & Docs",
+                                text = s.downloadsCenterTitle,
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = palette.inkPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Videos, brochures & PDF manuals",
+                                text = s.downloadsCenterSubtitle,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.inkSecondary
                             )
@@ -140,7 +142,7 @@ fun DownloadsCenterScreen(
                     }
                     ClayCircleIconButton(
                         icon = Icons.Rounded.Refresh,
-                        contentDescription = "Refresh downloads",
+                        contentDescription = s.refresh,
                         onClick = onRefresh,
                         testTag = "downloads_refresh_button"
                     )
@@ -156,8 +158,15 @@ fun DownloadsCenterScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     DOWNLOAD_CATEGORIES.forEach { cat ->
+                        val label = when (cat) {
+                            "All" -> s.categoryAll
+                            "Videos" -> s.categoryVideos
+                            "Brochures" -> s.categoryBrochures
+                            "PDF Manuals" -> s.categoryManuals
+                            else -> cat
+                        }
                         ClayFilterChip(
-                            label = cat,
+                            label = label,
                             selected = selectedCategory == cat,
                             onClick = { selectedCategory = cat },
                             testTag = "downloads_filter_${cat.lowercase().replace(" ", "_")}"
@@ -181,9 +190,9 @@ fun DownloadsCenterScreen(
                 item {
                     ClayEmptyStateCard(
                         icon = Icons.Rounded.FolderOpen,
-                        title = "No downloadable media found",
-                        subtitle = "Upload product videos, brochures, or PDF manuals to /downloads.php on cPanel to make them available here.",
-                        actionText = "Refresh Center",
+                        title = s.noDownloadsTitle,
+                        subtitle = s.noDownloadsSubtitle,
+                        actionText = s.refresh,
                         onAction = onRefresh,
                         modifier = Modifier.padding(horizontal = 20.dp)
                     )
@@ -195,9 +204,9 @@ fun DownloadsCenterScreen(
                         item.fileUrl.endsWith(".mp4", true)
                     val isManual = item.category.contains("manual", true) || item.category.contains("guide", true)
                     val badgeColor = when {
-                        isVideo -> YouTubeRed
-                        isManual -> DeepTeal
-                        else -> BrandNavy
+                        isVideo -> AccentDeepRed
+                        isManual -> AccentCrimson
+                        else -> AccentOrange
                     }
                     val icon = when {
                         isVideo -> Icons.Rounded.PlayCircle
@@ -232,7 +241,7 @@ fun DownloadsCenterScreen(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = item.title.ifBlank { "Magic Lock Document" },
+                                    text = item.title.ifBlank { if (isHi) "मैजिक लॉक दस्तावेज़" else "Magic Lock Document" },
                                     style = MaterialTheme.typography.titleMedium,
                                     color = palette.inkPrimary,
                                     fontWeight = FontWeight.Bold,
@@ -273,7 +282,7 @@ fun DownloadsCenterScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             ClayPrimaryButton(
-                                text = "Download",
+                                text = s.downloadAction,
                                 icon = Icons.Rounded.Download,
                                 onClick = {
                                     val ok = PlatformUtils.downloadFileToStorage(
@@ -285,17 +294,22 @@ fun DownloadsCenterScreen(
                                         authToken = authToken
                                     )
                                     onToast(
-                                        if (ok) "Saving ${item.title} to Downloads..."
-                                        else "Opening ${item.title}..."
+                                        if (ok) {
+                                            if (isHi) "${item.title} डाउनलोड में सहेजा जा रहा है..."
+                                            else "Saving ${item.title} to Downloads..."
+                                        } else {
+                                            if (isHi) "${item.title} खुल रहा है..."
+                                            else "Opening ${item.title}..."
+                                        }
                                     )
                                 },
                                 modifier = Modifier.weight(1f),
                                 testTag = "download_item_${item.id}"
                             )
                             ClaySecondaryButton(
-                                text = "Open",
+                                text = s.openAction,
                                 icon = Icons.Rounded.OpenInNew,
-                                contentColor = WarmBrassDark,
+                                contentColor = palette.accentPrimary,
                                 onClick = { PlatformUtils.openUrl(context, item.fileUrl) },
                                 modifier = Modifier.weight(0.65f)
                             )

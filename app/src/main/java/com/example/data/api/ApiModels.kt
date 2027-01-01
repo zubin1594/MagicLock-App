@@ -37,18 +37,26 @@ data class UserProfile(
     val phone: String = "",
     val role: String = "Dealer",
     @Json(name = "parent_id") val parentId: Int? = null,
+    @Json(name = "parent_distributor_id") val parentDistributorId: Int? = null,
     @Json(name = "parent_name") val parentName: String? = null,
     val state: String = "",
     val city: String = "",
     val aadhaar: String = "",
     val address: String = "",
     @Json(name = "pin_code") val pinCode: String = "",
-    @Json(name = "dob") val dob: String = "",
-    @Json(name = "blood_group") val bloodGroup: String = "",
+    @Json(name = "dob") val dob: String? = null,
+    @Json(name = "blood_group") val bloodGroup: String? = null,
     @Json(name = "avatar_url") val avatarUrl: String? = null,
     @Json(name = "profile_photo_url") val profilePhotoUrl: String? = null,
-    @Json(name = "profile_photo") val profilePhoto: String? = null
+    @Json(name = "profile_photo") val profilePhoto: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    @Json(name = "last_seen_at") val lastSeenAt: String? = null
 ) {
+    val safeDob: String get() = dob.orEmpty()
+    val safeBloodGroup: String get() = bloodGroup.orEmpty()
+    val effectiveParentId: Int? get() = parentId ?: parentDistributorId
+
     /**
      * Authoritative backend profile image URL, preferring `profile_photo_url`,
      * then `profile_photo`, with backwards-compatible fallback to `avatar_url`.
@@ -159,8 +167,16 @@ data class OrderItem(
     @Json(name = "end_date") val endDate: String = "",
     @Json(name = "warranty_end_date") val warrantyEndDate: String = "",
     @Json(name = "pdf_url") val pdfUrl: String = "",
-    @Json(name = "pdf_token") val pdfToken: String = ""
-)
+    @Json(name = "pdf_token") val pdfToken: String = "",
+    @Json(name = "razorpay_payment_id") val razorpayPaymentId: String? = null,
+    @Json(name = "payment_ref") val paymentRef: String? = null,
+    @Json(name = "gateway_txn_id") val gatewayTxnId: String? = null
+) {
+    val effectivePaymentId: String?
+        get() = listOf(razorpayPaymentId, paymentRef, gatewayTxnId)
+            .mapNotNull { it?.trim() }
+            .firstOrNull { it.isNotEmpty() && !it.equals("PENDING", ignoreCase = true) }
+}
 
 @JsonClass(generateAdapter = true)
 data class OrdersResponse(
@@ -233,6 +249,9 @@ data class RenewOrderResponse(
     @Json(name = "end_date") val endDate: String = "",
     @Json(name = "pdf_url") val pdfUrl: String = "",
     @Json(name = "pdf_token") val pdfToken: String = "",
+    @Json(name = "renewal_id") val renewalId: String? = null,
+    @Json(name = "order_id") val orderId: Int? = null,
+    @Json(name = "razorpay_payment_id") val razorpayPaymentId: String? = null,
     val message: String? = null,
     val error: String? = null
 )
@@ -287,6 +306,9 @@ data class GuestRenewInsuranceResponse(
     @Json(name = "end_date") val endDate: String = "",
     @Json(name = "pdf_url") val pdfUrl: String = "",
     @Json(name = "pdf_token") val pdfToken: String = "",
+    @Json(name = "renewal_id") val renewalId: String? = null,
+    @Json(name = "order_id") val orderId: Int? = null,
+    @Json(name = "razorpay_payment_id") val razorpayPaymentId: String? = null,
     val message: String? = null,
     val error: String? = null
 )
@@ -337,16 +359,22 @@ data class LocationPingRequest(
 @JsonClass(generateAdapter = true)
 data class LocationPingRecord(
     val id: Int = 0,
+    @Json(name = "user_id") val userId: Int? = null,
     @Json(name = "user_name") val userName: String = "",
-    val latitude: Double = 0.0,
-    val longitude: Double = 0.0,
-    @Json(name = "accuracy_meters") val accuracyMeters: Float = 0f,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    @Json(name = "accuracy_meters") val accuracyMeters: Float? = null,
     val city: String = "",
     val state: String = "",
     @Json(name = "address_label") val addressLabel: String = "",
     @Json(name = "activity_type") val activityType: String = "CheckIn",
-    @Json(name = "created_at") val createdAt: String = ""
-)
+    @Json(name = "last_seen_at") val lastSeenAt: String? = null,
+    @Json(name = "created_at") val createdAt: String? = null
+) {
+    val effectiveTimestamp: String
+        get() = lastSeenAt?.trim()?.takeIf { it.isNotEmpty() }
+            ?: createdAt?.trim().orEmpty()
+}
 
 @JsonClass(generateAdapter = true)
 data class LocationsResponse(
@@ -399,7 +427,7 @@ data class ReadBroadcastRequest(
     @Json(name = "broadcast_id") val broadcastId: Int
 )
 
-// Telecaller Meta Ads CRM Leads (/leads.php)
+// Telecaller CRM Lead UI model (populated from /b2b_leads.php?action=my_leads)
 @JsonClass(generateAdapter = true)
 data class LeadTimelineEvent(
     val id: Int = 0,
@@ -419,8 +447,9 @@ data class LeadItem(
     val state: String = "",
     @Json(name = "ad_campaign") val adCampaign: String = "",
     @Json(name = "ad_set") val adSet: String = "",
-    @Json(name = "source_tag") val sourceTag: String = "Meta Ads",
-    val status: String = "Unattended",
+    @Json(name = "source_tag") val sourceTag: String = "B2B Lead",
+    val status: String = "New",
+    @Json(name = "deal_amount") val dealAmount: Double = 0.0,
     @Json(name = "call_attempted") val callAttempted: Boolean = false,
     @Json(name = "call_count") val callCount: Int = 0,
     @Json(name = "last_call_at") val lastCallAt: String = "",
@@ -461,3 +490,331 @@ data class UpdateLeadRequest(
     @Json(name = "next_followup_at") val nextFollowupAt: String,
     val notes: String
 )
+
+// Distributor Add Dealer (/auth.php?action=create_dealer)
+@JsonClass(generateAdapter = true)
+data class CreateDealerRequest(
+    @Json(name = "full_name") val fullName: String,
+    val aadhaar: String,
+    val email: String,
+    val phone: String,
+    @Json(name = "pin_code") val pinCode: String,
+    val pincode: String = pinCode,
+    val district: String,
+    val city: String = district,
+    val state: String,
+    val role: String = "Dealer",
+    @Json(name = "parent_id") val parentId: Int? = null,
+    @Json(name = "send_welcome_email") val sendWelcomeEmail: Boolean = true
+)
+
+@JsonClass(generateAdapter = true)
+data class CreateDealerResponse(
+    val success: Boolean = false,
+    val user: UserProfile? = null,
+    val dealer: UserProfile? = null,
+    val data: UserProfile? = null,
+    @Json(name = "email_sent") val emailSent: Boolean? = null,
+    val message: String? = null,
+    val error: String? = null
+) {
+    val createdUser: UserProfile?
+        get() = dealer ?: user ?: data
+}
+
+// Telecaller / Assigned B2B Leads (/b2b_leads.php)
+@JsonClass(generateAdapter = true)
+data class B2bLeadItem(
+    val id: Int = 0,
+    @Json(name = "lead_code") val leadCode: String? = null,
+    @Json(name = "lead_id") val leadIdText: String? = null,
+    val name: String? = null,
+    @Json(name = "full_name") val fullName: String? = null,
+    @Json(name = "contact_name") val contactName: String? = null,
+    @Json(name = "company_name") val companyName: String? = null,
+    val phone: String? = null,
+    val mobile: String? = null,
+    val email: String? = null,
+    val city: String? = null,
+    val state: String? = null,
+    @Json(name = "detected_state") val detectedState: String? = null,
+    @Json(name = "routing_label") val routingLabel: String? = null,
+    @Json(name = "routing_type") val routingType: String? = null,
+    @Json(name = "routing_source") val routingSource: String? = null,
+    @Json(name = "source_label") val sourceLabel: String? = null,
+    @Json(name = "budget_slab") val budgetSlab: String? = null,
+    val budget: String? = null,
+    val status: String? = null,
+    @Json(name = "deal_amount") val dealAmount: Double? = null,
+    val amount: Double? = null,
+    val notes: String? = null,
+    @Json(name = "ad_campaign") val adCampaign: String? = null,
+    @Json(name = "next_followup_at") val nextFollowupAt: String? = null,
+    @Json(name = "created_at") val createdAt: String? = null,
+    @Json(name = "lead_date") val leadDate: String? = null,
+    @Json(name = "updated_at") val updatedAt: String? = null
+) {
+    val displayCode: String
+        get() = leadCode.orEmpty().ifBlank { leadIdText.orEmpty() }.ifBlank { "B2B-${id.coerceAtLeast(1)}" }
+
+    val displayName: String
+        get() = fullName.orEmpty().ifBlank { name.orEmpty() }.ifBlank { contactName.orEmpty() }.ifBlank { "B2B Prospect" }
+
+    val displayPhone: String
+        get() = phone.orEmpty().ifBlank { mobile.orEmpty() }
+
+    val displayState: String
+        get() = detectedState.orEmpty().ifBlank { state.orEmpty() }.ifBlank { city.orEmpty() }
+
+    val displayRoutingLabel: String
+        get() {
+            val raw = routingLabel.orEmpty()
+                .ifBlank { routingType.orEmpty() }
+                .ifBlank { routingSource.orEmpty() }
+                .ifBlank { sourceLabel.orEmpty() }
+                .trim()
+            return when {
+                raw.contains("personal", true) || raw.contains("referral", true) || raw.contains("link", true) -> "Personal Link"
+                raw.contains("pool", true) || raw.contains("universal", true) || raw.contains("open", true) -> "Universal Pool"
+                raw.contains("state", true) || raw.contains("auto", true) -> "State Auto"
+                raw.isNotBlank() -> raw
+                else -> "State Auto"
+            }
+        }
+
+    val displayBudgetSlab: String
+        get() = budgetSlab.orEmpty().ifBlank { budget.orEmpty() }
+
+    val displayDealAmount: Double
+        get() {
+            val primary = dealAmount?.takeIf { it.isFinite() && it > 0.0 }
+            val secondary = amount?.takeIf { it.isFinite() && it > 0.0 }
+            return primary ?: secondary ?: 0.0
+        }
+
+    val displayDateTime: String
+        get() = createdAt.orEmpty().ifBlank { leadDate.orEmpty() }.ifBlank { updatedAt.orEmpty() }
+
+    val normalizedStatus: String
+        get() {
+            val clean = status.orEmpty().trim()
+            return when (clean.lowercase()) {
+                "new", "unattended", "" -> "New"
+                "contacted", "attended" -> "Contacted"
+                "follow-up", "follow up", "followup", "follow_up", "follow-up due" -> "Follow-Up"
+                "closed won", "closed_won", "won", "closed" -> "Closed Won"
+                "lost", "closed lost", "closed_lost", "rejected" -> "Lost"
+                else -> clean
+            }
+        }
+
+    fun toCrmLeadItem(): LeadItem = LeadItem(
+        id = id,
+        leadCode = displayCode,
+        name = displayName,
+        phone = displayPhone,
+        city = city.orEmpty().ifBlank { displayState },
+        state = displayState,
+        adCampaign = adCampaign.orEmpty().ifBlank { displayBudgetSlab },
+        adSet = displayRoutingLabel,
+        sourceTag = displayRoutingLabel,
+        status = normalizedStatus,
+        dealAmount = displayDealAmount,
+        callAttempted = normalizedStatus != "New",
+        callCount = if (normalizedStatus != "New") 1 else 0,
+        nextFollowupAt = nextFollowupAt.orEmpty(),
+        notes = notes.orEmpty(),
+        createdAt = displayDateTime
+    )
+}
+
+@JsonClass(generateAdapter = true)
+data class B2bLeadsResponse(
+    val success: Boolean = false,
+    val data: List<B2bLeadItem> = emptyList(),
+    val leads: List<B2bLeadItem> = emptyList(),
+    val message: String? = null,
+    val error: String? = null
+) {
+    val items: List<B2bLeadItem>
+        get() = if (data.isNotEmpty()) data else leads
+}
+
+@JsonClass(generateAdapter = true)
+data class UpdateB2bLeadStatusRequest(
+    @Json(name = "lead_id") val leadId: Int,
+    val status: String,
+    @Json(name = "deal_amount") val dealAmount: Double = 0.0,
+    val notes: String = "",
+    @Json(name = "next_followup_at") val nextFollowupAt: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class B2bLeadSingleResponse(
+    val success: Boolean = false,
+    val data: B2bLeadItem? = null,
+    val lead: B2bLeadItem? = null,
+    val message: String? = null,
+    val error: String? = null
+) {
+    val item: B2bLeadItem?
+        get() = data ?: lead
+}
+
+// 11. Razorpay Insurance Renewal Payments (/razorpay.php)
+@JsonClass(generateAdapter = true)
+data class RazorpayCreateOrderRequest(
+    val amount: Int = 149,
+    @Json(name = "amount_paise") val amountPaise: Int = 14900,
+    val currency: String = "INR",
+    @Json(name = "order_id") val orderId: Int? = null,
+    @Json(name = "renewal_id") val renewalId: String? = null,
+    val purpose: String = "insurance_renewal",
+    @Json(name = "customer_name") val customerName: String = "",
+    @Json(name = "customer_email") val customerEmail: String = "",
+    @Json(name = "customer_phone") val customerPhone: String = "",
+    @Json(name = "policy_number") val policyNumber: String = "",
+    val source: String = "android_app"
+)
+
+@JsonClass(generateAdapter = true)
+data class RazorpayOrderPayload(
+    @Json(name = "key_id") val keyId: String? = null,
+    @Json(name = "razorpay_key_id") val razorpayKeyId: String? = null,
+    val key: String? = null,
+    @Json(name = "razorpay_order_id") val razorpayOrderId: String? = null,
+    @Json(name = "order_id") val orderId: String? = null,
+    val id: String? = null,
+    @Json(name = "amount_paise") val amountPaise: Int? = null,
+    val amount: Int? = null,
+    val currency: String? = null,
+    @Json(name = "renewal_id") val renewalId: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class RazorpayCreateOrderResponse(
+    val ok: Boolean? = null,
+    val success: Boolean = false,
+    @Json(name = "key_id") val keyId: String? = null,
+    @Json(name = "razorpay_key_id") val razorpayKeyId: String? = null,
+    val key: String? = null,
+    @Json(name = "razorpay_order_id") val razorpayOrderId: String? = null,
+    @Json(name = "order_id") val orderId: String? = null,
+    @Json(name = "amount_paise") val amountPaise: Int? = null,
+    val amount: Int? = null,
+    val currency: String? = null,
+    @Json(name = "renewal_id") val renewalId: String? = null,
+    val data: RazorpayOrderPayload? = null,
+    val message: String? = null,
+    val error: String? = null
+) {
+    val effectiveIsSuccess: Boolean
+        get() = when {
+            ok == false -> false
+            ok == true -> true
+            success -> true
+            else -> effectiveKeyId.isNotBlank() && effectiveRazorpayOrderId.isNotBlank()
+        }
+
+    val effectiveKeyId: String
+        get() = listOf(keyId, razorpayKeyId, key, data?.keyId, data?.razorpayKeyId, data?.key)
+            .mapNotNull { it?.trim() }
+            .firstOrNull { it.isNotEmpty() }
+            .orEmpty()
+
+    val effectiveRazorpayOrderId: String
+        get() = listOf(
+            razorpayOrderId,
+            data?.razorpayOrderId,
+            orderId?.takeIf { it.startsWith("order_", ignoreCase = true) },
+            data?.orderId?.takeIf { it.startsWith("order_", ignoreCase = true) },
+            data?.id?.takeIf { it.startsWith("order_", ignoreCase = true) },
+            orderId,
+            data?.orderId,
+            data?.id
+        ).mapNotNull { it?.trim() }
+            .firstOrNull { it.isNotEmpty() }
+            .orEmpty()
+
+    val effectiveAmountPaise: Int
+        get() {
+            val paise = amountPaise ?: data?.amountPaise
+            if (paise != null && paise > 0) return paise
+            val raw = amount ?: data?.amount
+            if (raw != null && raw > 0) {
+                return if (raw >= 1000) raw else raw * 100
+            }
+            return 14900
+        }
+
+    val effectiveCurrency: String
+        get() = (currency ?: data?.currency)?.trim()?.ifEmpty { "INR" } ?: "INR"
+
+    val effectiveRenewalId: String?
+        get() = (renewalId ?: data?.renewalId)?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+@JsonClass(generateAdapter = true)
+data class RazorpayVerifyPaymentRequest(
+    @Json(name = "order_id") val orderId: Int? = null,
+    @Json(name = "renewal_id") val renewalId: String? = null,
+    @Json(name = "razorpay_order_id") val razorpayOrderId: String,
+    @Json(name = "razorpay_payment_id") val razorpayPaymentId: String,
+    @Json(name = "razorpay_signature") val razorpaySignature: String,
+    @Json(name = "customer_email") val customerEmail: String? = null,
+    val purpose: String = "insurance_renewal"
+)
+
+@JsonClass(generateAdapter = true)
+data class RazorpayVerifyData(
+    @Json(name = "payment_status") val paymentStatus: String? = null,
+    @Json(name = "razorpay_payment_id") val razorpayPaymentId: String? = null,
+    @Json(name = "policy_number") val policyNumber: String? = null,
+    @Json(name = "end_date") val endDate: String? = null,
+    @Json(name = "pdf_url") val pdfUrl: String? = null,
+    @Json(name = "pdf_token") val pdfToken: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class RazorpayVerifyPaymentResponse(
+    val ok: Boolean? = null,
+    val success: Boolean = false,
+    val verified: Boolean? = null,
+    @Json(name = "payment_status") val paymentStatus: String? = null,
+    @Json(name = "razorpay_payment_id") val razorpayPaymentId: String? = null,
+    @Json(name = "policy_number") val policyNumber: String? = null,
+    @Json(name = "end_date") val endDate: String? = null,
+    @Json(name = "pdf_url") val pdfUrl: String? = null,
+    @Json(name = "pdf_token") val pdfToken: String? = null,
+    val data: RazorpayVerifyData? = null,
+    val message: String? = null,
+    val error: String? = null
+) {
+    val isVerified: Boolean
+        get() = when {
+            ok == false || verified == false -> false
+            ok == true || success -> true
+            verified == true -> true
+            else -> false
+        }
+
+    val effectivePaymentId: String
+        get() = (razorpayPaymentId ?: data?.razorpayPaymentId)?.trim().orEmpty()
+
+    val effectivePaymentStatus: String
+        get() = (paymentStatus ?: data?.paymentStatus)?.trim()?.ifEmpty { "Paid" } ?: "Paid"
+
+    val effectivePolicyNumber: String
+        get() = (policyNumber ?: data?.policyNumber)?.trim().orEmpty()
+
+    val effectiveEndDate: String
+        get() = (endDate ?: data?.endDate)?.trim().orEmpty()
+
+    val effectivePdfUrl: String
+        get() = (pdfUrl ?: data?.pdfUrl)?.trim().orEmpty()
+
+    val effectivePdfToken: String
+        get() = (pdfToken ?: data?.pdfToken)?.trim().orEmpty()
+}
+
+

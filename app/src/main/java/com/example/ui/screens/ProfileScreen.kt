@@ -72,11 +72,15 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -180,14 +184,7 @@ fun ProfileScreen(
         ) == BiometricManager.BIOMETRIC_SUCCESS
     }
 
-    val photoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
-            onAvatarPicked(uri.toString())
-        }
-    }
-
+    val isHi = s.langCode == "hi"
     val avatarModel: Any? = ApiConfig.resolveMediaUrl(user?.effectivePhotoUrl, uiState.session.baseUrl)
         ?: uiState.session.avatarUri
     val currentWidgets = if (uiState.isTelecaller) uiState.session.telecallerWidgets else uiState.session.dealerWidgets
@@ -205,14 +202,14 @@ fun ProfileScreen(
         ) {
             item {
                 ClayTopHeader(
-                    title = "Profile",
-                    subtitle = user?.role ?: "Magic Lock Partner",
+                    title = s.profileTitle,
+                    subtitle = user?.role ?: s.partnerDesk,
                     unreadCount = uiState.unreadBroadcastCount,
                     onBellClick = onOpenAlerts
                 )
             }
 
-            // Profile Identity Header Card
+            // Profile Identity Header Card (Top profile picture is display-only; photo editing is strictly in Edit Profile)
             item {
                 ClayCard(
                     shape = ClayHeroShape,
@@ -231,42 +228,22 @@ fun ProfileScreen(
                                 .size(74.dp)
                                 .clip(CircleShape)
                                 .background(palette.accentSoftBg)
-                                .border(1.5.dp, palette.accentRing, CircleShape)
-                                .clickable {
-                                    photoPicker.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                    )
-                                },
+                                .border(1.5.dp, palette.accentRing, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             if (avatarModel != null) {
                                 AsyncImage(
                                     model = avatarModel,
-                                    contentDescription = "Profile photo",
+                                    contentDescription = s.profileTitle,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             } else {
                                 Icon(
                                     imageVector = Icons.Rounded.Person,
-                                    contentDescription = "Select profile photo",
+                                    contentDescription = s.profileTitle,
                                     tint = palette.accentPrimary,
                                     modifier = Modifier.size(34.dp)
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(BrandDeepTeal, BrandMutedTeal, BrandBrightTeal))),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CameraAlt,
-                                    contentDescription = "Change photo",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(13.dp)
                                 )
                             }
                         }
@@ -291,9 +268,10 @@ fun ProfileScreen(
                                     backgroundColor = palette.accentSoftBg,
                                     contentColor = palette.accentPrimary
                                 )
-                                if (!user?.state.isNullOrBlank()) {
+                                val stateVal = user?.state.orEmpty()
+                                if (stateVal.isNotBlank()) {
                                     ClayStatusPill(
-                                        text = user!!.state,
+                                        text = stateVal,
                                         backgroundColor = palette.trackBg,
                                         contentColor = palette.inkSecondary
                                     )
@@ -302,10 +280,11 @@ fun ProfileScreen(
                         }
                     }
 
-                    if (!user?.userCode.isNullOrBlank()) {
+                    val codeVal = user?.userCode.orEmpty()
+                    if (codeVal.isNotBlank()) {
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            text = "Partner ID: ${user!!.userCode}  ·  ${user.phone}",
+                            text = "Partner ID: $codeVal  ·  ${user?.phone.orEmpty()}",
                             style = MonoCodeStyle,
                             color = palette.inkSecondary
                         )
@@ -332,9 +311,9 @@ fun ProfileScreen(
                                     )
                                     isDownloadingIdPdf = false
                                     if (savedName != null) {
-                                        onToast("ID Card saved to Downloads: $savedName")
+                                        onToast(s.idSavedSuccess)
                                     } else {
-                                        onToast("Could not save Digital ID Card PDF.")
+                                        onToast(s.idSaveFailed)
                                     }
                                 }
                             }
@@ -350,7 +329,7 @@ fun ProfileScreen(
                                     )
                                     isSharingIdPdf = false
                                     if (!ok) {
-                                        onToast("Could not generate Digital ID Card PDF.")
+                                        onToast(s.idSaveFailed)
                                     }
                                 }
                             }
@@ -384,13 +363,13 @@ fun ProfileScreen(
                             Spacer(Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = if (uiState.isDarkMode) "Pitch Black (Dark)" else "Minimal Light",
+                                    text = if (uiState.isDarkMode) s.darkMode else s.lightMode,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = palette.inkPrimary,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Monochrome peeled-glass theme",
+                                    text = s.appearanceSection,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.inkSecondary
                                 )
@@ -485,7 +464,7 @@ fun ProfileScreen(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
-                            text = "Security & App Lock",
+                            text = s.securitySection,
                             style = MaterialTheme.typography.titleMedium,
                             color = palette.inkPrimary,
                             fontWeight = FontWeight.Bold
@@ -507,13 +486,13 @@ fun ProfileScreen(
                                 Spacer(Modifier.width(12.dp))
                                 Column {
                                     Text(
-                                        text = "Biometric Unlock",
+                                        text = s.biometricUnlock,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = palette.inkPrimary,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = if (biometricAvailable) "Use Fingerprint or Face on open" else "Not enrolled on this device",
+                                        text = if (biometricAvailable) s.biometricSubtitle else (if (isHi) "इस डिवाइस पर सेटअप नहीं है" else "Not enrolled on this device"),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = palette.inkSecondary
                                     )
@@ -523,7 +502,7 @@ fun ProfileScreen(
                                 checked = uiState.session.isBiometricEnabled,
                                 onCheckedChange = { wantEnable ->
                                     if (wantEnable && !biometricAvailable) {
-                                        onToast("Enroll Fingerprint or Face in device settings first.")
+                                        onToast(if (isHi) "कृपया पहले फ़ोन सेटिंग्स में फ़िंगरप्रिंट या फ़ेस अनलॉक जोड़ें।" else "Enroll Fingerprint or Face in device settings first.")
                                     } else {
                                         onToggleBiometric(wantEnable)
                                     }
@@ -556,13 +535,13 @@ fun ProfileScreen(
                                 Spacer(Modifier.width(12.dp))
                                 Column {
                                     Text(
-                                        text = "4-Digit Passcode (PIN)",
+                                        text = s.passcodePin,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = palette.inkPrimary,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = if (uiState.session.isPasscodeEnabled) "Passcode lock is active" else "Lock app with a 4-digit PIN",
+                                        text = s.passcodeSubtitle,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = palette.inkSecondary
                                     )
@@ -589,7 +568,7 @@ fun ProfileScreen(
 
                         if (uiState.session.isPasscodeEnabled) {
                             ClaySecondaryButton(
-                                text = "Change 4-Digit PIN",
+                                text = s.changePin,
                                 icon = Icons.Rounded.Pin,
                                 onClick = { showSetupPinDialog = true },
                                 modifier = Modifier.fillMaxWidth(),
@@ -609,36 +588,36 @@ fun ProfileScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     ProfileActionRow(
-                        title = "Edit Profile",
-                        subtitle = "Full-page editor · Photo, Name, Email, Phone, Address, State",
+                        title = s.editProfile,
+                        subtitle = s.editProfileSubtitle,
                         icon = Icons.Rounded.Edit,
                         testTag = "profile_edit_button",
                         onClick = onOpenEditProfile
                     )
                     ProfileActionRow(
-                        title = "Customize Dashboard",
-                        subtitle = "${currentWidgets.size} of 6 KPI widgets active on your home screen",
+                        title = s.customizeDashboard,
+                        subtitle = s.customizeDashboardSubtitle,
                         icon = Icons.Rounded.DashboardCustomize,
                         testTag = "profile_customize_dashboard_button",
                         onClick = { showCustomizeDashboard = true }
                     )
                     ProfileActionRow(
-                        title = "Downloads (Media & Docs)",
-                        subtitle = "Official Magic Lock videos, brochures & PDF manuals",
+                        title = s.downloadsTitle,
+                        subtitle = s.downloadsSubtitle,
                         icon = Icons.Rounded.DownloadForOffline,
                         testTag = "profile_downloads_button",
                         onClick = onOpenDownloads
                     )
                     ProfileActionRow(
-                        title = "Change Password",
-                        subtitle = "Update your Magic Lock account password",
+                        title = s.changePassword,
+                        subtitle = s.changePasswordSubtitle,
                         icon = Icons.Rounded.LockReset,
                         testTag = "profile_change_password_button",
                         onClick = { showChangePassword = true }
                     )
                     ProfileActionRow(
-                        title = "Broadcast Alerts",
-                        subtitle = "${uiState.unreadBroadcastCount} unread · Company announcements",
+                        title = s.broadcastAlerts,
+                        subtitle = if (isHi) "${uiState.unreadBroadcastCount} अपठित सूचनाएँ" else "${uiState.unreadBroadcastCount} unread · Company announcements",
                         icon = Icons.Rounded.Campaign,
                         testTag = "profile_broadcasts_button",
                         onClick = onOpenAlerts
@@ -662,7 +641,7 @@ fun ProfileScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Follow updates, product launches & tutorials on magiclockdc.com",
+                        text = s.officialChannelsSubtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.inkSecondary
                     )
@@ -702,9 +681,9 @@ fun ProfileScreen(
                             testTag = "profile_youtube"
                         )
                         ClaySecondaryButton(
-                            text = "WhatsApp",
+                            text = s.whatsapp,
                             icon = Icons.Rounded.Chat,
-                            contentColor = WhatsAppGreen,
+                            contentColor = palette.accentPrimary,
                             onClick = { PlatformUtils.openWhatsAppChat(context, ApiConfig.COMPANY_WHATSAPP) },
                             modifier = Modifier.weight(1f),
                             testTag = "profile_whatsapp"
@@ -723,7 +702,7 @@ fun ProfileScreen(
                 ) {
                     if (uiState.session.hasAppLockConfigured) {
                         ClaySecondaryButton(
-                            text = "Lock App",
+                            text = s.lockAppNow,
                             icon = Icons.Rounded.Lock,
                             contentColor = palette.accentPrimary,
                             onClick = onLockApp,
@@ -793,7 +772,11 @@ fun ProfileScreen(
                 )
                 Text(
                     text = if (uiState.session.hasAppLockConfigured) {
-                        "${s.signOutConfirmBody}\n\nNote: To just lock the screen without signing out, use \"Lock App\". Quick unlock (Biometrics / 4-Digit Passcode) will remain saved unless your server session expires."
+                        if (isHi) {
+                            "${s.signOutConfirmBody}\n\nनोट: बिना साइन आउट किए स्क्रीन लॉक करने के लिए \"${s.lockAppNow}\" उपयोग करें।"
+                        } else {
+                            "${s.signOutConfirmBody}\n\nNote: To just lock the screen without signing out, use \"Lock App\". Quick unlock (Biometrics / 4-Digit Passcode) will remain saved unless your server session expires."
+                        }
                     } else {
                         s.signOutConfirmBody
                     },
@@ -852,16 +835,22 @@ private fun DigitalIdCardSection(
     val partnerCode = user.userCode.ifBlank { "ML-${user.id.coerceAtLeast(1001)}" }
     val roleLabel = user.role.ifBlank { "DEALER" }.uppercase()
     val fullNameLabel = user.fullName.ifBlank { "Magic Lock Partner" }
+    val bloodGroupLabel = user.safeBloodGroup.ifBlank { "—" }
     val issueYear = remember { Calendar.getInstance().get(Calendar.YEAR) }
     val issueDateLabel = remember(issueYear) { "01 JAN $issueYear" }
-    val expiryDateLabel = remember(issueYear) { "31 DEC ${issueYear + 2}" }
     val locationLabel = listOf(user.city, user.state)
         .filter { it.isNotBlank() }
         .joinToString(", ")
         .ifBlank { "India" }
 
-    val qrBitmap = remember {
-        QrCodeUtil.generateQrBitmap(QrCodeUtil.MAGIC_LOCK_WEBSITE_URL, 260)
+    val qrBitmap by produceState<Bitmap?>(
+        initialValue = QrCodeUtil.getCachedQrBitmap(QrCodeUtil.MAGIC_LOCK_WEBSITE_URL, 260)
+    ) {
+        if (value == null) {
+            value = withContext(Dispatchers.Default) {
+                QrCodeUtil.generateQrBitmap(QrCodeUtil.MAGIC_LOCK_WEBSITE_URL, 260)
+            }
+        }
     }
 
     val holderShape = RoundedCornerShape(22.dp)
@@ -890,7 +879,7 @@ private fun DigitalIdCardSection(
                     modifier = Modifier.size(20.dp)
                 )
                 Text(
-                    text = "Magic Lock Digital ID Card",
+                    text = s.digitalIdTitle,
                     style = MaterialTheme.typography.titleMedium,
                     color = palette.inkPrimary,
                     fontWeight = FontWeight.Bold
@@ -1217,15 +1206,15 @@ private fun DigitalIdCardSection(
                                 // Push partner details cleanly onto the slanted bottom theme band
                                 Spacer(Modifier.weight(1f))
 
-                                // 3. SLANTED BOTTOM BAND CONTENT (White text + QR Code ONLY)
+                                // 3. SLANTED BOTTOM BAND CONTENT (Bold high-contrast text + Blood Group + QR Code ONLY — NO Valid Upto)
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = "ID: $partnerCode",
+                                        text = "${s.idPartnerIdLabel}: $partnerCode",
                                         fontFamily = FontFamily.Monospace,
-                                        fontSize = 11.sp,
+                                        fontSize = 11.2.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         letterSpacing = 0.4.sp,
                                         color = Color.White,
@@ -1236,8 +1225,9 @@ private fun DigitalIdCardSection(
                                     if (user.email.isNotBlank()) {
                                         Text(
                                             text = user.email,
-                                            fontSize = 9.sp,
-                                            color = Color.White.copy(alpha = 0.94f),
+                                            fontSize = 9.2.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -1256,43 +1246,46 @@ private fun DigitalIdCardSection(
                                         ) {
                                             if (user.phone.isNotBlank()) {
                                                 Text(
-                                                    text = "CALL: ${user.phone}",
+                                                    text = "${s.idPhoneLabel}: ${user.phone}",
                                                     fontFamily = FontFamily.Monospace,
-                                                    fontSize = 8.5.sp,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 8.8.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
                                                     color = Color.White,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                             }
                                             Text(
-                                                text = locationLabel,
+                                                text = "${s.idBloodGroupLabel}: $bloodGroupLabel",
+                                                fontFamily = FontFamily.Monospace,
                                                 fontSize = 9.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = Color.White.copy(alpha = 0.92f),
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color.White,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
-                                            Spacer(Modifier.height(1.dp))
+                                            Text(
+                                                text = locationLabel,
+                                                fontSize = 9.2.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
                                             Text(
                                                 text = "ISSUED: $issueDateLabel",
                                                 fontFamily = FontFamily.Monospace,
-                                                fontSize = 7.2.sp,
-                                                color = Color.White.copy(alpha = 0.80f),
-                                                maxLines = 1
-                                            )
-                                            Text(
-                                                text = "VALID:  $expiryDateLabel",
-                                                fontFamily = FontFamily.Monospace,
-                                                fontSize = 7.4.sp,
+                                                fontSize = 7.6.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color.White,
+                                                color = Color.White.copy(alpha = 0.92f),
                                                 maxLines = 1
                                             )
                                         }
 
                                         // QR Code ONLY (no barcode, no signature, no hologram)
-                                        if (qrBitmap != null) {
+                                        val resolvedQr = qrBitmap
+                                        if (resolvedQr != null) {
+                                            val qrImage = remember(resolvedQr) { resolvedQr.asImageBitmap() }
                                             Box(
                                                 modifier = Modifier
                                                     .size(54.dp)
@@ -1302,8 +1295,8 @@ private fun DigitalIdCardSection(
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Image(
-                                                    bitmap = qrBitmap.asImageBitmap(),
-                                                    contentDescription = "QR code linking to magiclockdc.com",
+                                                    bitmap = qrImage,
+                                                    contentDescription = s.idScanToVerify,
                                                     modifier = Modifier.fillMaxSize()
                                                 )
                                             }
@@ -1520,6 +1513,8 @@ private fun SetupPasscodeDialog(
     onConfirmPin: (String) -> Unit
 ) {
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
+    val isHi = s.langCode == "hi"
     var pin by remember { mutableStateOf("") }
     var confirmPin by remember { mutableStateOf("") }
     val mismatch = confirmPin.length == 4 && pin != confirmPin
@@ -1533,20 +1528,20 @@ private fun SetupPasscodeDialog(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                text = "Set 4-Digit Passcode",
+                text = s.setupPinTitle,
                 style = MaterialTheme.typography.headlineSmall,
                 color = palette.inkPrimary,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Stored securely using salted SHA-256 hashing on this device.",
+                text = s.setupPinSubtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.inkSecondary
             )
             ClayTextField(
                 value = pin,
                 onValueChange = { pin = it.filter { c -> c.isDigit() }.take(4) },
-                label = "New 4-Digit PIN *",
+                label = if (isHi) "नया 4-अंकों का PIN *" else "New 4-Digit PIN *",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 visualTransformation = PasswordVisualTransformation(),
                 testTag = "setup_pin_input"
@@ -1554,11 +1549,15 @@ private fun SetupPasscodeDialog(
             ClayTextField(
                 value = confirmPin,
                 onValueChange = { confirmPin = it.filter { c -> c.isDigit() }.take(4) },
-                label = "Confirm 4-Digit PIN *",
+                label = if (isHi) "4-अंकों के PIN की पुष्टि करें *" else "Confirm 4-Digit PIN *",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 visualTransformation = PasswordVisualTransformation(),
                 isError = mismatch,
-                supportingText = if (mismatch) "PINs do not match" else "${confirmPin.length}/4 digits",
+                supportingText = if (mismatch) {
+                    if (isHi) "PIN मेल नहीं खाते" else "PINs do not match"
+                } else {
+                    if (isHi) "${confirmPin.length}/4 अंक" else "${confirmPin.length}/4 digits"
+                },
                 testTag = "setup_pin_confirm_input"
             )
             Row(
@@ -1566,12 +1565,12 @@ private fun SetupPasscodeDialog(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 ClaySecondaryButton(
-                    text = "Cancel",
+                    text = s.cancel,
                     onClick = onDismiss,
                     modifier = Modifier.weight(0.48f)
                 )
                 ClayPrimaryButton(
-                    text = "Enable PIN",
+                    text = s.save,
                     enabled = valid,
                     onClick = { onConfirmPin(pin) },
                     modifier = Modifier.weight(1f),
@@ -1591,26 +1590,28 @@ private fun CustomizeDashboardSheet(
     onSave: (List<String>) -> Unit
 ) {
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
+    val isHi = s.langCode == "hi"
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var picked by remember(selectedIds) { mutableStateOf(selectedIds) }
 
     val options = if (isTelecaller) {
         listOf(
-            DashboardWidgetIds.TOTAL_LEADS to ("Total Leads" to "All synced Meta Ads leads"),
-            DashboardWidgetIds.UNATTENDED_LEADS to ("Unattended Leads" to "New untouched enquiries"),
-            DashboardWidgetIds.FOLLOWUP_DUE to ("Follow-up Due" to "Scheduled callbacks pending"),
-            DashboardWidgetIds.CLOSED_LEADS to ("Closed Leads" to "Successfully converted leads"),
-            DashboardWidgetIds.CALLS_LOGGED to ("Calls Logged" to "Total outbound calls attempted"),
-            DashboardWidgetIds.CONVERSION_RATE to ("Conversion Rate" to "Closed percentage of total leads")
+            DashboardWidgetIds.TOTAL_LEADS to (s.totalLeadsKpi to (if (isHi) "सभी सिंक की गई लीड्स" else "All synced Meta Ads leads")),
+            DashboardWidgetIds.UNATTENDED_LEADS to (s.unattendedKpi to (if (isHi) "नई अनछुई पूछताछ" else "New untouched enquiries")),
+            DashboardWidgetIds.FOLLOWUP_DUE to (s.navFollowUps to (if (isHi) "निर्धारित कॉल बैक" else "Scheduled callbacks pending")),
+            DashboardWidgetIds.CLOSED_LEADS to (s.convertedKpi to (if (isHi) "सफलतापूर्वक कन्वर्ट लीड्स" else "Successfully converted leads")),
+            DashboardWidgetIds.CALLS_LOGGED to ((if (isHi) "लॉग की गई कॉल्स" else "Calls Logged") to (if (isHi) "कुल आउटबाउंड कॉल्स" else "Total outbound calls attempted")),
+            DashboardWidgetIds.CONVERSION_RATE to ((if (isHi) "कन्वर्ज़न दर" else "Conversion Rate") to (if (isHi) "कुल लीड्स का सफल प्रतिशत" else "Closed percentage of total leads"))
         )
     } else {
         listOf(
-            DashboardWidgetIds.TOTAL_SALES to ("Total Sales" to "Live revenue across orders"),
-            DashboardWidgetIds.TOTAL_ORDERS to ("Total Orders" to "Count of punched orders"),
-            DashboardWidgetIds.TOP_PRODUCT to ("Top Product" to "Most-ordered Magic Lock SKU"),
-            DashboardWidgetIds.PENDING_PAYMENTS to ("Pending Payments" to "Unpaid balance due"),
-            DashboardWidgetIds.INSURANCE_RENEWED to ("Insurance Renewed" to "Renewed New India policies"),
-            DashboardWidgetIds.MONTHLY_TARGET to ("Monthly Target" to "Progress against monthly quota")
+            DashboardWidgetIds.TOTAL_SALES to (s.kpiTotalSales to (if (isHi) "ऑर्डर से कुल लाइव बिक्री" else "Live revenue across orders")),
+            DashboardWidgetIds.TOTAL_ORDERS to (s.kpiTotalOrders to (if (isHi) "पंच किए गए ऑर्डर की संख्या" else "Count of punched orders")),
+            DashboardWidgetIds.TOP_PRODUCT to (s.kpiTopProduct to (if (isHi) "सबसे अधिक बिकने वाला उत्पाद" else "Most-ordered Magic Lock SKU")),
+            DashboardWidgetIds.PENDING_PAYMENTS to (s.kpiPendingPayments to (if (isHi) "बकाया भुगतान राशि" else "Unpaid balance due")),
+            DashboardWidgetIds.INSURANCE_RENEWED to (s.kpiInsuranceRenewed to (if (isHi) "नवीनीकृत न्यू इंडिया पॉलिसी" else "Renewed New India policies")),
+            DashboardWidgetIds.MONTHLY_TARGET to (s.kpiMonthlyTarget to (if (isHi) "मासिक लक्ष्य की प्रगति" else "Progress against monthly quota"))
         )
     }
 
@@ -1631,13 +1632,13 @@ private fun CustomizeDashboardSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Customize Dashboard KPIs",
+                text = s.customizeDashboard,
                 style = MaterialTheme.typography.headlineMedium,
                 color = palette.inkPrimary,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Select between 4 and 6 KPI widgets to display on your dashboard (${picked.size}/6 selected).",
+                text = if (isHi) "डैशबोर्ड पर दिखाने के लिए 4 से 6 विजेट चुनें (${picked.size}/6 चुने गए)।" else "Select between 4 and 6 KPI widgets to display on your dashboard (${picked.size}/6 selected).",
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.inkSecondary
             )
@@ -1680,7 +1681,7 @@ private fun CustomizeDashboardSheet(
                             if (isSelected) {
                                 Icon(
                                     imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = "Selected",
+                                    contentDescription = s.apply,
                                     tint = Color.White,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -1692,7 +1693,7 @@ private fun CustomizeDashboardSheet(
 
             Spacer(Modifier.height(4.dp))
             ClayPrimaryButton(
-                text = "Save Dashboard Layout (${picked.size} Widgets)",
+                text = "${s.save} (${picked.size})",
                 enabled = picked.size in 4..6,
                 onClick = { onSave(picked) },
                 modifier = Modifier.fillMaxWidth(),
@@ -1710,6 +1711,8 @@ private fun ChangePasswordSheet(
     onSubmit: (String, String, String) -> Unit
 ) {
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
+    val isHi = s.langCode == "hi"
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var current by remember { mutableStateOf("") }
     var newPass by remember { mutableStateOf("") }
@@ -1734,32 +1737,32 @@ private fun ChangePasswordSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text("Change Password", style = MaterialTheme.typography.headlineMedium, color = palette.inkPrimary, fontWeight = FontWeight.Bold)
+            Text(s.changePassword, style = MaterialTheme.typography.headlineMedium, color = palette.inkPrimary, fontWeight = FontWeight.Bold)
             ClayTextField(
                 value = current,
                 onValueChange = { current = it },
-                label = "Current Password *",
+                label = "${s.currentPasswordLabel} *",
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
             )
             ClayTextField(
                 value = newPass,
                 onValueChange = { newPass = it },
-                label = "New Password (min 6 chars) *",
+                label = "${s.newPasswordLabel} *",
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
             )
             ClayTextField(
                 value = confirm,
                 onValueChange = { confirm = it },
-                label = "Confirm New Password *",
+                label = "${s.confirmPasswordLabel} *",
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 isError = mismatch,
-                supportingText = if (mismatch) "Passwords do not match" else null
+                supportingText = if (mismatch) (if (isHi) "पासवर्ड मेल नहीं खाते" else "Passwords do not match") else null
             )
             ClayPrimaryButton(
-                text = "Update Password",
+                text = s.updatePasswordButton,
                 isLoading = isLoading,
                 enabled = !isLoading && valid,
                 onClick = { onSubmit(current, newPass, confirm) },

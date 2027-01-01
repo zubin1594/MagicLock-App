@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Campaign
@@ -33,6 +33,7 @@ import com.example.ui.components.ClayCircleIconButton
 import com.example.ui.components.ClayEmptyStateCard
 import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.ClayStatusPill
+import com.example.ui.i18n.AppLocale
 import com.example.ui.theme.ClayTheme
 import com.example.util.PlatformUtils
 
@@ -45,6 +46,9 @@ fun AlertsCenterScreen(
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
+    val isHi = s.langCode == "hi"
+    val unreadCount = broadcasts.count { !it.isRead }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -66,20 +70,20 @@ fun AlertsCenterScreen(
                 ) {
                     ClayCircleIconButton(
                         icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = s.back,
                         onClick = onBack,
                         testTag = "alerts_back_button"
                     )
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "Broadcast Alerts",
+                            text = s.broadcastAlerts,
                             style = MaterialTheme.typography.headlineMedium,
                             color = palette.inkPrimary,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "${broadcasts.count { !it.isRead }} unread announcements",
+                            text = if (isHi) "$unreadCount अपठित घोषणाएं" else "$unreadCount unread announcements",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.inkSecondary
                         )
@@ -91,13 +95,13 @@ fun AlertsCenterScreen(
                 item {
                     ClayEmptyStateCard(
                         icon = Icons.Rounded.Campaign,
-                        title = "No broadcast alerts",
-                        subtitle = "Official Magic Lock announcements from /broadcasts.php will appear here.",
+                        title = s.noAlertsTitle,
+                        subtitle = s.noAlertsSubtitle,
                         modifier = Modifier.padding(horizontal = 20.dp)
                     )
                 }
             } else {
-                items(broadcasts, key = { it.id }) { alert ->
+                itemsIndexed(broadcasts, key = { idx, alert -> "alert_${idx}_${alert.id}" }) { _, alert ->
                     ClayCard(
                         elevation = if (alert.isRead) 6.dp else 12.dp,
                         contentPadding = PaddingValues(18.dp),
@@ -121,7 +125,11 @@ fun AlertsCenterScreen(
                             Spacer(Modifier.width(8.dp))
                             if (!alert.isRead) {
                                 ClayStatusPill(
-                                    text = if (alert.priority.equals("High", true)) "Urgent" else "New",
+                                    text = if (alert.priority.equals("High", true)) {
+                                        if (isHi) "अत्यावश्यक" else "Urgent"
+                                    } else {
+                                        s.leadStatusNew
+                                    },
                                     backgroundColor = if (alert.priority.equals("High", true)) palette.errorPillBg else palette.accentSoftBg,
                                     contentColor = if (alert.priority.equals("High", true)) palette.errorPillFg else palette.accentPrimary
                                 )
@@ -142,7 +150,8 @@ fun AlertsCenterScreen(
                         if (!alert.linkUrl.isNullOrBlank()) {
                             Spacer(Modifier.height(10.dp))
                             ClaySecondaryButton(
-                                text = alert.linkLabel?.ifBlank { "Open Link" } ?: "Open Link",
+                                text = alert.linkLabel?.ifBlank { if (isHi) "लिंक खोलें" else "Open Link" }
+                                    ?: if (isHi) "लिंक खोलें" else "Open Link",
                                 icon = Icons.Rounded.OpenInNew,
                                 onClick = {
                                     if (!alert.isRead) onMarkRead(alert.id)

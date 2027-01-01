@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
@@ -117,6 +117,7 @@ fun DashboardScreen(
     onSelectScope: (String) -> Unit,
     onRefresh: () -> Unit,
     onNavigateToReports: (filter: String) -> Unit = {},
+    onOpenB2bLeads: () -> Unit = {},
     onRenewOrder: (OrderItem) -> Unit,
     onSendEmailPdf: (OrderItem, String) -> Unit,
     onToast: (String) -> Unit
@@ -126,6 +127,7 @@ fun DashboardScreen(
     val listState = rememberLazyListState()
     val palette = ClayTheme.colors
     val s = AppLocale.strings
+    val isHi = s.langCode == "hi"
     val user = uiState.user
     val orders = uiState.scopedOrders
 
@@ -157,9 +159,9 @@ fun DashboardScreen(
     val allKpis = mapOf(
         DashboardWidgetIds.TOTAL_SALES to DealerKpiSpec(
             id = DashboardWidgetIds.TOTAL_SALES,
-            label = "Total Sales",
+            label = s.kpiTotalSales,
             value = PlatformUtils.formatInr(totalSales),
-            subtext = "${orders.map { it.customerPhone }.distinct().size} active customers",
+            subtext = if (isHi) "${orders.map { it.customerPhone }.distinct().size} सक्रिय ग्राहक" else "${orders.map { it.customerPhone }.distinct().size} active customers",
             subtextColor = palette.inkSecondary,
             icon = Icons.Rounded.AccountBalanceWallet,
             badgeBg = palette.accentSoftBg,
@@ -168,10 +170,10 @@ fun DashboardScreen(
         ),
         DashboardWidgetIds.TOTAL_ORDERS to DealerKpiSpec(
             id = DashboardWidgetIds.TOTAL_ORDERS,
-            label = "Total Orders",
+            label = s.kpiTotalOrders,
             value = orders.size.toString(),
-            subtext = "$renewedCount renewed policies",
-            subtextColor = palette.successText,
+            subtext = if (isHi) "$renewedCount नवीनीकृत पॉलिसी" else "$renewedCount renewed policies",
+            subtextColor = palette.accentPrimary,
             icon = Icons.Rounded.ReceiptLong,
             badgeBg = palette.accentSoftBg,
             badgeTint = palette.accentPrimary,
@@ -184,9 +186,13 @@ fun DashboardScreen(
         ),
         DashboardWidgetIds.TOP_PRODUCT to DealerKpiSpec(
             id = DashboardWidgetIds.TOP_PRODUCT,
-            label = "Top Product",
+            label = s.kpiTopProduct,
             value = topProduct?.first?.split(" ")?.take(2)?.joinToString(" ") ?: "—",
-            subtext = if (topProduct != null) "${topProduct.second} orders" else "Awaiting live orders",
+            subtext = if (topProduct != null) {
+                if (isHi) "${topProduct.second} ऑर्डर" else "${topProduct.second} orders"
+            } else {
+                if (isHi) "लाइव ऑर्डर की प्रतीक्षा" else "Awaiting live orders"
+            },
             subtextColor = palette.accentPrimary,
             icon = Icons.Rounded.Inventory2,
             badgeBg = palette.accentSoftBg,
@@ -196,20 +202,20 @@ fun DashboardScreen(
         ),
         DashboardWidgetIds.PENDING_PAYMENTS to DealerKpiSpec(
             id = DashboardWidgetIds.PENDING_PAYMENTS,
-            label = "Pending Payments",
+            label = s.kpiPendingPayments,
             value = PlatformUtils.formatInr(pendingAmount),
-            subtext = "${pendingOrders.size} unpaid orders",
-            subtextColor = if (pendingOrders.isNotEmpty()) palette.accentPrimary else palette.successText,
+            subtext = if (isHi) "${pendingOrders.size} बकाया ऑर्डर" else "${pendingOrders.size} unpaid orders",
+            subtextColor = if (pendingOrders.isNotEmpty()) palette.accentPrimary else palette.inkSecondary,
             icon = Icons.Rounded.TrendingUp,
-            badgeBg = if (pendingOrders.isNotEmpty()) ErrorCrimson else SuccessGreen,
+            badgeBg = if (pendingOrders.isNotEmpty()) ErrorCrimson else FieryCrimson,
             badgeTint = Color.White,
             onClick = { onNavigateToReports("Pending") }
         ),
         DashboardWidgetIds.INSURANCE_RENEWED to DealerKpiSpec(
             id = DashboardWidgetIds.INSURANCE_RENEWED,
-            label = "Insurance Renewed",
+            label = s.kpiInsuranceRenewed,
             value = renewedCount.toString(),
-            subtext = "${orders.count { it.policyNumber.isNotBlank() }} total policies",
+            subtext = if (isHi) "${orders.count { it.policyNumber.isNotBlank() }} कुल पॉलिसी" else "${orders.count { it.policyNumber.isNotBlank() }} total policies",
             subtextColor = palette.inkSecondary,
             icon = Icons.Rounded.Shield,
             badgeBg = palette.accentSoftBg,
@@ -218,10 +224,10 @@ fun DashboardScreen(
         ),
         DashboardWidgetIds.MONTHLY_TARGET to DealerKpiSpec(
             id = DashboardWidgetIds.MONTHLY_TARGET,
-            label = "Monthly Target",
+            label = s.kpiMonthlyTarget,
             value = "$targetPct%",
-            subtext = "Goal ${PlatformUtils.formatInr(monthlyTargetGoal)}",
-            subtextColor = if (targetPct >= 75) palette.successText else palette.accentPrimary,
+            subtext = if (isHi) "लक्ष्य ${PlatformUtils.formatInr(monthlyTargetGoal)}" else "Goal ${PlatformUtils.formatInr(monthlyTargetGoal)}",
+            subtextColor = palette.accentPrimary,
             icon = Icons.Rounded.TrackChanges,
             badgeBg = FieryCrimson,
             badgeTint = Color.White,
@@ -246,11 +252,11 @@ fun DashboardScreen(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             ClayTopHeader(
-                title = "Magic Lock",
+                title = s.appName,
                 subtitle = listOfNotNull(
                     user?.fullName?.takeIf { it.isNotBlank() },
                     user?.role?.takeIf { it.isNotBlank() }
-                ).joinToString(" · ").ifBlank { "Partner Desk" },
+                ).joinToString(" · ").ifBlank { s.partnerDesk },
                 unreadCount = uiState.unreadBroadcastCount,
                 avatarModel = ApiConfig.resolveMediaUrl(user?.effectivePhotoUrl, uiState.session.baseUrl)
                     ?: uiState.session.avatarUri,
@@ -264,7 +270,7 @@ fun DashboardScreen(
                 voiceLocale = voiceLocale,
                 onToggleVoiceLocale = {
                     voiceLocale = if (voiceLocale == VoiceSearchLocale.EN_IN) VoiceSearchLocale.HI_IN else VoiceSearchLocale.EN_IN
-                    onToast("Voice search language: ${voiceLocale.label}")
+                    onToast(if (isHi) "वॉइस खोज भाषा: ${voiceLocale.label}" else "Voice search language: ${voiceLocale.label}")
                 },
                 onToast = onToast,
                 modifier = Modifier.padding(horizontal = 20.dp)
@@ -326,7 +332,7 @@ fun DashboardScreen(
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "Retry",
+                                text = s.retry,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = palette.accentPrimary,
                                 fontWeight = FontWeight.Bold,
@@ -339,8 +345,51 @@ fun DashboardScreen(
                 }
             }
 
-            // Distributor Read-Only Network Filter (GET /users.php — strictly NO Add Dealer button)
+            // Show quick Assigned B2B Leads entry banner whenever backend returns leads for this user
+            if (uiState.b2bLeads.isNotEmpty()) {
+                item {
+                    ClayCard(
+                        elevation = 10.dp,
+                        highlighted = true,
+                        contentPadding = PaddingValues(14.dp),
+                        onClick = onOpenB2bLeads,
+                        testTag = "dashboard_b2b_leads_banner",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = s.openAssignedLeadsBanner,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = palette.inkPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "${uiState.b2bLeads.size} ${s.assignedLeadsKpi}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.accentPrimary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            ClayStatusPill(
+                                text = s.continueLabel,
+                                backgroundColor = palette.accentSoftBg,
+                                contentColor = palette.accentPrimary
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Distributor Network Filter: strictly hide distributor's own name — show My Direct first, followed by sub-dealers
             if (uiState.isDistributorOrAdmin) {
+                val subDealers = uiState.subDealers
                 item {
                     Column(
                         modifier = Modifier
@@ -354,13 +403,13 @@ fun DashboardScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Dealer Network Filter",
+                                text = s.dealerNetworkFilter,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = palette.inkPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "${uiState.dealers.size} Dealers",
+                                text = "${subDealers.size} ${s.navDealers}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = palette.inkSecondary
                             )
@@ -372,23 +421,30 @@ fun DashboardScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             ClayFilterChip(
-                                label = "All Network",
-                                selected = uiState.scopeFilter == "ALL",
-                                onClick = { onSelectScope("ALL") },
-                                testTag = "scope_all"
-                            )
-                            ClayFilterChip(
-                                label = "My Direct",
+                                label = s.myDirect,
                                 selected = uiState.scopeFilter == "DIRECT",
-                                onClick = { onSelectScope("DIRECT") },
+                                onClick = {
+                                    onSelectScope(if (uiState.scopeFilter == "DIRECT") "ALL" else "DIRECT")
+                                },
                                 testTag = "scope_direct"
                             )
-                            uiState.dealers.forEach { dealer ->
+                            subDealers.forEach { dealer ->
+                                val key = dealer.id.toString()
                                 ClayFilterChip(
                                     label = dealer.fullName.substringBefore(" "),
-                                    selected = uiState.scopeFilter == dealer.id.toString(),
-                                    onClick = { onSelectScope(dealer.id.toString()) },
+                                    selected = uiState.scopeFilter == key,
+                                    onClick = {
+                                        onSelectScope(if (uiState.scopeFilter == key) "ALL" else key)
+                                    },
                                     testTag = "scope_dealer_${dealer.id}"
+                                )
+                            }
+                            if (subDealers.isNotEmpty()) {
+                                ClayFilterChip(
+                                    label = s.allNetwork,
+                                    selected = uiState.scopeFilter == "ALL",
+                                    onClick = { onSelectScope("ALL") },
+                                    testTag = "scope_all"
                                 )
                             }
                         }
@@ -399,13 +455,13 @@ fun DashboardScreen(
             // High-Contrast Glossy Rainbow Sales Bar Graph (Weekly / Monthly toggle)
             item {
                 RainbowSalesChartCard(
-                    title = if (uiState.isDistributorOrAdmin) "Network Sales Pulse" else s.salesOverview,
+                    title = if (uiState.isDistributorOrAdmin) s.networkSalesPulse else s.salesOverview,
                     weeklySeries = uiState.liveWeeklySales,
                     monthlySeries = uiState.liveMonthlySales,
                     weeklyUnits = uiState.liveWeeklyUnits,
                     monthlyUnits = uiState.liveMonthlyUnits,
                     valueFormatter = { PlatformUtils.formatInr(it.toDouble()) },
-                    emptyMessage = "Sales graph populates automatically from live /orders.php entries",
+                    emptyMessage = s.noOrdersSubtitle,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
@@ -454,15 +510,18 @@ fun DashboardScreen(
                 item {
                     ClayEmptyStateCard(
                         icon = Icons.Rounded.ReceiptLong,
-                        title = "No orders recorded yet",
-                        subtitle = "Live orders from /orders.php will appear here. Tap the floating + button to punch a new order.",
-                        actionText = "Refresh Orders",
+                        title = s.noOrdersTitle,
+                        subtitle = s.noOrdersSubtitle,
+                        actionText = s.refreshOrders,
                         onAction = onRefresh,
                         modifier = Modifier.padding(horizontal = 20.dp)
                     )
                 }
             } else {
-                items(orders, key = { it.id }) { order ->
+                itemsIndexed(
+                    items = orders,
+                    key = { idx, order -> "dash_ord_${idx}_${order.id}_${order.orderNumber}" }
+                ) { _, order ->
                     val shortOrdId = PlatformUtils.shortNumericOrderId(order.orderNumber, order.id)
                     PaperReceiptOrderCard(
                         order = order,
@@ -478,9 +537,17 @@ fun DashboardScreen(
                                     title = "Magic Lock Invoice #$shortOrdId",
                                     authToken = uiState.session.token
                                 )
-                                onToast(if (ok) "Downloading PDF to Downloads..." else "Opening PDF...")
+                                onToast(
+                                    if (ok) {
+                                        if (isHi) "PDF Downloads फ़ोल्डर में डाउनलोड हो रहा है..." else "Downloading PDF to Downloads..."
+                                    } else {
+                                        if (isHi) "PDF खुल रहा है..." else "Opening PDF..."
+                                    }
+                                )
                             } else {
-                                onToast("Insurance PDF link is not yet generated for this order.")
+                                onToast(
+                                    if (isHi) "इस ऑर्डर का बीमा PDF लिंक अभी उपलब्ध नहीं है।" else "Insurance PDF link is not yet generated for this order."
+                                )
                             }
                         },
                         onSharePdf = { url ->

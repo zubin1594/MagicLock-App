@@ -7,13 +7,14 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.api.ApiConfig
+import com.example.data.api.SafeMoshiFactory
 import com.example.data.api.UserProfile
-import com.squareup.moshi.Moshi
-import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -120,8 +121,8 @@ object PasscodeCrypto {
 }
 
 class SessionStore(private val context: Context) {
-    private val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
-    private val userAdapter = moshi.adapter(UserProfile::class.java)
+    private val moshi = SafeMoshiFactory.build()
+    private val userAdapter = moshi.adapter(UserProfile::class.java).lenient()
 
     // Synchronous SharedPreferences strictly for one-time social gate persistence keyed by user.id
     private val gatePrefs = context.getSharedPreferences("magic_lock_social_gate_prefs", Context.MODE_PRIVATE)
@@ -154,10 +155,12 @@ class SessionStore(private val context: Context) {
         val QUICK_AUTH_DEALER_NAME = stringPreferencesKey("ml_quick_auth_dealer_name")
     }
 
-    val sessionFlow: Flow<StoredSession> = context.magicLockDataStore.data.map { prefs ->
-        val user = prefs[Keys.USER_JSON]?.let {
-            runCatching { userAdapter.fromJson(it) }.getOrNull()
-        }
+    val sessionFlow: Flow<StoredSession> = context.magicLockDataStore.data
+        .catch { emit(emptyPreferences()) }
+        .map { prefs ->
+            val user = prefs[Keys.USER_JSON]?.let {
+                runCatching { userAdapter.fromJson(it) }.getOrNull()
+            }
         val parsedDealerWidgets = prefs[Keys.DEALER_WIDGETS]
             ?.split(",")
             ?.map { it.trim() }

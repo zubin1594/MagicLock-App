@@ -295,16 +295,20 @@ fun ClayPrimaryButton(
         label = "accentBtnScale"
     )
 
-    val shimmerTransition = rememberInfiniteTransition(label = "ctaShimmerTransition")
-    val shimmerProgress by shimmerTransition.animateFloat(
-        initialValue = -0.35f,
-        targetValue = 1.35f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "ctaShimmerProgress"
-    )
+    val shimmerProgressState = if (enabled && !isLoading) {
+        val shimmerTransition = rememberInfiniteTransition(label = "ctaShimmerTransition")
+        shimmerTransition.animateFloat(
+            initialValue = -0.35f,
+            targetValue = 1.35f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "ctaShimmerProgress"
+        )
+    } else {
+        null
+    }
 
     val bgBrush = when {
         !enabled -> Brush.linearGradient(
@@ -341,9 +345,10 @@ fun ClayPrimaryButton(
             .background(bgBrush)
             .drawWithContent {
                 drawContent()
-                if (enabled && !isLoading && size.width > 0f && size.height > 0f) {
+                val progress = shimmerProgressState?.value
+                if (progress != null && enabled && !isLoading && size.width > 0f && size.height > 0f) {
                     val bandWidth = size.width * 0.34f
-                    val centerX = size.width * shimmerProgress
+                    val centerX = size.width * progress
                     val shimmerBrush = Brush.linearGradient(
                         colors = listOf(
                             Color.Transparent,

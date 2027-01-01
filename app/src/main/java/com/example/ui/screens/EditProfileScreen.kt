@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import android.net.Uri
 import com.example.data.api.UserProfile
 import com.example.ui.components.ClayCard
 import com.example.ui.components.ClayCircleIconButton
@@ -61,6 +62,7 @@ import com.example.ui.components.ClayHeroShape
 import com.example.ui.components.ClayPrimaryButton
 import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.ClayTextField
+import com.example.ui.components.PhotoCropRotateDialog
 import com.example.ui.i18n.AppLocale
 import com.example.ui.theme.BrandBrightTeal
 import com.example.ui.theme.BrandDeepTeal
@@ -97,17 +99,19 @@ fun EditProfileScreen(
 
     var name by remember(user.id) { mutableStateOf(user.fullName) }
     var phone by remember(user.id) { mutableStateOf(user.phone) }
-    var dob by remember(user.id) { mutableStateOf(user.dob) }
-    var bloodGroup by remember(user.id) { mutableStateOf(user.bloodGroup) }
+    var dob by remember(user.id) { mutableStateOf(user.safeDob) }
+    var bloodGroup by remember(user.id) { mutableStateOf(user.safeBloodGroup) }
     var address by remember(user.id) { mutableStateOf(user.address) }
     var pickedPhotoUri by remember(user.id, currentAvatarUri) { mutableStateOf(currentAvatarUri) }
+    var pendingCropUri by remember { mutableStateOf<Uri?>(null) }
 
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        if (uri != null) pickedPhotoUri = uri.toString()
+        if (uri != null) pendingCropUri = uri
     }
 
+    val isHi = s.langCode == "hi"
     val avatarModel: Any? = pickedPhotoUri
         ?: com.example.data.api.ApiConfig.resolveMediaUrl(user.effectivePhotoUrl)
     val isNameValid = name.trim().length >= 2
@@ -221,13 +225,13 @@ fun EditProfileScreen(
                         Spacer(Modifier.width(16.dp))
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = "Profile & Digital ID Photo",
+                                text = s.changeProfilePhoto,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = palette.inkPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                             ClaySecondaryButton(
-                                text = if (pickedPhotoUri != null) "Change Photo" else "Choose Photo",
+                                text = s.changeProfilePhoto,
                                 icon = Icons.Rounded.CameraAlt,
                                 onClick = {
                                     picker.launch(
@@ -250,9 +254,11 @@ fun EditProfileScreen(
                         ClayTextField(
                             value = name,
                             onValueChange = { name = it },
-                            label = "Full Name *",
+                            label = s.fullNameLabel,
                             isError = name.isNotEmpty() && !isNameValid,
-                            supportingText = if (name.isNotEmpty() && !isNameValid) "Enter at least 2 characters" else null,
+                            supportingText = if (name.isNotEmpty() && !isNameValid) {
+                                if (isHi) "कम से कम 2 अक्षर दर्ज करें" else "Enter at least 2 characters"
+                            } else null,
                             testTag = "edit_profile_name_input"
                         )
                         ClayTextField(
@@ -264,7 +270,7 @@ fun EditProfileScreen(
                             trailingIcon = {
                                 Icon(
                                     imageVector = Icons.Rounded.Lock,
-                                    contentDescription = "Read-only field",
+                                    contentDescription = s.readOnlyAdminNote,
                                     tint = palette.inkMuted,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -275,22 +281,22 @@ fun EditProfileScreen(
                         ClayTextField(
                             value = phone,
                             onValueChange = { phone = it.filter { c -> c.isDigit() }.take(10) },
-                            label = "Mobile Number (10 digits) *",
+                            label = s.phone10Label,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             isError = phone.isNotEmpty() && !isPhoneValid,
-                            supportingText = "${phoneDigits.length}/10 digits required",
+                            supportingText = if (isHi) "${phoneDigits.length}/10 अंक आवश्यक" else "${phoneDigits.length}/10 digits required",
                             testTag = "edit_profile_phone_input"
                         )
                         ClayTextField(
                             value = dob,
                             onValueChange = { dob = it },
-                            label = "Date of Birth (YYYY-MM-DD)",
+                            label = "${s.dobLabel} (YYYY-MM-DD)",
                             placeholder = "1992-05-14",
                             testTag = "edit_profile_dob_input"
                         )
 
                         Text(
-                            text = "Blood Group",
+                            text = s.bloodGroupLabel,
                             style = MaterialTheme.typography.labelMedium,
                             color = palette.inkSecondary,
                             modifier = Modifier.padding(start = 4.dp)
@@ -325,7 +331,7 @@ fun EditProfileScreen(
                         ClayTextField(
                             value = address,
                             onValueChange = { address = it },
-                            label = "Full Address",
+                            label = s.addressLabel,
                             singleLine = false,
                             maxLines = 3,
                             testTag = "edit_profile_address_input"
@@ -333,13 +339,13 @@ fun EditProfileScreen(
                         ClayTextField(
                             value = user.state.ifBlank { "—" },
                             onValueChange = {},
-                            label = "State / Union Territory",
+                            label = s.stateLockedLabel,
                             enabled = false,
                             readOnly = true,
                             trailingIcon = {
                                 Icon(
                                     imageVector = Icons.Rounded.Lock,
-                                    contentDescription = "Read-only field",
+                                    contentDescription = s.readOnlyAdminNote,
                                     tint = palette.inkMuted,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -373,5 +379,17 @@ fun EditProfileScreen(
                 )
             }
         }
+    }
+
+    val cropSource = pendingCropUri
+    if (cropSource != null) {
+        PhotoCropRotateDialog(
+            sourceUri = cropSource,
+            onCancel = { pendingCropUri = null },
+            onCropped = { croppedUri ->
+                pickedPhotoUri = croppedUri.toString()
+                pendingCropUri = null
+            }
+        )
     }
 }

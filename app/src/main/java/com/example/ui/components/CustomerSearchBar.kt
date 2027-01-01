@@ -84,6 +84,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import com.example.data.api.ApiConfig
 import com.example.data.api.OrderItem
+import com.example.ui.i18n.AppLocale
 import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.FieryCrimson
 import com.example.ui.theme.FieryDarkRed
@@ -137,6 +138,8 @@ fun CustomerVoiceSearchBar(
 ) {
     val context = LocalContext.current
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
+    val isHi = s.langCode == "hi"
 
     val recognizer = remember(context) {
         if (SpeechRecognizer.isRecognitionAvailable(context)) {
@@ -153,7 +156,10 @@ fun CustomerVoiceSearchBar(
     fun startVoiceRecognition() {
         val sr = recognizer
         if (sr == null) {
-            onToast("Voice search is unavailable on this device. Please type your query.")
+            onToast(
+                if (isHi) "इस डिवाइस पर वॉइस खोज उपलब्ध नहीं है। कृपया टाइप करें।"
+                else "Voice search is unavailable on this device. Please type your query."
+            )
             return
         }
         sr.setRecognitionListener(object : RecognitionListener {
@@ -170,12 +176,17 @@ fun CustomerVoiceSearchBar(
                 onListeningChange(false)
                 val msg = when (error) {
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
-                        "Microphone permission denied. Please enable mic access."
+                        if (isHi) "माइक्रोफ़ोन अनुमति अस्वीकृत। कृपया माइक एक्सेस चालू करें।"
+                        else "Microphone permission denied. Please enable mic access."
                     SpeechRecognizer.ERROR_NO_MATCH ->
-                        "Didn't catch that. Tap mic to speak again."
+                        if (isHi) "समझ नहीं आया। दोबारा बोलने के लिए माइक टैप करें।"
+                        else "Didn't catch that. Tap mic to speak again."
                     SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-                        "Network error during voice search. Please try typing."
-                    else -> "Voice search stopped. Tap mic to retry."
+                        if (isHi) "वॉइस खोज में नेटवर्क त्रुटि। कृपया टाइप करें।"
+                        else "Network error during voice search. Please try typing."
+                    else ->
+                        if (isHi) "वॉइस खोज रुक गई। पुनः प्रयास के लिए माइक टैप करें।"
+                        else "Voice search stopped. Tap mic to retry."
                 }
                 onToast(msg)
             }
@@ -207,14 +218,17 @@ fun CustomerVoiceSearchBar(
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, voiceLocale.code)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, voiceLocale.code)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Search customer (${voiceLocale.label})")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, if (isHi) "ग्राहक खोजें (${voiceLocale.label})" else "Search customer (${voiceLocale.label})")
         }
         runCatching {
             sr.startListening(intent)
             onListeningChange(true)
         }.onFailure {
             onListeningChange(false)
-            onToast("Could not start voice search. Please type instead.")
+            onToast(
+                if (isHi) "वॉइस खोज शुरू नहीं हो सकी। कृपया टाइप करें।"
+                else "Could not start voice search. Please type instead."
+            )
         }
     }
 
@@ -225,7 +239,10 @@ fun CustomerVoiceSearchBar(
             startVoiceRecognition()
         } else {
             onListeningChange(false)
-            onToast("Microphone permission denied. Type to search customers.")
+            onToast(
+                if (isHi) "माइक्रोफ़ोन अनुमति अस्वीकृत। ग्राहक खोजने के लिए टाइप करें।"
+                else "Microphone permission denied. Type to search customers."
+            )
         }
     }
 
@@ -299,7 +316,7 @@ fun CustomerVoiceSearchBar(
                 ) {
                     if (query.isEmpty()) {
                         Text(
-                            text = "Search customer name, phone, policy or area...",
+                            text = s.searchCustomerPlaceholder,
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.inkMuted,
                             maxLines = 1,
@@ -432,7 +449,7 @@ fun CustomerVoiceSearchBar(
                                     .background(Color.White)
                             )
                             Text(
-                                text = "Listening (${voiceLocale.label})...",
+                                text = if (isHi) "सुन रहा है (${voiceLocale.label})..." else "Listening (${voiceLocale.label})...",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold
@@ -441,7 +458,7 @@ fun CustomerVoiceSearchBar(
                     }
                 } else {
                     Text(
-                        text = "Live Customer Search",
+                        text = if (isHi) "लाइव ग्राहक खोज" else "Live Customer Search",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.inkMuted,
                         fontWeight = FontWeight.SemiBold
@@ -461,7 +478,7 @@ fun CustomerVoiceSearchBar(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Mic: ${voiceLocale.label}",
+                        text = "${if (isHi) "माइक" else "Mic"}: ${voiceLocale.label}",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                         color = palette.accentPrimary,
                         fontWeight = FontWeight.Bold
@@ -491,6 +508,8 @@ fun LiveCustomerSearchResultsOverlay(
 ) {
     val context = LocalContext.current
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
+    val isHi = s.langCode == "hi"
     var detailOrder by remember { mutableStateOf<OrderItem?>(null) }
 
     Column(
@@ -505,7 +524,7 @@ fun LiveCustomerSearchResultsOverlay(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "${matches.size} match${if (matches.size == 1) "" else "es"} for \"$query\"",
+                text = if (isHi) "\"$query\" के लिए ${matches.size} परिणाम" else "${matches.size} match${if (matches.size == 1) "" else "es"} for \"$query\"",
                 style = MaterialTheme.typography.labelLarge,
                 color = palette.inkPrimary,
                 fontWeight = FontWeight.Bold,
@@ -531,12 +550,12 @@ fun LiveCustomerSearchResultsOverlay(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Clear search",
+                        contentDescription = if (isHi) "खोज हटाएं" else "Clear search",
                         tint = palette.inkPrimary,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "Clear",
+                        text = if (isHi) "हटाएं" else "Clear",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.inkPrimary,
                         fontWeight = FontWeight.Bold
@@ -548,9 +567,13 @@ fun LiveCustomerSearchResultsOverlay(
         if (matches.isEmpty()) {
             ClayEmptyStateCard(
                 icon = Icons.Rounded.Search,
-                title = "No matching customers",
-                subtitle = "Try searching by customer name, mobile number, short Order ID, New India Assurance policy number, or city/area.",
-                actionText = "Back to Dashboard",
+                title = if (isHi) "कोई ग्राहक नहीं मिला" else "No matching customers",
+                subtitle = if (isHi) {
+                    "ग्राहक के नाम, मोबाइल नंबर, शॉर्ट ऑर्डर आईडी, पॉलिसी नंबर या शहर से खोजें।"
+                } else {
+                    "Try searching by customer name, mobile number, short Order ID, New India Assurance policy number, or city/area."
+                },
+                actionText = if (isHi) "डैशबोर्ड पर वापस जाएं" else "Back to Dashboard",
                 onAction = onClearSearch
             )
         } else {
@@ -564,6 +587,11 @@ fun LiveCustomerSearchResultsOverlay(
                     }
                     val shortOrdId = PlatformUtils.shortNumericOrderId(order.orderNumber, order.id)
                     val (statusBg, statusFg) = statusPillColors(order.paymentStatus)
+                    val localizedStatus = when {
+                        order.paymentStatus.equals("Paid", true) -> s.statusPaid
+                        order.paymentStatus.equals("Pending", true) -> s.statusPending
+                        else -> order.paymentStatus
+                    }
 
                     ClayCard(
                         elevation = 12.dp,
@@ -579,7 +607,7 @@ fun LiveCustomerSearchResultsOverlay(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = order.customerName.ifBlank { "Customer" },
+                                    text = order.customerName.ifBlank { if (isHi) "ग्राहक" else "Customer" },
                                     style = MaterialTheme.typography.titleMedium,
                                     color = palette.inkPrimary,
                                     fontWeight = FontWeight.Bold,
@@ -587,7 +615,7 @@ fun LiveCustomerSearchResultsOverlay(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${order.customerPhone.ifBlank { "No phone" }}  ·  #$shortOrdId",
+                                    text = "${order.customerPhone.ifBlank { if (isHi) "फ़ोन नहीं" else "No phone" }}  ·  #$shortOrdId",
                                     style = MonoCodeStyle,
                                     color = palette.inkSecondary,
                                     maxLines = 1,
@@ -596,7 +624,9 @@ fun LiveCustomerSearchResultsOverlay(
                             }
                             Spacer(Modifier.width(8.dp))
                             ClayStatusPill(
-                                text = if (order.policyNumber.isNotBlank()) "Insured · ${order.paymentStatus}" else order.paymentStatus,
+                                text = if (order.policyNumber.isNotBlank()) {
+                                    "${if (isHi) "बीमित" else "Insured"} · $localizedStatus"
+                                } else localizedStatus,
                                 backgroundColor = statusBg,
                                 contentColor = statusFg
                             )
@@ -604,7 +634,7 @@ fun LiveCustomerSearchResultsOverlay(
 
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = order.productName.ifBlank { "Magic Lock Product" },
+                            text = order.productName.ifBlank { if (isHi) "मैजिक लॉक उत्पाद" else "Magic Lock Product" },
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.inkPrimary,
                             fontWeight = FontWeight.SemiBold,
@@ -612,7 +642,7 @@ fun LiveCustomerSearchResultsOverlay(
                             overflow = TextOverflow.Ellipsis
                         )
                         val metaLine = listOfNotNull(
-                            order.orderDate.take(10).takeIf { it.isNotBlank() }?.let { "Installed $it" },
+                            order.orderDate.take(10).takeIf { it.isNotBlank() }?.let { if (isHi) "स्थापित $it" else "Installed $it" },
                             order.paymentMode.takeIf { it.isNotBlank() },
                             order.customerCity.takeIf { it.isNotBlank() }
                         ).joinToString("  ·  ")
@@ -629,7 +659,7 @@ fun LiveCustomerSearchResultsOverlay(
                         if (order.policyNumber.isNotBlank()) {
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "Policy: ${order.policyNumber}",
+                                text = "${if (isHi) "पॉलिसी" else "Policy"}: ${order.policyNumber}",
                                 style = MonoCodeStyle.copy(fontSize = 11.5.sp),
                                 color = palette.accentPrimary,
                                 maxLines = 1,
@@ -659,7 +689,7 @@ fun LiveCustomerSearchResultsOverlay(
                                 // Call Button
                                 ClayCircleIconButton(
                                     icon = Icons.Rounded.Call,
-                                    contentDescription = "Call ${order.customerName}",
+                                    contentDescription = "${s.callAction} ${order.customerName}",
                                     iconTint = FieryOrange,
                                     onClick = {
                                         val digits = order.customerPhone.filter { it.isDigit() || it == '+' }
@@ -669,10 +699,10 @@ fun LiveCustomerSearchResultsOverlay(
                                                     Intent(Intent.ACTION_DIAL, Uri.parse("tel:$digits"))
                                                 )
                                             }.onFailure {
-                                                onToast("Unable to open dialer")
+                                                onToast(if (isHi) "डायलर नहीं खुल सका" else "Unable to open dialer")
                                             }
                                         } else {
-                                            onToast("No valid phone number on this record")
+                                            onToast(if (isHi) "इस रिकॉर्ड में मान्य फ़ोन नंबर नहीं है" else "No valid phone number on this record")
                                         }
                                     },
                                     testTag = "search_call_${order.id}"
@@ -680,14 +710,14 @@ fun LiveCustomerSearchResultsOverlay(
                                 // View Details Modal Button
                                 ClayCircleIconButton(
                                     icon = Icons.Rounded.Visibility,
-                                    contentDescription = "View customer details",
+                                    contentDescription = if (isHi) "ग्राहक विवरण देखें" else "View customer details",
                                     onClick = { detailOrder = order },
                                     testTag = "search_details_${order.id}"
                                 )
                                 // Download/View Policy PDF Button
                                 ClayCircleIconButton(
                                     icon = Icons.Rounded.Download,
-                                    contentDescription = "Download policy PDF",
+                                    contentDescription = s.policyPdf,
                                     onClick = {
                                         if (resolvedPdfUrl.isNotBlank()) {
                                             val ok = PlatformUtils.downloadFileToStorage(
@@ -697,9 +727,15 @@ fun LiveCustomerSearchResultsOverlay(
                                                 title = "Magic Lock Policy #$shortOrdId",
                                                 authToken = authToken
                                             )
-                                            onToast(if (ok) "Downloading Policy PDF..." else "Opening Policy PDF...")
+                                            onToast(
+                                                if (ok) (if (isHi) "पॉलिसी PDF डाउनलोड हो रहा है..." else "Downloading Policy PDF...")
+                                                else (if (isHi) "पॉलिसी PDF खुल रहा है..." else "Opening Policy PDF...")
+                                            )
                                         } else {
-                                            onToast("Policy PDF is not generated yet for #$shortOrdId")
+                                            onToast(
+                                                if (isHi) "#$shortOrdId के लिए पॉलिसी PDF अभी तैयार नहीं है"
+                                                else "Policy PDF is not generated yet for #$shortOrdId"
+                                            )
                                         }
                                     },
                                     testTag = "search_pdf_${order.id}"
@@ -742,11 +778,18 @@ private fun CustomerDetailsModal(
 ) {
     val context = LocalContext.current
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
+    val isHi = s.langCode == "hi"
     val shortOrdId = PlatformUtils.shortNumericOrderId(order.orderNumber, order.id)
     val resolvedPdfUrl = remember(order.pdfUrl, order.pdfToken, baseUrl) {
         ApiConfig.insurancePdfUrl(order.pdfUrl, order.pdfToken, baseUrl)
     }
     val (statusBg, statusFg) = statusPillColors(order.paymentStatus)
+    val localizedStatus = when {
+        order.paymentStatus.equals("Paid", true) -> s.statusPaid
+        order.paymentStatus.equals("Pending", true) -> s.statusPending
+        else -> order.paymentStatus
+    }
 
     FrostedModalDialog(
         onDismissRequest = onDismiss,
@@ -767,13 +810,13 @@ private fun CustomerDetailsModal(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = order.customerName.ifBlank { "Customer" },
+                                text = order.customerName.ifBlank { if (isHi) "ग्राहक" else "Customer" },
                                 style = MaterialTheme.typography.titleLarge,
                                 color = palette.inkPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Order #$shortOrdId · ${order.orderDate.take(10)}",
+                                text = "${if (isHi) "ऑर्डर" else "Order"} #$shortOrdId · ${order.orderDate.take(10)}",
                                 style = MonoCodeStyle,
                                 color = palette.inkSecondary
                             )
@@ -781,7 +824,7 @@ private fun CustomerDetailsModal(
                         IconButton(onClick = onDismiss) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = "Close details",
+                                contentDescription = s.close,
                                 tint = palette.inkSecondary
                             )
                         }
@@ -791,10 +834,10 @@ private fun CustomerDetailsModal(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        ClayStatusPill(order.paymentStatus, statusBg, statusFg)
+                        ClayStatusPill(localizedStatus, statusBg, statusFg)
                         if (order.policyNumber.isNotBlank()) {
                             ClayStatusPill(
-                                text = "NIA Insured (${order.insuranceType})",
+                                text = if (isHi) "NIA बीमित (${order.insuranceType})" else "NIA Insured (${order.insuranceType})",
                                 backgroundColor = palette.accentSoftBg,
                                 contentColor = palette.accentPrimary
                             )
@@ -803,36 +846,36 @@ private fun CustomerDetailsModal(
 
                     HorizontalDivider(color = palette.divider, thickness = 1.dp)
 
-                    DetailKV("Mobile", order.customerPhone.ifBlank { "—" })
-                    DetailKV("Email", order.customerEmail.ifBlank { "—" })
-                    DetailKV("Product", order.productName.ifBlank { "—" })
-                    DetailKV("Amount", "${PlatformUtils.formatInr(order.amountCharged)} (${order.paymentMode})")
+                    DetailKV(if (isHi) "मोबाइल" else "Mobile", order.customerPhone.ifBlank { "—" })
+                    DetailKV(if (isHi) "ईमेल" else "Email", order.customerEmail.ifBlank { "—" })
+                    DetailKV(if (isHi) "उत्पाद" else "Product", order.productName.ifBlank { "—" })
+                    DetailKV(if (isHi) "राशि" else "Amount", "${PlatformUtils.formatInr(order.amountCharged)} (${order.paymentMode})")
                     DetailKV(
-                        "Locality",
+                        if (isHi) "पता / क्षेत्र" else "Locality",
                         listOf(order.customerAddress, order.customerCity, order.customerState, order.customerPin)
                             .filter { it.isNotBlank() }
                             .joinToString(", ")
                             .ifBlank { "—" }
                     )
                     if (order.customerAadhaarMasked.isNotBlank()) {
-                        DetailKV("KYC / Aadhaar", order.customerAadhaarMasked)
+                        DetailKV(if (isHi) "केवाईसी / आधार" else "KYC / Aadhaar", order.customerAadhaarMasked)
                     }
                     if (order.policyNumber.isNotBlank()) {
-                        DetailKV("Policy No.", order.policyNumber)
+                        DetailKV(if (isHi) "पॉलिसी संख्या" else "Policy No.", order.policyNumber)
                     }
                     if (order.endDate.isNotBlank()) {
-                        DetailKV("Valid Until", order.endDate)
+                        DetailKV(if (isHi) "मान्य तिथि" else "Valid Until", order.endDate)
                     }
 
                     Spacer(Modifier.height(4.dp))
                     ClayPrimaryButton(
-                        text = "Call Customer",
+                        text = if (isHi) "ग्राहक को कॉल करें" else "Call Customer",
                         icon = Icons.Rounded.Call,
                         onClick = {
                             val digits = order.customerPhone.filter { it.isDigit() || it == '+' }
                             if (digits.length >= 6) {
                                 context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$digits")))
-                            } else onToast("No valid phone number")
+                            } else onToast(if (isHi) "मान्य फ़ोन नंबर नहीं है" else "No valid phone number")
                         },
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -841,7 +884,7 @@ private fun CustomerDetailsModal(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         ClaySecondaryButton(
-                            text = "Policy PDF",
+                            text = s.policyPdf,
                             icon = Icons.Rounded.Download,
                             onClick = {
                                 if (resolvedPdfUrl.isNotBlank()) {
@@ -852,13 +895,13 @@ private fun CustomerDetailsModal(
                                         title = "Magic Lock Policy #$shortOrdId",
                                         authToken = authToken
                                     )
-                                    onToast("Downloading Policy PDF...")
-                                } else onToast("Policy PDF not yet available")
+                                    onToast(if (isHi) "पॉलिसी PDF डाउनलोड हो रहा है..." else "Downloading Policy PDF...")
+                                } else onToast(if (isHi) "पॉलिसी PDF अभी उपलब्ध नहीं है" else "Policy PDF not yet available")
                             },
                             modifier = Modifier.weight(1f)
                         )
                         ClaySecondaryButton(
-                            text = "Email PDF",
+                            text = s.emailPdf,
                             icon = Icons.Rounded.Email,
                             enabled = !isSendingEmailPdf,
                             onClick = { onEmailPdf(resolvedPdfUrl) },
@@ -866,7 +909,7 @@ private fun CustomerDetailsModal(
                         )
                     }
                     ClaySecondaryButton(
-                        text = "Renew Insurance",
+                        text = s.renewInsurance,
                         icon = Icons.Rounded.Shield,
                         contentColor = palette.accentPrimary,
                         onClick = onRenew,

@@ -41,6 +41,7 @@ import com.example.ui.components.ClayPrimaryButton
 import com.example.ui.components.ClayStatusPill
 import com.example.ui.components.FrostedModalDialog
 import com.example.ui.components.MagicLockLogoTile
+import com.example.ui.i18n.AppLocale
 import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.InstagramRose
 import com.example.ui.theme.RoyalNavy
@@ -62,6 +63,8 @@ fun SocialOnboardingGateDialog(
 ) {
     val context = LocalContext.current
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
+    val isHi = s.langCode == "hi"
 
     FrostedModalDialog(
         onDismissRequest = {},
@@ -79,7 +82,7 @@ fun SocialOnboardingGateDialog(
                     MagicLockLogoTile(size = 64.dp)
 
                     Text(
-                        text = "Welcome, ${userName.substringBefore(" ")}!",
+                        text = if (isHi) "स्वागत है, ${userName.substringBefore(" ")}!" else "Welcome, ${userName.substringBefore(" ")}!",
                         style = MaterialTheme.typography.headlineMedium,
                         color = palette.inkPrimary,
                         fontWeight = FontWeight.Bold,
@@ -87,7 +90,11 @@ fun SocialOnboardingGateDialog(
                     )
 
                     Text(
-                        text = "One-time first login setup: follow Magic Lock on Instagram and subscribe on YouTube to unlock your workspace.",
+                        text = if (isHi) {
+                            "प्रथम लॉगिन सेटअप (केवल एक बार): अपना वर्कस्पेस अनलॉक करने के लिए Magic Lock को Instagram पर फ़ॉलो और YouTube पर सब्सक्राइब करें।"
+                        } else {
+                            "One-time first login setup: follow Magic Lock on Instagram and subscribe on YouTube to unlock your workspace."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = palette.inkSecondary,
                         textAlign = TextAlign.Center
@@ -95,11 +102,12 @@ fun SocialOnboardingGateDialog(
 
                     SocialStepCard(
                         stepNumber = "1",
-                        title = "Follow Magic Lock on Instagram",
+                        title = if (isHi) "Instagram पर Magic Lock फ़ॉलो करें" else "Follow Magic Lock on Instagram",
                         subtitle = "@magiclockdc",
                         accentColor = InstagramRose,
                         completed = igDone,
-                        buttonLabel = "Follow Instagram",
+                        buttonLabel = s.followInstagram,
+                        doneLabel = s.doneLabel,
                         testTag = "social_gate_instagram_button",
                         onAction = {
                             PlatformUtils.openUrl(context, ApiConfig.COMPANY_INSTAGRAM)
@@ -109,11 +117,12 @@ fun SocialOnboardingGateDialog(
 
                     SocialStepCard(
                         stepNumber = "2",
-                        title = "Subscribe on YouTube",
+                        title = if (isHi) "YouTube पर सब्सक्राइब करें" else "Subscribe on YouTube",
                         subtitle = "@magiclockdc",
                         accentColor = YouTubeRed,
                         completed = ytDone,
-                        buttonLabel = "Subscribe YouTube",
+                        buttonLabel = s.subscribeYoutube,
+                        doneLabel = s.doneLabel,
                         testTag = "social_gate_youtube_button",
                         onAction = {
                             PlatformUtils.openUrl(context, ApiConfig.COMPANY_YOUTUBE)
@@ -134,7 +143,7 @@ fun SocialOnboardingGateDialog(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "Shown once on first login only",
+                            text = if (isHi) "केवल पहली बार लॉगिन पर दिखाया जाता है" else "Shown once on first login only",
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.inkSecondary
                         )
@@ -151,6 +160,7 @@ private fun SocialStepCard(
     accentColor: Color,
     completed: Boolean,
     buttonLabel: String,
+    doneLabel: String,
     testTag: String,
     onAction: () -> Unit
 ) {
@@ -180,7 +190,7 @@ private fun SocialStepCard(
                         if (completed) {
                             Icon(
                                 imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = "Completed",
+                                contentDescription = doneLabel,
                                 tint = Color.White,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -210,7 +220,7 @@ private fun SocialStepCard(
                 }
                 if (completed) {
                     ClayStatusPill(
-                        text = "Done",
+                        text = doneLabel,
                         backgroundColor = palette.successPillBg,
                         contentColor = palette.successPillFg
                     )

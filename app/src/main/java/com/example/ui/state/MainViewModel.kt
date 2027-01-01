@@ -6,7 +6,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.api.ApiClient
 import com.example.data.api.ApiConfig
+import com.example.data.api.B2bLeadItem
 import com.example.data.api.BroadcastItem
+import com.example.data.api.CreateDealerRequest
+import com.example.data.api.CreateDealerResponse
 import com.example.data.api.CreateOrderRequest
 import com.example.data.api.CreateOrderResponse
 import com.example.data.api.DownloadItem
@@ -16,9 +19,12 @@ import com.example.data.api.GuestWarrantyRequest
 import com.example.data.api.GuestWarrantyResponse
 import com.example.data.api.KnowledgeItem
 import com.example.data.api.LeadItem
+import com.example.data.api.LocationPingRecord
 import com.example.data.api.LocationPingRequest
 import com.example.data.api.OrderItem
 import com.example.data.api.ProductItem
+import com.example.data.api.RazorpayCreateOrderRequest
+import com.example.data.api.RazorpayVerifyPaymentRequest
 import com.example.data.api.RenewOrderResponse
 import com.example.data.api.UpdateProfileRequest
 import com.example.data.api.UserProfile
@@ -83,12 +89,16 @@ data class MainUiState(
     val products: List<ProductItem> = emptyList(),
     val orders: List<OrderItem> = emptyList(),
     val dealers: List<UserProfile> = emptyList(),
+    val dealerLocations: List<LocationPingRecord> = emptyList(),
     val broadcasts: List<BroadcastItem> = emptyList(),
     val downloads: List<DownloadItem> = emptyList(),
     val isLoadingDownloads: Boolean = false,
     val leads: List<LeadItem> = emptyList(),
+    val b2bLeads: List<B2bLeadItem> = emptyList(),
+    val isLoadingB2bLeads: Boolean = false,
     val scopeFilter: String = "ALL",
     val lastCreatedOrder: CreateOrderResponse? = null,
+    val razorpayState: RazorpayUiState = RazorpayUiState.Idle,
     val selectedAiLanguage: AiLanguageOption = SUPPORTED_AI_LANGUAGES.first(),
     val isAiThinking: Boolean = false,
     val chatMessages: List<ChatMessage> = listOf(
@@ -106,6 +116,24 @@ data class MainUiState(
     val isDistributorOrAdmin: Boolean
         get() = user?.role.equals("Distributor", true) || user?.role.equals("Admin", true)
     val unreadBroadcastCount: Int get() = broadcasts.count { !it.isRead }
+
+    /**
+     * Sub-dealers strictly excluding the logged-in Distributor/Admin themselves
+     * (prevents duplicate filter chips like showing distributor's own name beside "My Direct").
+     */
+    val subDealers: List<UserProfile>
+        get() {
+            val me = user
+            return dealers.filter { candidate ->
+                val sameId = me != null && candidate.id > 0 && candidate.id == me.id
+                val sameEmail = me != null && me.email.isNotBlank() && candidate.email.equals(me.email, ignoreCase = true)
+                val sameCode = me != null && me.userCode.isNotBlank() && candidate.userCode.equals(me.userCode, ignoreCase = true)
+                !sameId && !sameEmail && !sameCode
+            }
+        }
+
+    val hasAssignedB2bLeads: Boolean
+        get() = isTelecaller || b2bLeads.isNotEmpty()
 
     val scopedOrders: List<OrderItem>
         get() = when {
@@ -214,6 +242,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
+    private fun isHindi(): Boolean = _uiState.value.session.appLanguage.equals("hi", ignoreCase = true)
+    private fun tr(en: String, hi: String): String = if (isHindi()) hi else en
+
     private val apiClient = ApiClient(
         tokenProvider = { _uiState.value.session.token },
         onUnauthorized = {
@@ -227,10 +258,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         forcePasswordLogin = true,
                         orders = emptyList(),
                         dealers = emptyList(),
+                        dealerLocations = emptyList(),
                         broadcasts = emptyList(),
                         leads = emptyList(),
+                        b2bLeads = emptyList(),
                         downloads = emptyList(),
-                        toastMessage = "Session expired. Please sign in again."
+                        toastMessage = tr("Session expired. Please sign in again.", "सत्र समाप्त हो गया। कृपया पुनः साइन इन करें।")
                     )
                 }
             }
@@ -250,6 +283,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var initialBootstrapHandled = false
     private var unlockedThisLaunch = false
+    private var pendingRazorpayContext: RazorpayPendingContext? = null
+    private var razorpayLaunchCounter: Long = 0L
 
     init {
         viewModelScope.launch {
@@ -262,11 +297,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val hasLockReady = (nowAuth || stored.hasQuickAuthCredentials) && stored.hasAppLockConfigured
                 val shouldLockOnOpen = isFirstEmission && hasLockReady && !unlockedThisLaunch
 
+                val welcomeMsg = if (stored.appLanguage.equals("hi", ignoreCase = true)) {
+                    "नमस्ते! मैं Ask Suraksha!!! हूँ, आपकी मैजिक लॉक AI सहायक। उत्पाद, वारंटी, न्यू इंडिया एश्योरेंस पॉलिसी या ऑर्डर से जुड़ा कोई भी सवाल बोलकर या लिखकर पूछें।"
+                } else {
+                    "Namaste! I am Ask Suraksha!!!, your Magic Lock AI Assistant. Tap the mic to speak or type your question about products, warranty, New India Assurance policies, or orders in English, Hindi, Marathi, Gujarati, Tamil, or Hinglish."
+                }
+
                 _uiState.update {
                     it.copy(
                         session = stored,
                         isBootstrapped = true,
-                        isAppLocked = if (shouldLockOnOpen) true else it.isAppLocked
+                        isAppLocked = if (shouldLockOnOpen) true else it.isAppLocked,
+                        chatMessages = it.chatMessages.map { m ->
+                            if (m.id == "welcome") m.copy(text = welcomeMsg) else m
+                        }
                     )
                 }
 
@@ -313,10 +357,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setAppLanguage(langCode: String) {
         val safe = if (langCode == "hi") "hi" else "en"
         val matchingAi = SUPPORTED_AI_LANGUAGES.firstOrNull { it.code == safe }
+        val welcomeText = if (safe == "hi") {
+            "नमस्ते! मैं Ask Suraksha!!! हूँ, आपकी मैजिक लॉक AI सहायक। उत्पाद, वारंटी, न्यू इंडिया एश्योरेंस पॉलिसी या ऑर्डर से जुड़ा कोई भी सवाल बोलकर या लिखकर पूछें।"
+        } else {
+            "Namaste! I am Ask Suraksha!!!, your Magic Lock AI Assistant. Tap the mic to speak or type your question about products, warranty, New India Assurance policies, or orders in English, Hindi, Marathi, Gujarati, Tamil, or Hinglish."
+        }
         _uiState.update { state ->
             state.copy(
                 session = state.session.copy(appLanguage = safe),
-                selectedAiLanguage = matchingAi ?: state.selectedAiLanguage
+                selectedAiLanguage = matchingAi ?: state.selectedAiLanguage,
+                chatMessages = state.chatMessages.map { msg ->
+                    if (msg.id == "welcome") msg.copy(text = welcomeText) else msg
+                }
             )
         }
         viewModelScope.launch {
@@ -328,26 +380,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             sessionStore.setBiometricEnabled(enabled)
             _uiState.update {
-                it.copy(toastMessage = if (enabled) "Biometric unlock enabled" else "Biometric unlock disabled")
+                it.copy(
+                    toastMessage = if (enabled) {
+                        tr("Biometric unlock enabled", "बायोमेट्रिक अनलॉक चालू हो गया")
+                    } else {
+                        tr("Biometric unlock disabled", "बायोमेट्रिक अनलॉक बंद हो गया")
+                    }
+                )
             }
         }
     }
 
     fun enablePasscode(pin: String) {
         if (pin.length != 4 || !pin.all { it.isDigit() }) {
-            _uiState.update { it.copy(toastMessage = "Passcode must be exactly 4 digits") }
+            _uiState.update { it.copy(toastMessage = tr("Passcode must be exactly 4 digits", "पासकोड ठीक 4 अंकों का होना चाहिए")) }
             return
         }
         viewModelScope.launch {
             sessionStore.enablePasscode(pin)
-            _uiState.update { it.copy(toastMessage = "4-digit passcode lock enabled") }
+            _uiState.update { it.copy(toastMessage = tr("4-digit passcode lock enabled", "4-अंकों का पासकोड लॉक चालू हो गया")) }
         }
     }
 
     fun disablePasscode() {
         viewModelScope.launch {
             sessionStore.disablePasscode()
-            _uiState.update { it.copy(toastMessage = "4-digit passcode lock disabled") }
+            _uiState.update { it.copy(toastMessage = tr("4-digit passcode lock disabled", "4-अंकों का पासकोड लॉक बंद हो गया")) }
         }
     }
 
@@ -360,12 +418,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     isAppLocked = true,
                     forcePasswordLogin = false,
                     authError = null,
-                    toastMessage = "App locked"
+                    toastMessage = tr("App locked", "ऐप लॉक हो गया")
                 )
             }
         } else {
             _uiState.update {
-                it.copy(toastMessage = "Enable Biometric Unlock or 4-Digit Passcode first to lock the app.")
+                it.copy(
+                    toastMessage = tr(
+                        "Enable Biometric Unlock or 4-Digit Passcode first to lock the app.",
+                        "ऐप लॉक करने से पहले बायोमेट्रिक अनलॉक या 4-अंकों का पासकोड चालू करें।"
+                    )
+                )
             }
         }
     }
@@ -425,13 +488,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         refreshAllData()
                     } else {
                         _uiState.update {
-                            it.copy(toastMessage = "Passcode verified. Sign in with Email & Password once to start a new session.")
+                            it.copy(
+                                toastMessage = tr(
+                                    "Passcode verified. Sign in with Email & Password once to start a new session.",
+                                    "पासकोड सत्यापित हुआ। नया सत्र शुरू करने के लिए एक बार ईमेल और पासवर्ड से साइन इन करें।"
+                                )
+                            )
                         }
                     }
                 }
             } else {
                 _uiState.update {
-                    it.copy(toastMessage = "Passcode verified. Sign in with Email & Password once to start a new session.")
+                    it.copy(
+                        toastMessage = tr(
+                            "Passcode verified. Sign in with Email & Password once to start a new session.",
+                            "पासकोड सत्यापित हुआ। नया सत्र शुरू करने के लिए एक बार ईमेल और पासवर्ड से साइन इन करें।"
+                        )
+                    )
                 }
             }
         }
@@ -473,13 +546,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     refreshAllData()
                 } else {
                     _uiState.update {
-                        it.copy(toastMessage = "Biometrics verified. Sign in with Email & Password once to start a new session.")
+                        it.copy(
+                            toastMessage = tr(
+                                "Biometrics verified. Sign in with Email & Password once to start a new session.",
+                                "बायोमेट्रिक सत्यापित हुआ। नया सत्र शुरू करने के लिए एक बार ईमेल और पासवर्ड से साइन इन करें।"
+                            )
+                        )
                     }
                 }
             }
         } else {
             _uiState.update {
-                it.copy(toastMessage = "Biometrics verified. Sign in with Email & Password once to start a new session.")
+                it.copy(
+                    toastMessage = tr(
+                        "Biometrics verified. Sign in with Email & Password once to start a new session.",
+                        "बायोमेट्रिक सत्यापित हुआ। नया सत्र शुरू करने के लिए एक बार ईमेल और पासवर्ड से साइन इन करें।"
+                    )
+                )
             }
         }
     }
@@ -491,7 +574,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 sessionStore.setDealerWidgets(widgets)
             }
-            _uiState.update { it.copy(toastMessage = "Dashboard layout saved (${widgets.size} widgets)") }
+            _uiState.update {
+                it.copy(
+                    toastMessage = tr(
+                        "Dashboard layout saved (${widgets.size} widgets)",
+                        "डैशबोर्ड लेआउट सहेजा गया (${widgets.size} विजेट)"
+                    )
+                )
+            }
         }
     }
 
@@ -511,7 +601,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun login(email: String, password: String) {
         val cleanEmail = email.trim()
         if (cleanEmail.isBlank() || !cleanEmail.contains("@") || password.isBlank()) {
-            _uiState.update { it.copy(authError = "Please enter a valid registered email and password.") }
+            _uiState.update {
+                it.copy(
+                    authError = tr(
+                        "Please enter a valid registered email and password.",
+                        "कृपया मान्य पंजीकृत ईमेल और पासवर्ड दर्ज करें।"
+                    )
+                )
+            }
             return
         }
         viewModelScope.launch {
@@ -530,7 +627,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         igStepDone = igDone,
                         ytStepDone = ytDone,
                         showSocialGate = !gateDone && !(igDone && ytDone),
-                        toastMessage = "Welcome, ${user.fullName.substringBefore(" ")}"
+                        toastMessage = tr(
+                            "Welcome, ${user.fullName.substringBefore(" ")}",
+                            "स्वागत है, ${user.fullName.substringBefore(" ")}"
+                        )
                     )
                 }
                 refreshAllData()
@@ -539,7 +639,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        authError = err.message ?: "Sign in failed. Please check credentials or server connection."
+                        authError = err.message ?: tr(
+                            "Sign in failed. Please check credentials or server connection.",
+                            "साइन इन विफल रहा। कृपया लॉगिन विवरण या सर्वर कनेक्शन जांचें।"
+                        )
                     )
                 }
             }
@@ -549,7 +652,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun forgotPassword(email: String, onResult: (success: Boolean, message: String) -> Unit) {
         val cleanEmail = email.trim()
         if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
-            onResult(false, "Please enter a valid registered email address.")
+            onResult(
+                false,
+                tr("Please enter a valid registered email address.", "कृपया मान्य पंजीकृत ईमेल पता दर्ज करें।")
+            )
             return
         }
         viewModelScope.launch {
@@ -558,7 +664,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(toastMessage = msg) }
                 onResult(true, msg)
             }.onFailure { err ->
-                val msg = err.message ?: "Unable to send OTP request."
+                val msg = err.message ?: tr("Unable to send OTP request.", "OTP अनुरोध नहीं भेजा जा सका।")
                 onResult(false, msg)
             }
         }
@@ -574,19 +680,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val cleanEmail = email.trim()
         val cleanOtp = otp.trim()
         if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
-            onResult(false, "Please enter a valid registered email address.")
+            onResult(false, tr("Please enter a valid registered email address.", "कृपया मान्य पंजीकृत ईमेल पता दर्ज करें।"))
             return
         }
         if (cleanOtp.length != 6 || !cleanOtp.all { it.isDigit() }) {
-            onResult(false, "Please enter the 6-digit OTP sent to your email.")
+            onResult(false, tr("Please enter the 6-digit OTP sent to your email.", "कृपया अपने ईमेल पर भेजा गया 6-अंकों का OTP दर्ज करें।"))
             return
         }
         if (newPassword.length < 6) {
-            onResult(false, "New password must be at least 6 characters.")
+            onResult(false, tr("New password must be at least 6 characters.", "नया पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।"))
             return
         }
         if (newPassword != confirmPassword) {
-            onResult(false, "New password and Confirm password do not match.")
+            onResult(false, tr("New password and Confirm password do not match.", "नया पासवर्ड और पुष्टि पासवर्ड मेल नहीं खाते।"))
             return
         }
         viewModelScope.launch {
@@ -595,7 +701,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(toastMessage = msg, authError = null) }
                 onResult(true, msg)
             }.onFailure { err ->
-                val msg = err.message ?: "Unable to reset password."
+                val msg = err.message ?: tr("Unable to reset password.", "पासवर्ड रीसेट नहीं हो सका।")
                 onResult(false, msg)
             }
         }
@@ -609,7 +715,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 igStepDone = true,
                 showSocialGate = !(true && ytDone),
-                toastMessage = if (ytDone) "Welcome to Magic Lock!" else null
+                toastMessage = if (ytDone) tr("Welcome to Magic Lock!", "मैजिक लॉक में आपका स्वागत है!") else null
             )
         }
     }
@@ -622,7 +728,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 ytStepDone = true,
                 showSocialGate = !(igDone && true),
-                toastMessage = if (igDone) "Welcome to Magic Lock!" else null
+                toastMessage = if (igDone) tr("Welcome to Magic Lock!", "मैजिक लॉक में आपका स्वागत है!") else null
             )
         }
     }
@@ -633,13 +739,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(isRefreshing = true, dataError = null) }
 
             if (_uiState.value.isTelecaller) {
-                val leadsRes = repository.getLeads()
+                val b2bLeadsRes = repository.getMyB2bLeads()
                 val broadcastsRes = repository.getBroadcasts()
                 _uiState.update { state ->
+                    val freshB2b = b2bLeadsRes.getOrDefault(state.b2bLeads)
+                    val freshCrm = if (b2bLeadsRes.isSuccess) {
+                        freshB2b.map { it.toCrmLeadItem() }
+                    } else {
+                        state.leads
+                    }
                     state.copy(
                         isRefreshing = false,
-                        dataError = leadsRes.exceptionOrNull()?.message,
-                        leads = leadsRes.getOrDefault(state.leads),
+                        dataError = b2bLeadsRes.exceptionOrNull()?.message,
+                        leads = freshCrm,
+                        b2bLeads = freshB2b,
                         broadcasts = broadcastsRes.getOrDefault(state.broadcasts)
                     )
                 }
@@ -651,6 +764,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     Result.success(emptyList())
                 }
+                val locationsRes = if (_uiState.value.isDistributorOrAdmin) {
+                    repository.getLocations()
+                } else {
+                    Result.success(emptyList())
+                }
+                val b2bLeadsRes = repository.getMyB2bLeads()
                 val broadcastsRes = repository.getBroadcasts()
                 val firstError = listOfNotNull(
                     ordersRes.exceptionOrNull()?.message,
@@ -663,6 +782,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         products = productsRes.getOrDefault(state.products),
                         orders = ordersRes.getOrDefault(state.orders),
                         dealers = dealersRes.getOrDefault(state.dealers),
+                        dealerLocations = locationsRes.getOrDefault(state.dealerLocations),
+                        b2bLeads = b2bLeadsRes.getOrDefault(state.b2bLeads),
                         broadcasts = broadcastsRes.getOrDefault(state.broadcasts)
                     )
                 }
@@ -674,11 +795,130 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun refreshB2bLeads() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingB2bLeads = true, dataError = null) }
+            val res = repository.getMyB2bLeads()
+            res.onSuccess { list ->
+                _uiState.update {
+                    it.copy(
+                        isLoadingB2bLeads = false,
+                        b2bLeads = list,
+                        leads = list.map { item -> item.toCrmLeadItem() }
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isLoadingB2bLeads = false,
+                        dataError = err.message ?: tr("Unable to load assigned leads", "असाइन लीड्स लोड नहीं हो सकीं"),
+                        toastMessage = err.message ?: tr("Unable to load assigned leads", "असाइन लीड्स लोड नहीं हो सकीं")
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateB2bLeadStatus(
+        leadId: Int,
+        status: String,
+        dealAmount: Double,
+        notes: String,
+        onDone: () -> Unit
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            val res = repository.updateB2bLeadStatus(leadId, status, dealAmount, notes.trim())
+            res.onSuccess { updated ->
+                _uiState.update { state ->
+                    val nextList = if (updated != null) {
+                        state.b2bLeads.map { if (it.id == leadId) updated else it }
+                    } else {
+                        state.b2bLeads.map { item ->
+                            if (item.id == leadId) {
+                                item.copy(
+                                    status = status,
+                                    dealAmount = dealAmount,
+                                    amount = dealAmount,
+                                    notes = notes.trim()
+                                )
+                            } else item
+                        }
+                    }
+                    state.copy(
+                        isLoading = false,
+                        b2bLeads = nextList,
+                        leads = nextList.map { it.toCrmLeadItem() },
+                        toastMessage = tr("Lead status updated", "लीड स्टेटस अपडेट हो गया")
+                    )
+                }
+                onDone()
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        toastMessage = err.message ?: tr("Could not update lead", "लीड अपडेट नहीं हो सकी")
+                    )
+                }
+            }
+        }
+    }
+
+    fun createDealer(
+        fullName: String,
+        aadhaarNumber: String,
+        email: String,
+        phone: String,
+        pincode: String,
+        district: String,
+        state: String,
+        onDone: (CreateDealerResponse) -> Unit
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            val res = repository.createDealer(
+                CreateDealerRequest(
+                    fullName = fullName.trim(),
+                    aadhaar = aadhaarNumber.trim(),
+                    email = email.trim(),
+                    phone = phone.trim(),
+                    pinCode = pincode.trim(),
+                    pincode = pincode.trim(),
+                    district = district.trim(),
+                    city = district.trim(),
+                    state = state.trim()
+                )
+            )
+            res.onSuccess { created ->
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        toastMessage = created.message.orEmpty().ifBlank {
+                            tr(
+                                "Dealer added & welcome email sent to ${email.trim()}",
+                                "डीलर जुड़ गया और ${email.trim()} पर वेलकम ईमेल भेजा गया"
+                            )
+                        }
+                    )
+                }
+                refreshAllData(syncGps = false)
+                onDone(created)
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        toastMessage = err.message ?: tr("Unable to add dealer. Please verify details.", "डीलर नहीं जोड़ा जा सका। कृपया विवरण जांचें।")
+                    )
+                }
+            }
+        }
+    }
+
     fun refreshProductsOnly() {
         viewModelScope.launch {
             repository.getProducts()
                 .onSuccess { list -> _uiState.update { it.copy(products = list) } }
-                .onFailure { err -> _uiState.update { it.copy(toastMessage = err.message ?: "Unable to load products") } }
+                .onFailure { err -> _uiState.update { it.copy(toastMessage = err.message ?: tr("Unable to load products", "उत्पाद लोड नहीं हो सके")) } }
         }
     }
 
@@ -692,7 +932,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         isLoadingDownloads = false,
-                        toastMessage = err.message ?: "Unable to load downloads"
+                        toastMessage = err.message ?: tr("Unable to load downloads", "डाउनलोड्स लोड नहीं हो सके")
                     )
                 }
             }
@@ -761,7 +1001,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         isLoading = false,
                         orderSubmitError = null,
                         lastCreatedOrder = created,
-                        toastMessage = "Order #$shortOrd punched · PDF emailed to ${customerEmail.trim()}"
+                        toastMessage = tr(
+                            "Order #$shortOrd punched · PDF emailed to ${customerEmail.trim()}",
+                            "ऑर्डर #$shortOrd पंच हो गया · ${customerEmail.trim()} पर PDF भेजी गई"
+                        )
                     )
                 }
                 // Fire automated email PDF delivery endpoint in background
@@ -782,7 +1025,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 refreshAllData(syncGps = false)
                 onComplete(created)
             }.onFailure { err ->
-                val msg = err.message ?: "Order submission failed. Please verify connection and retry."
+                val msg = err.message ?: tr(
+                    "Order submission failed. Please verify connection and retry.",
+                    "ऑर्डर सबमिट नहीं हो सका। कृपया कनेक्शन जांचें और पुनः प्रयास करें।"
+                )
                 _uiState.update {
                     it.copy(
                         isLoading = false,
@@ -903,7 +1149,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }.onFailure { err ->
                     if (failureMessage == null) {
-                        failureMessage = err.message ?: "Failed to punch ${product.name}."
+                        failureMessage = err.message ?: tr(
+                            "Failed to punch ${product.name}.",
+                            "${product.name} पंच करने में विफल।"
+                        )
                     }
                 }
             }
@@ -911,19 +1160,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (createdList.isNotEmpty()) {
                 val primary = createdList.first()
                 val shortOrd = PlatformUtils.shortNumericOrderId(primary.orderNumber, primary.orderId)
-                val partialNote = if (failureMessage != null) " (${createdList.size}/${items.size} punched)" else " (${createdList.size} items)"
+                val partialNote = if (failureMessage != null) {
+                    tr(" (${createdList.size}/${items.size} punched)", " (${createdList.size}/${items.size} पंच)")
+                } else {
+                    tr(" (${createdList.size} items)", " (${createdList.size} आइटम)")
+                }
                 _uiState.update {
                     it.copy(
                         isLoading = false,
                         orderSubmitError = failureMessage,
                         lastCreatedOrder = primary,
-                        toastMessage = "Order #$shortOrd punched$partialNote · PDF emailed to ${customerEmail.trim()}"
+                        toastMessage = tr(
+                            "Order #$shortOrd punched$partialNote · PDF emailed to ${customerEmail.trim()}",
+                            "ऑर्डर #$shortOrd पंच हो गया$partialNote · ${customerEmail.trim()} पर PDF भेजी गई"
+                        )
                     )
                 }
                 refreshAllData(syncGps = false)
                 onComplete(primary)
             } else {
-                val msg = failureMessage ?: "Order submission failed. Please verify connection and retry."
+                val msg = failureMessage ?: tr(
+                    "Order submission failed. Please verify connection and retry.",
+                    "ऑर्डर सबमिट नहीं हो सका। कृपया कनेक्शन जांचें और पुनः प्रयास करें।"
+                )
                 _uiState.update {
                     it.copy(
                         isLoading = false,
@@ -950,7 +1209,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        toastMessage = "Policy renewed · PDF emailed to ${customerEmail.trim()}"
+                        toastMessage = tr(
+                            "Policy renewed · PDF emailed to ${customerEmail.trim()}",
+                            "पॉलिसी नवीनीकृत हो गई · ${customerEmail.trim()} पर PDF भेजी गई"
+                        )
                     )
                 }
                 if (PlatformUtils.isValidEmail(customerEmail)) {
@@ -970,7 +1232,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 onSuccess(renewed)
             }.onFailure { err ->
                 _uiState.update {
-                    it.copy(isLoading = false, toastMessage = err.message ?: "Renewal failed")
+                    it.copy(isLoading = false, toastMessage = err.message ?: tr("Renewal failed", "नवीनीकरण विफल रहा"))
                 }
             }
         }
@@ -987,7 +1249,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         val cleanEmail = customerEmail.trim()
         if (!PlatformUtils.isValidEmail(cleanEmail)) {
-            _uiState.update { it.copy(toastMessage = "Valid customer email is required to send PDF.") }
+            _uiState.update {
+                it.copy(
+                    toastMessage = tr(
+                        "Valid customer email is required to send PDF.",
+                        "PDF भेजने के लिए मान्य ग्राहक ईमेल आवश्यक है।"
+                    )
+                )
+            }
             return
         }
         viewModelScope.launch {
@@ -1005,7 +1274,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(isSendingEmailPdf = false, toastMessage = msg) }
             }.onFailure { err ->
                 _uiState.update {
-                    it.copy(isSendingEmailPdf = false, toastMessage = err.message ?: "Could not email PDF")
+                    it.copy(isSendingEmailPdf = false, toastMessage = err.message ?: tr("Could not email PDF", "PDF ईमेल नहीं हो सकी"))
                 }
             }
         }
@@ -1022,13 +1291,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        toastMessage = "Warranty registered: ${created.warrantyCode.ifBlank { "Confirmed" }}"
+                        toastMessage = tr(
+                            "Warranty registered: ${created.warrantyCode.ifBlank { "Confirmed" }}",
+                            "वारंटी पंजीकृत: ${created.warrantyCode.ifBlank { "पुष्ट" }}"
+                        )
                     )
                 }
                 onSuccess(created)
             }.onFailure { err ->
                 _uiState.update {
-                    it.copy(isLoading = false, toastMessage = err.message ?: "Warranty registration failed")
+                    it.copy(
+                        isLoading = false,
+                        toastMessage = err.message ?: tr("Warranty registration failed", "वारंटी पंजीकरण विफल रहा")
+                    )
                 }
             }
         }
@@ -1045,71 +1320,511 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        toastMessage = "Insurance renewed: ${renewed.policyNumber}"
+                        toastMessage = tr(
+                            "Insurance renewed: ${renewed.policyNumber}",
+                            "बीमा नवीनीकृत: ${renewed.policyNumber}"
+                        )
                     )
                 }
                 onSuccess(renewed)
             }.onFailure { err ->
                 _uiState.update {
-                    it.copy(isLoading = false, toastMessage = err.message ?: "Insurance renewal failed")
+                    it.copy(
+                        isLoading = false,
+                        toastMessage = err.message ?: tr("Insurance renewal failed", "बीमा नवीनीकरण विफल रहा")
+                    )
                 }
             }
         }
     }
 
-    // Telecaller Meta Ads CRM (/leads.php)
+    // -------------------------------------------------------------------------
+    // Razorpay Insurance Renewal Checkout & Server-Side Verification (/razorpay.php)
+    // -------------------------------------------------------------------------
+
+    fun startDealerInsuranceRenewalPayment(
+        order: OrderItem,
+        customerEmail: String
+    ) {
+        val cleanEmail = customerEmail.trim()
+        if (!PlatformUtils.isValidEmail(cleanEmail)) {
+            _uiState.update {
+                it.copy(
+                    razorpayState = RazorpayUiState.Error(
+                        origin = RazorpayFlowOrigin.DEALER,
+                        message = tr(
+                            "Please enter a valid customer email address before continuing to payment.",
+                            "भुगतान जारी रखने से पहले कृपया मान्य ग्राहक ईमेल पता दर्ज करें।"
+                        ),
+                        canRetry = false
+                    )
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isLoading = true,
+                    razorpayState = RazorpayUiState.CreatingOrder(RazorpayFlowOrigin.DEALER)
+                )
+            }
+
+            // 1. Save pending renewal record on the backend (fixed ₹149, Razorpay)
+            val savedRenewal = repository.renewOrder(
+                orderId = order.id,
+                gatewayName = "Razorpay",
+                gatewayTxnId = "PENDING",
+                premiumAmount = FIXED_INSURANCE_RENEWAL_AMOUNT_INR.toDouble(),
+                customerEmail = cleanEmail
+            ).getOrNull()
+
+            val customerPhone = order.customerPhone.ifBlank { _uiState.value.user?.phone.orEmpty() }
+            val resolvedPolicy = savedRenewal?.policyNumber?.takeIf { it.isNotBlank() } ?: order.policyNumber
+            val resolvedRenewalId = savedRenewal?.renewalId?.takeIf { it.isNotBlank() } ?: "ORD-${order.id}"
+
+            val baseContext = RazorpayPendingContext(
+                origin = RazorpayFlowOrigin.DEALER,
+                orderId = savedRenewal?.orderId ?: order.id,
+                renewalId = resolvedRenewalId,
+                policyNumber = resolvedPolicy,
+                endDate = savedRenewal?.endDate.orEmpty(),
+                pdfUrl = savedRenewal?.pdfUrl?.takeIf { it.isNotBlank() } ?: order.pdfUrl,
+                pdfToken = savedRenewal?.pdfToken?.takeIf { it.isNotBlank() } ?: order.pdfToken,
+                customerName = order.customerName.ifBlank { _uiState.value.user?.fullName.orEmpty() },
+                customerEmail = cleanEmail,
+                customerPhone = customerPhone
+            )
+            pendingRazorpayContext = baseContext
+
+            // 2. Create Razorpay order on backend (fixed ₹149 / 14900 paise)
+            createAndLaunchRazorpayOrder(baseContext)
+        }
+    }
+
+    fun startGuestInsuranceRenewalPayment(request: GuestRenewInsuranceRequest) {
+        val cleanEmail = request.customerEmail.trim()
+        if (!PlatformUtils.isValidEmail(cleanEmail)) {
+            _uiState.update {
+                it.copy(
+                    razorpayState = RazorpayUiState.Error(
+                        origin = RazorpayFlowOrigin.GUEST,
+                        message = tr(
+                            "Please enter a valid email address before continuing to payment.",
+                            "भुगतान जारी रखने से पहले कृपया मान्य ईमेल पता दर्ज करें।"
+                        ),
+                        canRetry = false
+                    )
+                )
+            }
+            return
+        }
+
+        val enforcedRequest = request.copy(
+            customerEmail = cleanEmail,
+            paymentMode = "Razorpay",
+            paymentRef = "PENDING",
+            premiumAmount = FIXED_INSURANCE_RENEWAL_AMOUNT_INR.toDouble()
+        )
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isLoading = true,
+                    razorpayState = RazorpayUiState.CreatingOrder(RazorpayFlowOrigin.GUEST)
+                )
+            }
+
+            // 1. Save pending guest renewal record on the backend (fixed ₹149, Razorpay)
+            val savedGuest = repository.renewGuestInsurance(enforcedRequest).getOrNull()
+
+            val resolvedPolicy = savedGuest?.policyNumber?.takeIf { it.isNotBlank() }
+                ?: enforcedRequest.existingPolicyOrOrder.trim()
+            val resolvedRenewalId = savedGuest?.renewalId?.takeIf { it.isNotBlank() }
+                ?: enforcedRequest.existingPolicyOrOrder.trim()
+
+            val baseContext = RazorpayPendingContext(
+                origin = RazorpayFlowOrigin.GUEST,
+                orderId = savedGuest?.orderId,
+                renewalId = resolvedRenewalId,
+                policyNumber = resolvedPolicy,
+                endDate = savedGuest?.endDate.orEmpty(),
+                pdfUrl = savedGuest?.pdfUrl.orEmpty(),
+                pdfToken = savedGuest?.pdfToken.orEmpty(),
+                customerName = enforcedRequest.customerName.trim(),
+                customerEmail = cleanEmail,
+                customerPhone = enforcedRequest.customerPhone.filter { it.isDigit() }
+            )
+            pendingRazorpayContext = baseContext
+
+            // 2. Create Razorpay order on backend (fixed ₹149 / 14900 paise)
+            createAndLaunchRazorpayOrder(baseContext)
+        }
+    }
+
+    fun retryRazorpayPayment() {
+        val ctx = pendingRazorpayContext ?: run {
+            _uiState.update { it.copy(razorpayState = RazorpayUiState.Idle) }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isLoading = true,
+                    razorpayState = RazorpayUiState.CreatingOrder(ctx.origin)
+                )
+            }
+            createAndLaunchRazorpayOrder(ctx)
+        }
+    }
+
+    private suspend fun createAndLaunchRazorpayOrder(ctx: RazorpayPendingContext) {
+        val createReq = RazorpayCreateOrderRequest(
+            amount = FIXED_INSURANCE_RENEWAL_AMOUNT_INR,
+            amountPaise = FIXED_INSURANCE_RENEWAL_AMOUNT_PAISE,
+            currency = "INR",
+            orderId = ctx.orderId,
+            renewalId = ctx.renewalId,
+            purpose = "insurance_renewal",
+            customerName = ctx.customerName,
+            customerEmail = ctx.customerEmail,
+            customerPhone = ctx.customerPhone,
+            policyNumber = ctx.policyNumber,
+            source = if (ctx.origin == RazorpayFlowOrigin.GUEST) "guest" else "dealer"
+        )
+        val res = repository.createRazorpayOrder(createReq)
+        res.onSuccess { orderRes ->
+            val updatedContext = ctx.copy(
+                razorpayOrderId = orderRes.effectiveRazorpayOrderId,
+                renewalId = orderRes.effectiveRenewalId ?: ctx.renewalId
+            )
+            pendingRazorpayContext = updatedContext
+            razorpayLaunchCounter += 1L
+            val payload = RazorpayCheckoutPayload(
+                launchId = razorpayLaunchCounter,
+                keyId = orderRes.effectiveKeyId,
+                razorpayOrderId = orderRes.effectiveRazorpayOrderId,
+                amountPaise = orderRes.effectiveAmountPaise,
+                currency = orderRes.effectiveCurrency,
+                customerName = updatedContext.customerName,
+                customerEmail = updatedContext.customerEmail,
+                customerPhone = updatedContext.customerPhone,
+                description = tr(
+                    "Magic Lock Insurance Renewal (₹149)",
+                    "मैजिक लॉक बीमा नवीनीकरण (₹149)"
+                )
+            )
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    razorpayState = RazorpayUiState.ReadyToLaunch(payload)
+                )
+            }
+        }.onFailure { err ->
+            val exactMessage = err.message?.takeIf { it.isNotBlank() }
+                ?: err::class.java.simpleName
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    razorpayState = RazorpayUiState.Error(
+                        origin = ctx.origin,
+                        message = exactMessage,
+                        canRetry = true,
+                        statusBadge = "PENDING"
+                    )
+                )
+            }
+        }
+    }
+
+    fun markRazorpayCheckoutLaunched() {
+        _uiState.update { state ->
+            val current = state.razorpayState
+            if (current is RazorpayUiState.ReadyToLaunch) {
+                val origin = pendingRazorpayContext?.origin ?: RazorpayFlowOrigin.DEALER
+                state.copy(razorpayState = RazorpayUiState.AwaitingCheckout(origin))
+            } else {
+                state
+            }
+        }
+    }
+
+    fun onRazorpayLaunchError(message: String) {
+        val origin = pendingRazorpayContext?.origin ?: RazorpayFlowOrigin.DEALER
+        _uiState.update {
+            it.copy(
+                isLoading = false,
+                razorpayState = RazorpayUiState.Error(
+                    origin = origin,
+                    message = message.ifBlank {
+                        tr("Could not open payment screen. Please retry.", "भुगतान स्क्रीन नहीं खुल सकी। कृपया पुनः प्रयास करें।")
+                    },
+                    canRetry = pendingRazorpayContext != null,
+                    statusBadge = "FAILED"
+                )
+            )
+        }
+    }
+
+    fun onRazorpayPaymentSuccess(
+        paymentId: String?,
+        paymentOrderId: String?,
+        signature: String?
+    ) {
+        val ctx = pendingRazorpayContext
+        val origin = ctx?.origin ?: RazorpayFlowOrigin.DEALER
+        val cleanPaymentId = paymentId?.trim().orEmpty()
+        val cleanOrderId = paymentOrderId?.trim()?.ifEmpty { ctx?.razorpayOrderId.orEmpty() }
+            ?: ctx?.razorpayOrderId.orEmpty()
+        val cleanSignature = signature?.trim().orEmpty()
+
+        if (cleanPaymentId.isBlank() || cleanOrderId.isBlank() || cleanSignature.isBlank()) {
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    razorpayState = RazorpayUiState.Error(
+                        origin = origin,
+                        message = tr(
+                            "Payment confirmation details were incomplete. Please retry or contact support.",
+                            "भुगतान सत्यापन विवरण अधूरे हैं। कृपया पुनः प्रयास करें या सहायता से संपर्क करें।"
+                        ),
+                        canRetry = ctx != null,
+                        statusBadge = "PENDING"
+                    )
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isLoading = true,
+                    razorpayState = RazorpayUiState.Verifying(origin = origin, paymentId = cleanPaymentId)
+                )
+            }
+
+            val verifyRes = repository.verifyRazorpayPayment(
+                RazorpayVerifyPaymentRequest(
+                    orderId = ctx?.orderId,
+                    renewalId = ctx?.renewalId,
+                    razorpayOrderId = cleanOrderId,
+                    razorpayPaymentId = cleanPaymentId,
+                    razorpaySignature = cleanSignature,
+                    customerEmail = ctx?.customerEmail?.takeIf { it.isNotBlank() },
+                    purpose = "insurance_renewal"
+                )
+            )
+
+            verifyRes.onSuccess { verified ->
+                val resolvedPaymentId = verified.effectivePaymentId.ifBlank { cleanPaymentId }
+                val resolvedPolicy = verified.effectivePolicyNumber.ifBlank { ctx?.policyNumber.orEmpty() }
+                val resolvedEndDate = verified.effectiveEndDate.ifBlank { ctx?.endDate.orEmpty() }
+                val resolvedPdfUrl = verified.effectivePdfUrl.ifBlank { ctx?.pdfUrl.orEmpty() }
+                val resolvedPdfToken = verified.effectivePdfToken.ifBlank { ctx?.pdfToken.orEmpty() }
+
+                val receipt = RazorpayVerifiedReceipt(
+                    origin = origin,
+                    orderId = ctx?.orderId,
+                    renewalId = ctx?.renewalId,
+                    razorpayPaymentId = resolvedPaymentId,
+                    paymentStatus = "PAID",
+                    amountInr = FIXED_INSURANCE_RENEWAL_AMOUNT_INR,
+                    policyNumber = resolvedPolicy,
+                    endDate = resolvedEndDate,
+                    customerName = ctx?.customerName.orEmpty(),
+                    customerEmail = ctx?.customerEmail.orEmpty(),
+                    pdfUrl = resolvedPdfUrl,
+                    pdfToken = resolvedPdfToken
+                )
+
+                // Immediately reflect PAID status + Razorpay Payment ID on matching order card
+                val targetOrderId = ctx?.orderId
+                _uiState.update { state ->
+                    val updatedOrders = if (targetOrderId != null && targetOrderId > 0) {
+                        state.orders.map { ord ->
+                            if (ord.id == targetOrderId) {
+                                ord.copy(
+                                    paymentStatus = "Paid",
+                                    paymentMode = "Razorpay",
+                                    insuranceType = "Renewed",
+                                    razorpayPaymentId = resolvedPaymentId,
+                                    paymentRef = resolvedPaymentId,
+                                    policyNumber = resolvedPolicy.ifBlank { ord.policyNumber },
+                                    endDate = resolvedEndDate.ifBlank { ord.endDate },
+                                    pdfUrl = resolvedPdfUrl.ifBlank { ord.pdfUrl },
+                                    pdfToken = resolvedPdfToken.ifBlank { ord.pdfToken }
+                                )
+                            } else {
+                                ord
+                            }
+                        }
+                    } else {
+                        state.orders
+                    }
+                    state.copy(
+                        isLoading = false,
+                        orders = updatedOrders,
+                        razorpayState = RazorpayUiState.Success(receipt),
+                        toastMessage = tr(
+                            "Payment verified (ID: $resolvedPaymentId)",
+                            "भुगतान सत्यापित (ID: $resolvedPaymentId)"
+                        )
+                    )
+                }
+
+                // Trigger PDF email delivery when logged in and email is valid
+                val email = ctx?.customerEmail.orEmpty()
+                if (origin == RazorpayFlowOrigin.DEALER && PlatformUtils.isValidEmail(email)) {
+                    val resolvedFullPdf = ApiConfig.insurancePdfUrl(
+                        resolvedPdfUrl,
+                        resolvedPdfToken,
+                        _uiState.value.session.baseUrl
+                    )
+                    launch {
+                        repository.sendEmailPdf(
+                            orderId = targetOrderId ?: 0,
+                            policyNumber = resolvedPolicy,
+                            customerEmail = email,
+                            pdfUrl = resolvedFullPdf,
+                            pdfToken = resolvedPdfToken,
+                            documentType = "insurance_renewal"
+                        )
+                    }
+                }
+                if (_uiState.value.isAuthenticated) {
+                    refreshAllData(syncGps = false)
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        razorpayState = RazorpayUiState.Error(
+                            origin = origin,
+                            message = err.message ?: tr(
+                                "Payment received but server verification failed. Please retry or contact support with ID $cleanPaymentId.",
+                                "भुगतान प्राप्त हुआ लेकिन सत्यापन विफल रहा। कृपया पुनः प्रयास करें या ID $cleanPaymentId के साथ संपर्क करें।"
+                            ),
+                            canRetry = ctx != null,
+                            statusBadge = "PENDING"
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun onRazorpayPaymentError(code: Int, rawResponse: String?) {
+        val ctx = pendingRazorpayContext
+        val origin = ctx?.origin ?: RazorpayFlowOrigin.DEALER
+        val isHi = _uiState.value.session.appLanguage == "hi"
+        val friendlyMessage = RazorpayCheckoutLauncher.parseErrorMessage(code, rawResponse, isHindi = isHi)
+        _uiState.update {
+            it.copy(
+                isLoading = false,
+                razorpayState = RazorpayUiState.Error(
+                    origin = origin,
+                    message = friendlyMessage,
+                    canRetry = ctx != null,
+                    statusBadge = "FAILED"
+                )
+            )
+        }
+    }
+
+    fun dismissRazorpayDialog() {
+        val current = _uiState.value.razorpayState
+        if (current is RazorpayUiState.Success) {
+            pendingRazorpayContext = null
+        }
+        _uiState.update { it.copy(razorpayState = RazorpayUiState.Idle) }
+    }
+
+    // Telecaller CRM (/b2b_leads.php?action=my_leads & update_lead_status)
     fun refreshLeads(status: String? = null, query: String? = null) {
         viewModelScope.launch {
             _uiState.update { it.copy(isRefreshing = true, dataError = null) }
-            val res = repository.getLeads(status = status, query = query)
-            res.onSuccess { list ->
-                _uiState.update { it.copy(isRefreshing = false, leads = list) }
+            val res = repository.getMyB2bLeads()
+            res.onSuccess { b2bList ->
+                val crmList = b2bList.map { it.toCrmLeadItem() }
+                _uiState.update {
+                    it.copy(
+                        isRefreshing = false,
+                        b2bLeads = b2bList,
+                        leads = crmList
+                    )
+                }
             }.onFailure { err ->
-                _uiState.update { it.copy(isRefreshing = false, dataError = err.message ?: "Unable to fetch leads") }
+                _uiState.update {
+                    it.copy(
+                        isRefreshing = false,
+                        dataError = err.message ?: tr("Unable to fetch leads", "लीड्स लोड नहीं हो सकीं")
+                    )
+                }
             }
         }
     }
 
     fun logLeadInteraction(leadId: Int, interactionType: String) {
         val timestamp = PlatformUtils.nowIsoTimestamp()
+        val existingLead = _uiState.value.leads.firstOrNull { it.id == leadId }
+        val existingStatus = existingLead?.status ?: "New"
+        val existingDeal = existingLead?.dealAmount ?: 0.0
         viewModelScope.launch {
-            val res = repository.logLeadInteraction(leadId, interactionType, timestamp)
-            res.onSuccess { updatedLead ->
+            val res = repository.logLeadInteraction(
+                leadId = leadId,
+                interactionType = interactionType,
+                timestamp = timestamp,
+                currentStatus = existingStatus,
+                currentDealAmount = existingDeal
+            )
+            res.onSuccess { updatedB2b ->
                 _uiState.update { state ->
-                    val newList = if (updatedLead != null) {
-                        state.leads.map { if (it.id == leadId) updatedLead else it }
+                    val nextB2b = if (updatedB2b != null) {
+                        state.b2bLeads.map { if (it.id == leadId) updatedB2b else it }
                     } else {
-                        state.leads.map { lead ->
-                            if (lead.id != leadId) lead
-                            else if (interactionType == "call_attempted") {
+                        state.b2bLeads.map { item ->
+                            if (item.id == leadId && item.normalizedStatus == "New") {
+                                item.copy(status = "Contacted")
+                            } else item
+                        }
+                    }
+                    val newList = state.leads.map { lead ->
+                        if (lead.id != leadId) lead
+                        else {
+                            val nextStatus = updatedB2b?.normalizedStatus
+                                ?: if (lead.status.equals("New", true) || lead.status.equals("Unattended", true)) "Contacted" else lead.status
+                            if (interactionType == "call_attempted") {
                                 lead.copy(
                                     callAttempted = true,
                                     callCount = lead.callCount + 1,
                                     lastCallAt = timestamp,
-                                    status = if (lead.status.equals("Unattended", true)) "Attended" else lead.status
+                                    status = nextStatus
                                 )
                             } else {
                                 lead.copy(
                                     whatsappSent = true,
                                     whatsappCount = lead.whatsappCount + 1,
                                     lastWhatsappAt = timestamp,
-                                    status = if (lead.status.equals("Unattended", true)) "Attended" else lead.status
+                                    status = nextStatus
                                 )
                             }
                         }
                     }
                     state.copy(
+                        b2bLeads = nextB2b,
                         leads = newList,
                         toastMessage = if (interactionType == "call_attempted") {
-                            "Call logged at ${PlatformUtils.nowDisplayTime()}"
+                            tr("Call logged at ${PlatformUtils.nowDisplayTime()}", "${PlatformUtils.nowDisplayTime()} पर कॉल दर्ज हुई")
                         } else {
-                            "WhatsApp interaction logged"
+                            tr("WhatsApp interaction logged", "व्हाट्सएप संपर्क दर्ज हुआ")
                         }
                     )
                 }
             }.onFailure { err ->
                 _uiState.update {
-                    it.copy(toastMessage = err.message ?: "Unable to sync interaction log")
+                    it.copy(toastMessage = err.message ?: tr("Unable to sync interaction log", "संपर्क लॉग सिंक नहीं हो सका"))
                 }
             }
         }
@@ -1120,36 +1835,64 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         status: String,
         nextFollowupAt: String,
         notes: String,
+        dealAmount: Double = 0.0,
         onDone: () -> Unit
     ) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            val res = repository.updateLead(leadId, status, nextFollowupAt.trim(), notes.trim())
-            res.onSuccess { updatedLead ->
+            val res = repository.updateLead(
+                leadId = leadId,
+                status = status,
+                nextFollowupAt = nextFollowupAt.trim(),
+                notes = notes.trim(),
+                dealAmount = dealAmount
+            )
+            res.onSuccess { updatedB2b ->
                 _uiState.update { state ->
-                    val updatedList = if (updatedLead != null) {
-                        state.leads.map { if (it.id == leadId) updatedLead else it }
+                    val nextB2b = if (updatedB2b != null) {
+                        state.b2bLeads.map { if (it.id == leadId) updatedB2b else it }
                     } else {
-                        state.leads.map { lead ->
-                            if (lead.id == leadId) {
-                                lead.copy(
+                        state.b2bLeads.map { item ->
+                            if (item.id == leadId) {
+                                item.copy(
                                     status = status,
-                                    nextFollowupAt = nextFollowupAt.trim(),
-                                    notes = notes.trim()
+                                    dealAmount = dealAmount,
+                                    amount = dealAmount,
+                                    notes = notes.trim(),
+                                    nextFollowupAt = nextFollowupAt.trim().takeIf { it.isNotBlank() }
                                 )
-                            } else lead
+                            } else item
                         }
+                    }
+                    val updatedList = state.leads.map { lead ->
+                        if (lead.id == leadId) {
+                            updatedB2b?.toCrmLeadItem()?.copy(
+                                callAttempted = lead.callAttempted,
+                                callCount = lead.callCount,
+                                lastCallAt = lead.lastCallAt,
+                                whatsappSent = lead.whatsappSent,
+                                whatsappCount = lead.whatsappCount,
+                                lastWhatsappAt = lead.lastWhatsappAt,
+                                nextFollowupAt = nextFollowupAt.trim().ifBlank { updatedB2b.nextFollowupAt.orEmpty() }
+                            ) ?: lead.copy(
+                                status = status,
+                                dealAmount = dealAmount,
+                                nextFollowupAt = nextFollowupAt.trim(),
+                                notes = notes.trim()
+                            )
+                        } else lead
                     }
                     state.copy(
                         isLoading = false,
+                        b2bLeads = nextB2b,
                         leads = updatedList,
-                        toastMessage = "Follow-up summary updated"
+                        toastMessage = tr("Lead updated successfully", "लीड सफलतापूर्वक अपडेट हो गई")
                     )
                 }
                 onDone()
             }.onFailure { err ->
                 _uiState.update {
-                    it.copy(isLoading = false, toastMessage = err.message ?: "Could not update lead")
+                    it.copy(isLoading = false, toastMessage = err.message ?: tr("Could not update lead", "लीड अपडेट नहीं हो सकी"))
                 }
             }
         }
@@ -1173,7 +1916,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             // Immediate optimistic local preview while uploading via update_profile
             sessionStore.setAvatarUri(uriString)
-            _uiState.update { it.copy(isLoading = true, toastMessage = "Saving profile photo...") }
+            _uiState.update { it.copy(isLoading = true, toastMessage = tr("Saving profile photo...", "प्रोफ़ाइल फ़ोटो सहेजी जा रही है...")) }
             val res = repository.uploadProfilePhoto(
                 context = ctx,
                 imageUri = android.net.Uri.parse(uriString),
@@ -1188,9 +1931,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             avatarUri = if (resolvedUrl.isNotBlank()) null else uriString
                         ),
                         toastMessage = if (resolvedUrl.isNotBlank()) {
-                            "Profile photo saved to cloud"
+                            tr("Profile photo saved to cloud", "प्रोफ़ाइल फ़ोटो क्लाउड पर सहेजी गई")
                         } else {
-                            "Profile updated on server"
+                            tr("Profile updated on server", "सर्वर पर प्रोफ़ाइल अपडेट हो गई")
                         }
                     )
                 }
@@ -1198,7 +1941,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        toastMessage = err.message ?: "Photo upload failed. Please try again."
+                        toastMessage = err.message ?: tr("Photo upload failed. Please try again.", "फ़ोटो अपलोड विफल रहा। कृपया पुनः प्रयास करें।")
                     )
                 }
             }
@@ -1256,13 +1999,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             user = updatedUser,
                             avatarUri = if (!updatedUser.effectivePhotoUrl.isNullOrBlank()) null else state.session.avatarUri
                         ),
-                        toastMessage = "Profile saved"
+                        toastMessage = tr("Profile saved", "प्रोफ़ाइल सहेजी गई")
                     )
                 }
                 onDone()
             }.onFailure { err ->
                 _uiState.update {
-                    it.copy(isLoading = false, toastMessage = err.message ?: "Profile update failed")
+                    it.copy(isLoading = false, toastMessage = err.message ?: tr("Profile update failed", "प्रोफ़ाइल अपडेट विफल रहा"))
                 }
             }
         }
@@ -1282,7 +2025,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 onDone()
             }.onFailure { err ->
                 _uiState.update {
-                    it.copy(isLoading = false, toastMessage = err.message ?: "Could not change password")
+                    it.copy(isLoading = false, toastMessage = err.message ?: tr("Could not change password", "पासवर्ड बदला नहीं जा सका"))
                 }
             }
         }
@@ -1346,14 +2089,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val top = kbRes.first()
                     finalText = "${top.title}\n\n${top.answer}".trim()
                     finalSources = kbRes.take(3)
-                    statusNote = "AI busy — answered from Magic Lock Knowledge Base"
+                    statusNote = tr(
+                        "AI busy — answered from Magic Lock Knowledge Base",
+                        "AI व्यस्त है — मैजिक लॉक नॉलेज बेस से उत्तर दिया गया"
+                    )
                 } else {
                     finalText = if (_uiState.value.session.appLanguage == "hi") {
                         "सुरक्षा AI पर अभी बहुत अधिक ट्रैफ़िक है। कृपया कुछ सेकंड बाद दोबारा प्रयास करें।"
                     } else {
                         "Ask Suraksha!!! is experiencing high volume right now. We retried automatically—please tap send again in a few seconds."
                     }
-                    statusNote = "High volume · please retry shortly"
+                    statusNote = tr("High volume · please retry shortly", "अधिक ट्रैफ़िक · कृपया कुछ देर बाद प्रयास करें")
                 }
             }
 
@@ -1401,11 +2147,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     scopeFilter = "ALL",
                     orders = emptyList(),
                     dealers = emptyList(),
+                    dealerLocations = emptyList(),
                     broadcasts = emptyList(),
                     products = emptyList(),
                     downloads = emptyList(),
                     leads = emptyList(),
-                    toastMessage = "Signed out"
+                    b2bLeads = emptyList(),
+                    toastMessage = tr("Signed out", "साइन आउट हो गया")
                 )
             }
         }

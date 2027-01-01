@@ -392,19 +392,19 @@ object PlatformUtils {
                 val valuePaint = Paint().apply {
                     color = 0xFFF5F5F5.toInt()
                     textSize = 13f
-                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                     isAntiAlias = true
                 }
 
                 val fields = listOf(
                     "FULL NAME" to user.fullName.ifBlank { "—" },
                     "USER CODE" to user.userCode.ifBlank { "ML-${user.id}" },
+                    "BLOOD GROUP" to user.safeBloodGroup.ifBlank { "—" },
+                    "PHONE NUMBER" to user.phone.ifBlank { "—" },
                     "AREA / CITY" to user.city.ifBlank { "—" },
-                    "AADHAAR NUMBER" to formatAadhaarDisplay(user.aadhaar),
-                    "FULL ADDRESS" to user.address.ifBlank { "—" },
                     "STATE" to user.state.ifBlank { "—" },
                     "EMAIL ADDRESS" to user.email.ifBlank { "—" },
-                    "PHONE NUMBER" to user.phone.ifBlank { "—" }
+                    "FULL ADDRESS" to user.address.ifBlank { "—" }
                 )
 
                 var y = infoStartY + 12f

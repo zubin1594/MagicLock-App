@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -73,14 +73,13 @@ import com.example.ui.components.FrostedModalDefaults
 import com.example.ui.components.statusPillColors
 import com.example.ui.i18n.AppLocale
 import com.example.ui.state.MainUiState
-import com.example.ui.theme.BrandDeepTeal
-import com.example.ui.theme.BrandMutedTeal
+import com.example.ui.theme.AccentCrimson
+import com.example.ui.theme.AccentDeepRed
+import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.ClayTheme
-import com.example.ui.theme.DeepTeal
 import com.example.ui.theme.ErrorCrimson
 import com.example.ui.theme.KpiNumberStyle
 import com.example.ui.theme.MonoCodeStyle
-import com.example.ui.theme.RoyalNavy
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.WarmBrassDark
 import com.example.util.PlatformUtils
@@ -97,7 +96,10 @@ fun ReportsScreen(
     val context = LocalContext.current
     val palette = ClayTheme.colors
     val s = AppLocale.strings
-    val lockedState = uiState.user?.state?.ifBlank { "Assigned Territory" } ?: "Assigned Territory"
+    val isHi = s.langCode == "hi"
+    val lockedState = uiState.user?.state?.ifBlank {
+        if (isHi) "नियुक्त क्षेत्र" else "Assigned Territory"
+    } ?: if (isHi) "नियुक्त क्षेत्र" else "Assigned Territory"
 
     var reportSection by remember {
         mutableStateOf(
@@ -121,12 +123,15 @@ fun ReportsScreen(
     val fromDateStr = fromDateMillis?.let { utcDateFmt.format(Date(it)) }
     val toDateStr = toDateMillis?.let { utcDateFmt.format(Date(it)) }
 
-    val dateRangeLabel = remember(fromDateStr, toDateStr) {
+    val dateRangeLabel = remember(fromDateStr, toDateStr, isHi) {
         when {
-            fromDateStr != null && toDateStr != null -> "$fromDateStr to $toDateStr"
-            fromDateStr != null -> "From $fromDateStr"
-            toDateStr != null -> "Until $toDateStr"
-            else -> "All Dates"
+            fromDateStr != null && toDateStr != null ->
+                if (isHi) "$fromDateStr से $toDateStr" else "$fromDateStr to $toDateStr"
+            fromDateStr != null ->
+                if (isHi) "$fromDateStr से" else "From $fromDateStr"
+            toDateStr != null ->
+                if (isHi) "$toDateStr तक" else "Until $toDateStr"
+            else -> s.allDates
         }
     }
 
@@ -201,13 +206,13 @@ fun ReportsScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Lock,
-                                contentDescription = "State locked",
+                                contentDescription = s.stateLockedPrefix,
                                 tint = palette.accentPrimary,
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = "State Locked: $lockedState",
+                                text = "${s.stateLockedPrefix}: $lockedState",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = palette.accentPrimary,
                                 fontWeight = FontWeight.Bold
@@ -223,7 +228,11 @@ fun ReportsScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "${stateOrders.size} Orders · ${regularPolicies.size} Regular · ${renewedPolicies.size} Renewed · ${pendingOrders.size} Pending",
+                        text = if (isHi) {
+                            "${stateOrders.size} ऑर्डर · ${regularPolicies.size} नियमित · ${renewedPolicies.size} नवीनीकृत · ${pendingOrders.size} लंबित"
+                        } else {
+                            "${stateOrders.size} Orders · ${regularPolicies.size} Regular · ${renewedPolicies.size} Renewed · ${pendingOrders.size} Pending"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.inkSecondary
                     )
@@ -231,7 +240,7 @@ fun ReportsScreen(
                     Spacer(Modifier.height(14.dp))
                     // Date Range Filter (From Date / To Date)
                     Text(
-                        text = "Date Range Filter ($dateRangeLabel)",
+                        text = "${s.dateRangeFilter} ($dateRangeLabel)",
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.inkPrimary,
                         fontWeight = FontWeight.SemiBold
@@ -242,14 +251,14 @@ fun ReportsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         ClaySecondaryButton(
-                            text = fromDateStr ?: "From Date",
+                            text = fromDateStr ?: s.fromDate,
                             icon = Icons.Rounded.CalendarMonth,
                             onClick = { activeDatePicker = "FROM" },
                             modifier = Modifier.weight(1f),
                             testTag = "reports_from_date_button"
                         )
                         ClaySecondaryButton(
-                            text = toDateStr ?: "To Date",
+                            text = toDateStr ?: s.toDate,
                             icon = Icons.Rounded.CalendarMonth,
                             onClick = { activeDatePicker = "TO" },
                             modifier = Modifier.weight(1f),
@@ -259,7 +268,7 @@ fun ReportsScreen(
                     if (fromDateMillis != null || toDateMillis != null) {
                         Spacer(Modifier.height(6.dp))
                         ClaySecondaryButton(
-                            text = "Clear Date Filter",
+                            text = s.clearDateFilter,
                             icon = Icons.Rounded.Close,
                             onClick = {
                                 fromDateMillis = null
@@ -326,8 +335,15 @@ fun ReportsScreen(
                             listOf("All", "Pending")
                         }
                         subTabs.forEach { tab ->
+                            val tabLabel = when (tab) {
+                                "All" -> s.categoryAll
+                                "Regular" -> s.filterRegular
+                                "Renewed" -> s.filterRenewed
+                                "Pending" -> s.filterPending
+                                else -> tab
+                            }
                             ClayFilterChip(
-                                label = tab,
+                                label = tabLabel,
                                 selected = filterMode == tab,
                                 onClick = { filterMode = tab },
                                 modifier = Modifier.weight(1f),
@@ -342,15 +358,24 @@ fun ReportsScreen(
                 item {
                     ClayEmptyStateCard(
                         icon = Icons.Rounded.Assessment,
-                        title = "No matching records in $lockedState",
-                        subtitle = "Live ${if (reportSection == "SALES") "sales" else "insurance"} records for your selected date filter will appear here.",
+                        title = if (isHi) "$lockedState में कोई रिकॉर्ड नहीं मिला" else "No matching records in $lockedState",
+                        subtitle = if (isHi) {
+                            "आपके चुने गए दिनांक फ़िल्टर के अनुसार लाइव ${if (reportSection == "SALES") "बिक्री" else "बीमा"} रिकॉर्ड यहां दिखाई देंगे।"
+                        } else {
+                            "Live ${if (reportSection == "SALES") "sales" else "insurance"} records for your selected date filter will appear here."
+                        },
                         modifier = Modifier.padding(horizontal = 20.dp)
                     )
                 }
             } else {
-                items(visibleOrders, key = { "${reportSection}_${it.id}" }) { order ->
+                itemsIndexed(visibleOrders, key = { idx, order -> "${reportSection}_${idx}_${order.id}_${order.orderNumber}" }) { _, order ->
                     val (pillBg, pillFg) = statusPillColors(order.paymentStatus)
                     val shortOrdId = PlatformUtils.shortNumericOrderId(order.orderNumber, order.id)
+                    val statusLabel = when {
+                        order.paymentStatus.equals("Paid", true) -> s.statusPaid
+                        order.paymentStatus.equals("Pending", true) -> s.statusPending
+                        else -> order.paymentStatus
+                    }
                     ClayCard(
                         elevation = 10.dp,
                         contentPadding = PaddingValues(16.dp),
@@ -377,7 +402,7 @@ fun ReportsScreen(
                                     color = palette.inkMuted
                                 )
                             }
-                            ClayStatusPill(text = order.paymentStatus, backgroundColor = pillBg, contentColor = pillFg)
+                            ClayStatusPill(text = statusLabel, backgroundColor = pillBg, contentColor = pillFg)
                         }
                         Spacer(Modifier.height(8.dp))
                         Row(
@@ -393,14 +418,19 @@ fun ReportsScreen(
                             )
                             if (reportSection == "INSURANCE") {
                                 ClaySecondaryButton(
-                                    text = "Renew",
+                                    text = s.renewLabel,
                                     icon = Icons.Rounded.Shield,
-                                    contentColor = palette.accentTeal,
+                                    contentColor = palette.accentPrimary,
                                     onClick = { onRenewOrder(order) }
                                 )
                             } else {
                                 ClayStatusPill(
-                                    text = order.insuranceType.ifBlank { "Standard" },
+                                    text = when {
+                                        order.insuranceType.equals("Regular", true) -> s.filterRegular
+                                        order.insuranceType.equals("Renewed", true) -> s.filterRenewed
+                                        order.insuranceType.isBlank() -> if (isHi) "मानक" else "Standard"
+                                        else -> order.insuranceType
+                                    },
                                     backgroundColor = palette.accentSoftBg,
                                     contentColor = palette.accentPrimary
                                 )
@@ -420,7 +450,7 @@ fun ReportsScreen(
             regularOrders = regularPolicies,
             renewedOrders = renewedPolicies,
             pendingOrders = pendingOrders,
-            dealers = uiState.dealers,
+            dealers = uiState.subDealers,
             isDistributor = uiState.isDistributorOrAdmin,
             onDismiss = { showDownloadSheet = false },
             onToast = onToast
@@ -444,12 +474,14 @@ fun ReportsScreen(
                         if (picked != null) {
                             if (mode == "FROM") {
                                 fromDateMillis = picked
-                                if (toDateMillis != null && picked > toDateMillis!!) {
+                                val currentTo = toDateMillis
+                                if (currentTo != null && picked > currentTo) {
                                     toDateMillis = picked
                                 }
                             } else {
                                 toDateMillis = picked
-                                if (fromDateMillis != null && picked < fromDateMillis!!) {
+                                val currentFrom = fromDateMillis
+                                if (currentFrom != null && picked < currentFrom) {
                                     fromDateMillis = picked
                                 }
                             }
@@ -457,12 +489,12 @@ fun ReportsScreen(
                         activeDatePicker = null
                     }
                 ) {
-                    Text("Apply", fontWeight = FontWeight.Bold, color = palette.accentPrimary)
+                    Text(s.applyLabel, fontWeight = FontWeight.Bold, color = palette.accentPrimary)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { activeDatePicker = null }) {
-                    Text("Cancel", color = palette.inkSecondary)
+                    Text(s.cancel, color = palette.inkSecondary)
                 }
             }
         ) {
@@ -487,7 +519,10 @@ private fun MultiReportDownloadSheet(
 ) {
     val context = LocalContext.current
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
+    val isHi = s.langCode == "hi"
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val exportFail = if (isHi) "निर्यात विफल रहा" else "Export failed"
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -505,25 +540,29 @@ private fun MultiReportDownloadSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Download Reports ($stateLabel)",
+                text = "${s.downloadReports} ($stateLabel)",
                 style = MaterialTheme.typography.headlineMedium,
                 color = palette.inkPrimary,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Date filter: $dateRangeLabel · Export individual reports or all at once.",
+                text = if (isHi) {
+                    "दिनांक फ़िल्टर: $dateRangeLabel · अलग-अलग या सभी रिपोर्ट एक साथ निर्यात करें।"
+                } else {
+                    "Date filter: $dateRangeLabel · Export individual reports or all at once."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.inkSecondary
             )
 
             ReportDownloadRow(
-                title = "Sales Report",
-                subtitle = "${allOrders.size} total orders · CSV & PDF",
+                title = s.salesReportTab,
+                subtitle = if (isHi) "${allOrders.size} कुल ऑर्डर · CSV और PDF" else "${allOrders.size} total orders · CSV & PDF",
                 icon = Icons.Rounded.ReceiptLong,
-                badgeColor = RoyalNavy,
+                badgeColor = AccentOrange,
                 onCsv = {
                     val ok = PlatformUtils.exportOrdersCsvAndShare(context, allOrders, "$stateLabel ($dateRangeLabel)")
-                    onToast(if (ok) "Sales CSV ready" else "Export failed")
+                    onToast(if (ok) (if (isHi) "बिक्री CSV तैयार है" else "Sales CSV ready") else exportFail)
                 },
                 onPdf = {
                     val ok = PlatformUtils.exportTablePdfAndShare(
@@ -542,18 +581,18 @@ private fun MultiReportDownloadSheet(
                         },
                         filePrefix = "magiclock_sales"
                     )
-                    onToast(if (ok) "Sales PDF ready" else "Export failed")
+                    onToast(if (ok) (if (isHi) "बिक्री PDF तैयार है" else "Sales PDF ready") else exportFail)
                 }
             )
 
             ReportDownloadRow(
-                title = "Insurance — Regular",
-                subtitle = "${regularOrders.size} regular policies",
+                title = if (isHi) "बीमा — नियमित" else "Insurance — Regular",
+                subtitle = if (isHi) "${regularOrders.size} नियमित पॉलिसियाँ" else "${regularOrders.size} regular policies",
                 icon = Icons.Rounded.Shield,
-                badgeColor = DeepTeal,
+                badgeColor = AccentCrimson,
                 onCsv = {
                     val ok = PlatformUtils.exportInsuranceCsvAndShare(context, regularOrders, "Regular", "$stateLabel ($dateRangeLabel)")
-                    onToast(if (ok) "Regular Insurance CSV ready" else "Export failed")
+                    onToast(if (ok) (if (isHi) "नियमित बीमा CSV तैयार है" else "Regular Insurance CSV ready") else exportFail)
                 },
                 onPdf = {
                     val ok = PlatformUtils.exportTablePdfAndShare(
@@ -566,18 +605,18 @@ private fun MultiReportDownloadSheet(
                         },
                         filePrefix = "magiclock_insurance_regular"
                     )
-                    onToast(if (ok) "Regular Insurance PDF ready" else "Export failed")
+                    onToast(if (ok) (if (isHi) "नियमित बीमा PDF तैयार है" else "Regular Insurance PDF ready") else exportFail)
                 }
             )
 
             ReportDownloadRow(
-                title = "Insurance — Renewed",
-                subtitle = "${renewedOrders.size} renewed policies",
+                title = if (isHi) "बीमा — नवीनीकृत" else "Insurance — Renewed",
+                subtitle = if (isHi) "${renewedOrders.size} नवीनीकृत पॉलिसियाँ" else "${renewedOrders.size} renewed policies",
                 icon = Icons.Rounded.Shield,
                 badgeColor = SuccessGreen,
                 onCsv = {
                     val ok = PlatformUtils.exportInsuranceCsvAndShare(context, renewedOrders, "Renewed", "$stateLabel ($dateRangeLabel)")
-                    onToast(if (ok) "Renewed Insurance CSV ready" else "Export failed")
+                    onToast(if (ok) (if (isHi) "नवीनीकृत बीमा CSV तैयार है" else "Renewed Insurance CSV ready") else exportFail)
                 },
                 onPdf = {
                     val ok = PlatformUtils.exportTablePdfAndShare(
@@ -590,18 +629,18 @@ private fun MultiReportDownloadSheet(
                         },
                         filePrefix = "magiclock_insurance_renewed"
                     )
-                    onToast(if (ok) "Renewed Insurance PDF ready" else "Export failed")
+                    onToast(if (ok) (if (isHi) "नवीनीकृत बीमा PDF तैयार है" else "Renewed Insurance PDF ready") else exportFail)
                 }
             )
 
             ReportDownloadRow(
-                title = "Pending Payments",
-                subtitle = "${pendingOrders.size} unpaid orders",
+                title = if (isHi) "लंबित भुगतान" else "Pending Payments",
+                subtitle = if (isHi) "${pendingOrders.size} अवैतनिक ऑर्डर" else "${pendingOrders.size} unpaid orders",
                 icon = Icons.Rounded.PendingActions,
                 badgeColor = WarmBrassDark,
                 onCsv = {
                     val ok = PlatformUtils.exportPendingCsvAndShare(context, pendingOrders, "$stateLabel ($dateRangeLabel)")
-                    onToast(if (ok) "Pending Payments CSV ready" else "Export failed")
+                    onToast(if (ok) (if (isHi) "लंबित भुगतान CSV तैयार है" else "Pending Payments CSV ready") else exportFail)
                 },
                 onPdf = {
                     val ok = PlatformUtils.exportTablePdfAndShare(
@@ -614,19 +653,19 @@ private fun MultiReportDownloadSheet(
                         },
                         filePrefix = "magiclock_pending"
                     )
-                    onToast(if (ok) "Pending Payments PDF ready" else "Export failed")
+                    onToast(if (ok) (if (isHi) "लंबित भुगतान PDF तैयार है" else "Pending Payments PDF ready") else exportFail)
                 }
             )
 
             if (isDistributor) {
                 ReportDownloadRow(
-                    title = "Dealer Summary",
-                    subtitle = "${dealers.size} sub-dealers in network",
+                    title = if (isHi) "डीलर सारांश" else "Dealer Summary",
+                    subtitle = if (isHi) "नेटवर्क में ${dealers.size} उप-डीलर" else "${dealers.size} sub-dealers in network",
                     icon = Icons.Rounded.Groups,
-                    badgeColor = ErrorCrimson,
+                    badgeColor = AccentDeepRed,
                     onCsv = {
                         val ok = PlatformUtils.exportDealerSummaryCsvAndShare(context, allOrders, dealers)
-                        onToast(if (ok) "Dealer Summary CSV ready" else "Export failed")
+                        onToast(if (ok) (if (isHi) "डीलर सारांश CSV तैयार है" else "Dealer Summary CSV ready") else exportFail)
                     },
                     onPdf = {
                         val grouped = allOrders.groupBy { it.createdBy }
@@ -641,14 +680,14 @@ private fun MultiReportDownloadSheet(
                             },
                             filePrefix = "magiclock_dealer_summary"
                         )
-                        onToast(if (ok) "Dealer Summary PDF ready" else "Export failed")
+                        onToast(if (ok) (if (isHi) "डीलर सारांश PDF तैयार है" else "Dealer Summary PDF ready") else exportFail)
                     }
                 )
             }
 
             Spacer(Modifier.height(4.dp))
             ClayPrimaryButton(
-                text = "Download All Reports",
+                text = s.downloadAllReports,
                 icon = Icons.Rounded.FolderZip,
                 onClick = {
                     val ok = PlatformUtils.exportAllReportsBatch(
@@ -658,7 +697,10 @@ private fun MultiReportDownloadSheet(
                         stateLabel = stateLabel,
                         includeDealers = isDistributor
                     )
-                    onToast(if (ok) "All reports bundled for download/share" else "Export failed")
+                    onToast(
+                        if (ok) (if (isHi) "सभी रिपोर्ट डाउनलोड/शेयर के लिए तैयार हैं" else "All reports bundled for download/share")
+                        else exportFail
+                    )
                     onDismiss()
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -694,7 +736,7 @@ private fun ReportDownloadRow(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ClaySecondaryButton(text = "CSV", icon = Icons.Rounded.TableChart, onClick = onCsv)
-                ClaySecondaryButton(text = "PDF", icon = Icons.Rounded.PictureAsPdf, contentColor = palette.accentTeal, onClick = onPdf)
+                ClaySecondaryButton(text = "PDF", icon = Icons.Rounded.PictureAsPdf, contentColor = palette.accentPrimary, onClick = onPdf)
             }
         }
     }

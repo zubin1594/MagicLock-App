@@ -1,5 +1,7 @@
 package com.example.data.api
 
+import okhttp3.ResponseBody
+import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
@@ -27,6 +29,9 @@ interface MagicLockApi {
 
     @POST("auth.php?action=change_password")
     suspend fun changePassword(@Body request: ChangePasswordRequest): GenericResponse
+
+    @POST("auth.php?action=create_dealer")
+    suspend fun createDealer(@Body request: CreateDealerRequest): CreateDealerResponse
 
     // 2. Public Products (/products.php)
     @GET("products.php")
@@ -96,16 +101,17 @@ interface MagicLockApi {
     @POST("broadcasts.php?action=read")
     suspend fun markBroadcastRead(@Body request: ReadBroadcastRequest): GenericResponse
 
-    // 10. Telecaller Meta Ads CRM Leads (/leads.php)
-    @GET("leads.php")
-    suspend fun getLeads(
-        @Query("status") status: String? = null,
-        @Query("q") query: String? = null
-    ): LeadsResponse
+    // 10. Telecaller CRM & Assigned B2B Leads (/b2b_leads.php)
+    @GET("b2b_leads.php?action=my_leads")
+    suspend fun getMyB2bLeads(): B2bLeadsResponse
 
-    @POST("leads.php?action=log_interaction")
-    suspend fun logLeadInteraction(@Body request: LogLeadInteractionRequest): LeadSingleResponse
+    @POST("b2b_leads.php?action=update_lead_status")
+    suspend fun updateB2bLeadStatus(@Body request: UpdateB2bLeadStatusRequest): B2bLeadSingleResponse
 
-    @POST("leads.php?action=update")
-    suspend fun updateLead(@Body request: UpdateLeadRequest): LeadSingleResponse
+    // 11. Razorpay Insurance Renewal Payments (/razorpay.php)
+    @POST("razorpay.php?action=create_order")
+    suspend fun createRazorpayOrder(@Body request: RazorpayCreateOrderRequest): Response<ResponseBody>
+
+    @POST("razorpay.php?action=verify_payment")
+    suspend fun verifyRazorpayPayment(@Body request: RazorpayVerifyPaymentRequest): Response<ResponseBody>
 }

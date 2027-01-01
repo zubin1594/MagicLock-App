@@ -84,9 +84,9 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import com.example.ui.i18n.AppLocale
-import com.example.ui.theme.BrandBrightTeal
-import com.example.ui.theme.BrandDeepTeal
-import com.example.ui.theme.BrandMutedTeal
+import com.example.ui.theme.AccentCrimson
+import com.example.ui.theme.AccentDeepRed
+import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.SuccessGreen
 
@@ -122,6 +122,7 @@ fun AuthScreen(
     val context = LocalContext.current
     val palette = ClayTheme.colors
     val s = AppLocale.strings
+    val isHi = s.langCode == "hi"
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
@@ -145,7 +146,11 @@ fun AuthScreen(
         ) {
             ClayCircleIconButton(
                 icon = if (isDarkMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                contentDescription = if (isDarkMode) "Switch to Light Mode" else "Switch to Dark Mode",
+                contentDescription = if (isDarkMode) {
+                    if (isHi) "लाइट मोड पर स्विच करें" else "Switch to Light Mode"
+                } else {
+                    if (isHi) "डार्क मोड पर स्विच करें" else "Switch to Dark Mode"
+                },
                 iconTint = palette.accentPrimary,
                 onClick = { onToggleDarkMode(!isDarkMode) },
                 testTag = "login_theme_toggle"
@@ -177,13 +182,13 @@ fun AuthScreen(
                 ) {
                     MagicLockLogoTile(size = 86.dp)
                     Text(
-                        text = "Magic Lock",
+                        text = s.appTitle,
                         style = MaterialTheme.typography.displayMedium,
                         color = palette.accentPrimary,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
-                        text = "magiclockdc.com • Partner & Customer Portal",
+                        text = if (isHi) "magiclockdc.com • पार्टनर और ग्राहक पोर्टल" else "magiclockdc.com • Partner & Customer Portal",
                         style = MaterialTheme.typography.bodyMedium,
                         color = palette.inkSecondary,
                         textAlign = TextAlign.Center
@@ -248,7 +253,11 @@ fun AuthScreen(
                                 IconButton(onClick = { showPassword = !showPassword }) {
                                     Icon(
                                         imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                        contentDescription = if (showPassword) "Hide password" else "Show password",
+                                        contentDescription = if (showPassword) {
+                                            if (isHi) "पासवर्ड छिपाएं" else "Hide password"
+                                        } else {
+                                            if (isHi) "पासवर्ड दिखाएं" else "Show password"
+                                        },
                                         tint = palette.inkSecondary
                                     )
                                 }
@@ -313,7 +322,7 @@ fun AuthScreen(
                             ) {
                                 HorizontalDivider(modifier = Modifier.weight(1f), color = palette.divider)
                                 Text(
-                                    text = "QUICK UNLOCK",
+                                    text = s.quickUnlockDivider,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.inkMuted,
                                     fontWeight = FontWeight.Bold
@@ -323,7 +332,7 @@ fun AuthScreen(
 
                             if (isBiometricEnabled) {
                                 ClaySecondaryButton(
-                                    text = "Login with Biometrics",
+                                    text = s.loginWithBiometrics,
                                     icon = Icons.Rounded.Fingerprint,
                                     contentColor = palette.accentPrimary,
                                     onClick = {
@@ -331,17 +340,26 @@ fun AuthScreen(
                                         if (activity != null && canUseBiometrics(context)) {
                                             showBiometricPrompt(
                                                 activity = activity,
+                                                title = if (isHi) "मैजिक लॉक अनलॉक करें" else "Unlock Magic Lock",
+                                                subtitle = if (isHi) "जारी रखने के लिए फ़िंगरप्रिंट या फ़ेस से सत्यापित करें" else "Verify with Fingerprint or Face to continue",
+                                                negativeButtonText = s.cancel,
                                                 onSuccess = {
                                                     if (hasActiveSessionForQuickUnlock) {
                                                         onBiometricUnlocked()
                                                     } else {
-                                                        onToast("Biometrics verified. Sign in with Email & Password once to start a session.")
+                                                        onToast(
+                                                            if (isHi) "बायोमेट्रिक सत्यापित। सेशन शुरू करने के लिए एक बार ईमेल और पासवर्ड से साइन इन करें।"
+                                                            else "Biometrics verified. Sign in with Email & Password once to start a session."
+                                                        )
                                                     }
                                                 },
                                                 onError = { err -> onToast(err) }
                                             )
                                         } else {
-                                            onToast("Biometric hardware is not available or enrolled on this device.")
+                                            onToast(
+                                                if (isHi) "इस डिवाइस पर बायोमेट्रिक उपलब्ध या पंजीकृत नहीं है।"
+                                                else "Biometric hardware is not available or enrolled on this device."
+                                            )
                                         }
                                     },
                                     modifier = Modifier.fillMaxWidth(),
@@ -351,7 +369,7 @@ fun AuthScreen(
 
                             if (isPasscodeEnabled) {
                                 ClaySecondaryButton(
-                                    text = "Login with 4-Digit Passcode",
+                                    text = s.loginWithPasscode,
                                     icon = Icons.Rounded.Pin,
                                     contentColor = palette.accentPrimary,
                                     onClick = { showPinDialog = true },
@@ -560,6 +578,8 @@ private fun LoginPasscodeVerifyDialog(
     onVerify: (String) -> Boolean
 ) {
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
+    val isHi = s.langCode == "hi"
     var pin by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
 
@@ -574,13 +594,13 @@ private fun LoginPasscodeVerifyDialog(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
                 Text(
-                    text = "Enter 4-Digit Passcode",
+                    text = s.enterPasscodeTitle,
                     style = MaterialTheme.typography.headlineSmall,
                     color = palette.inkPrimary,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Verify your passcode to check access.",
+                    text = if (isHi) "एक्सेस सत्यापित करने के लिए अपना पासकोड दर्ज करें।" else "Verify your passcode to check access.",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.inkSecondary,
                     textAlign = TextAlign.Center
@@ -591,7 +611,7 @@ private fun LoginPasscodeVerifyDialog(
                         pin = input.filter { it.isDigit() }.take(4)
                         errorText = null
                     },
-                    label = "4-Digit Passcode",
+                    label = s.passcodeLock,
                     placeholder = "••••",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     visualTransformation = PasswordVisualTransformation(),
@@ -604,16 +624,16 @@ private fun LoginPasscodeVerifyDialog(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     ClaySecondaryButton(
-                        text = "Cancel",
+                        text = s.cancel,
                         onClick = onDismiss,
                         modifier = Modifier.weight(0.45f)
                     )
                     ClayPrimaryButton(
-                        text = "Unlock",
+                        text = s.unlockLabel,
                         enabled = pin.length == 4,
                         onClick = {
                             if (!onVerify(pin)) {
-                                errorText = "Incorrect passcode. Try again."
+                                errorText = if (isHi) "गलत पासकोड। पुनः प्रयास करें।" else "Incorrect passcode. Try again."
                                 pin = ""
                             }
                         },
@@ -640,6 +660,8 @@ private fun ForgotPasswordDialog(
     onResetComplete: (resetEmail: String) -> Unit
 ) {
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
+    val isHi = s.langCode == "hi"
     var step by remember { mutableStateOf(1) } // 1 = Send OTP, 2 = Reset Password
     var resetEmail by remember { mutableStateOf(initialEmail) }
     var otp by remember { mutableStateOf("") }
@@ -691,7 +713,7 @@ private fun ForgotPasswordDialog(
                                     .clip(RoundedCornerShape(14.dp))
                                 .background(
                                     Brush.linearGradient(
-                                        listOf(BrandDeepTeal, BrandMutedTeal, BrandBrightTeal)
+                                        listOf(AccentOrange, AccentCrimson, AccentDeepRed)
                                     )
                                 )
                                 .padding(10.dp),
@@ -705,13 +727,17 @@ private fun ForgotPasswordDialog(
                             }
                             Column {
                                 Text(
-                                    text = if (step == 1) "Forgot Password?" else "Reset Password",
+                                    text = if (step == 1) s.forgotPasswordTitle else s.resetPasswordTitle,
                                     style = MaterialTheme.typography.headlineSmall,
                                     color = palette.inkPrimary,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = if (step == 1) "Step 1 of 2 • Send OTP" else "Step 2 of 2 • Verify & update",
+                                    text = if (step == 1) {
+                                        if (isHi) "चरण 1 / 2 • OTP भेजें" else "Step 1 of 2 • Send OTP"
+                                    } else {
+                                        if (isHi) "चरण 2 / 2 • सत्यापित करें और अपडेट करें" else "Step 2 of 2 • Verify & update"
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = palette.inkSecondary
                                 )
@@ -723,7 +749,7 @@ private fun ForgotPasswordDialog(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = "Close",
+                                contentDescription = s.close,
                                 tint = palette.inkSecondary
                             )
                         }
@@ -735,13 +761,13 @@ private fun ForgotPasswordDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         ForgotStepPill(
-                            label = "1. Send OTP",
+                            label = if (isHi) "1. OTP भेजें" else "1. Send OTP",
                             active = step == 1,
                             completed = step > 1,
                             modifier = Modifier.weight(1f)
                         )
                         ForgotStepPill(
-                            label = "2. Reset Password",
+                            label = if (isHi) "2. पासवर्ड रीसेट" else "2. Reset Password",
                             active = step == 2,
                             completed = false,
                             modifier = Modifier.weight(1f)
@@ -750,7 +776,7 @@ private fun ForgotPasswordDialog(
 
                     if (step == 1) {
                         Text(
-                            text = "Enter your registered Magic Lock email address and we'll send a 6-digit OTP to reset your password.",
+                            text = s.forgotPasswordDesc,
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.inkSecondary
                         )
@@ -761,7 +787,7 @@ private fun ForgotPasswordDialog(
                                 resetEmail = it
                                 errorMessage = null
                             },
-                            label = "Registered Email *",
+                            label = if (isHi) "पंजीकृत ईमेल *" else "Registered Email *",
                             placeholder = "name@magiclockdc.com",
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                             leadingIcon = {
@@ -774,14 +800,15 @@ private fun ForgotPasswordDialog(
                             testTag = "forgot_password_email_input"
                         )
 
-                        if (!errorMessage.isNullOrBlank()) {
+                        val step1Error = errorMessage
+                        if (!step1Error.isNullOrBlank()) {
                             Surface(
                                 shape = ClayInputShape,
                                 color = palette.errorPillBg,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = errorMessage!!,
+                                    text = step1Error,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.errorPillFg,
                                     fontWeight = FontWeight.SemiBold,
@@ -795,13 +822,13 @@ private fun ForgotPasswordDialog(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             ClaySecondaryButton(
-                                text = "Cancel",
+                                text = s.cancel,
                                 enabled = !isSubmitting,
                                 onClick = onDismiss,
                                 modifier = Modifier.weight(0.45f)
                             )
                             ClayPrimaryButton(
-                                text = "Send OTP",
+                                text = s.sendOtp,
                                 isLoading = isSubmitting,
                                 enabled = !isSubmitting && emailValid,
                                 onClick = {
@@ -828,7 +855,8 @@ private fun ForgotPasswordDialog(
                         }
                     } else {
                         // Step 2: Success notice from Step 1
-                        if (!successMessage.isNullOrBlank()) {
+                        val step2Success = successMessage
+                        if (!step2Success.isNullOrBlank()) {
                             Surface(
                                 shape = ClayInputShape,
                                 color = palette.successPillBg,
@@ -845,7 +873,7 @@ private fun ForgotPasswordDialog(
                                         tint = SuccessGreen
                                     )
                                     Text(
-                                        text = successMessage!!,
+                                        text = step2Success,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = palette.successPillFg,
                                         fontWeight = FontWeight.SemiBold,
@@ -856,7 +884,7 @@ private fun ForgotPasswordDialog(
                         }
 
                         Text(
-                            text = "Account: $cleanEmail",
+                            text = if (isHi) "खाता: $cleanEmail" else "Account: $cleanEmail",
                             style = MaterialTheme.typography.labelLarge,
                             color = palette.inkPrimary,
                             fontWeight = FontWeight.SemiBold
@@ -868,8 +896,8 @@ private fun ForgotPasswordDialog(
                                 otp = input.filter { it.isDigit() }.take(6)
                                 errorMessage = null
                             },
-                            label = "6-Digit OTP *",
-                            placeholder = "Enter 6-digit code",
+                            label = if (isHi) "6-अंकीय OTP *" else "6-Digit OTP *",
+                            placeholder = if (isHi) "6-अंकीय कोड दर्ज करें" else "Enter 6-digit code",
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             leadingIcon = {
                                 Icon(
@@ -878,7 +906,7 @@ private fun ForgotPasswordDialog(
                                     tint = palette.inkMuted
                                 )
                             },
-                            supportingText = "${otp.length}/6 digits entered",
+                            supportingText = if (isHi) "${otp.length}/6 अंक दर्ज किए गए" else "${otp.length}/6 digits entered",
                             testTag = "reset_password_otp_input"
                         )
 
@@ -888,8 +916,8 @@ private fun ForgotPasswordDialog(
                                 newPassword = it
                                 errorMessage = null
                             },
-                            label = "New Password *",
-                            placeholder = "Minimum 6 characters",
+                            label = if (isHi) "नया पासवर्ड *" else "New Password *",
+                            placeholder = if (isHi) "कम से कम 6 अक्षर" else "Minimum 6 characters",
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                             visualTransformation = if (showNewPassword) {
                                 VisualTransformation.None
@@ -907,14 +935,18 @@ private fun ForgotPasswordDialog(
                                 IconButton(onClick = { showNewPassword = !showNewPassword }) {
                                     Icon(
                                         imageVector = if (showNewPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                        contentDescription = if (showNewPassword) "Hide password" else "Show password",
+                                        contentDescription = if (showNewPassword) {
+                                            if (isHi) "पासवर्ड छिपाएं" else "Hide password"
+                                        } else {
+                                            if (isHi) "पासवर्ड दिखाएं" else "Show password"
+                                        },
                                         tint = palette.inkSecondary
                                     )
                                 }
                             },
                             isError = newPassword.isNotEmpty() && newPassword.length < 6,
                             supportingText = if (newPassword.isNotEmpty() && newPassword.length < 6) {
-                                "Must be at least 6 characters"
+                                if (isHi) "कम से कम 6 अक्षर होने चाहिए" else "Must be at least 6 characters"
                             } else null,
                             testTag = "reset_password_new_input"
                         )
@@ -925,8 +957,8 @@ private fun ForgotPasswordDialog(
                                 confirmPassword = it
                                 errorMessage = null
                             },
-                            label = "Confirm Password *",
-                            placeholder = "Re-enter new password",
+                            label = if (isHi) "पासवर्ड की पुष्टि करें *" else "Confirm Password *",
+                            placeholder = if (isHi) "नया पासवर्ड दोबारा दर्ज करें" else "Re-enter new password",
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                             visualTransformation = if (showConfirmPassword) {
                                 VisualTransformation.None
@@ -944,24 +976,31 @@ private fun ForgotPasswordDialog(
                                 IconButton(onClick = { showConfirmPassword = !showConfirmPassword }) {
                                     Icon(
                                         imageVector = if (showConfirmPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                        contentDescription = if (showConfirmPassword) "Hide password" else "Show password",
+                                        contentDescription = if (showConfirmPassword) {
+                                            if (isHi) "पासवर्ड छिपाएं" else "Hide password"
+                                        } else {
+                                            if (isHi) "पासवर्ड दिखाएं" else "Show password"
+                                        },
                                         tint = palette.inkSecondary
                                     )
                                 }
                             },
                             isError = !passwordsMatch,
-                            supportingText = if (!passwordsMatch) "Passwords do not match" else null,
+                            supportingText = if (!passwordsMatch) {
+                                if (isHi) "पासवर्ड मेल नहीं खाते" else "Passwords do not match"
+                            } else null,
                             testTag = "reset_password_confirm_input"
                         )
 
-                        if (!errorMessage.isNullOrBlank()) {
+                        val step2Error = errorMessage
+                        if (!step2Error.isNullOrBlank()) {
                             Surface(
                                 shape = ClayInputShape,
                                 color = palette.errorPillBg,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = errorMessage!!,
+                                    text = step2Error,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.errorPillFg,
                                     fontWeight = FontWeight.SemiBold,
@@ -999,7 +1038,7 @@ private fun ForgotPasswordDialog(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = "Change email",
+                                        text = if (isHi) "ईमेल बदलें" else "Change email",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = palette.inkSecondary,
                                         fontWeight = FontWeight.SemiBold
@@ -1046,7 +1085,11 @@ private fun ForgotPasswordDialog(
                                         )
                                     }
                                     Text(
-                                        text = if (isResending) "Sending..." else "Resend OTP",
+                                        text = if (isResending) {
+                                            if (isHi) "भेजा जा रहा है..." else "Sending..."
+                                        } else {
+                                            s.resendOtp
+                                        },
                                         style = MaterialTheme.typography.labelMedium,
                                         color = palette.accentPrimary,
                                         fontWeight = FontWeight.Bold
@@ -1060,13 +1103,13 @@ private fun ForgotPasswordDialog(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             ClaySecondaryButton(
-                                text = "Cancel",
+                                text = s.cancel,
                                 enabled = !isSubmitting && !isResending,
                                 onClick = onDismiss,
                                 modifier = Modifier.weight(0.45f)
                             )
                             ClayPrimaryButton(
-                                text = "Reset Password",
+                                text = s.resetPasswordTitle,
                                 isLoading = isSubmitting,
                                 enabled = canReset,
                                 onClick = {
@@ -1110,7 +1153,7 @@ private fun ForgotStepPill(
             .then(
                 if (active) {
                     Modifier.background(
-                        Brush.linearGradient(listOf(BrandDeepTeal, BrandMutedTeal))
+                        Brush.linearGradient(listOf(AccentOrange, AccentCrimson, AccentDeepRed))
                     )
                 } else {
                     Modifier

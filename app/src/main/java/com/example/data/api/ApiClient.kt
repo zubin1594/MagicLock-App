@@ -81,9 +81,7 @@ class ApiClient(
     private var currentBaseUrl: String = ApiConfig.normalizeBaseUrl(baseUrlProvider())
     private var cachedApi: MagicLockApi? = null
 
-    private val moshi: Moshi = Moshi.Builder()
-        .addLast(KotlinJsonAdapterFactory())
-        .build()
+    private val moshi: Moshi = SafeMoshiFactory.build()
 
     private val authInterceptor = Interceptor { chain ->
         val original = chain.request()
@@ -132,15 +130,18 @@ class ApiClient(
     @Synchronized
     fun service(baseUrl: String = currentBaseUrl): MagicLockApi {
         val normalized = ApiConfig.normalizeBaseUrl(baseUrl)
-        if (cachedApi == null || currentBaseUrl != normalized) {
-            currentBaseUrl = normalized
-            cachedApi = Retrofit.Builder()
-                .baseUrl(normalized)
-                .client(okHttpClient)
-                .addConverterFactory(MoshiConverterFactory.create(moshi))
-                .build()
-                .create(MagicLockApi::class.java)
+        val existing = cachedApi
+        if (existing != null && currentBaseUrl == normalized) {
+            return existing
         }
-        return cachedApi!!
+        currentBaseUrl = normalized
+        val created = Retrofit.Builder()
+            .baseUrl(normalized)
+            .client(okHttpClient)
+            .addConverterFactory(MoshiConverterFactory.create(moshi).asLenient())
+            .build()
+            .create(MagicLockApi::class.java)
+        cachedApi = created
+        return created
     }
 }

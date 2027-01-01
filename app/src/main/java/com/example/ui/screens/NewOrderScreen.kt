@@ -94,15 +94,11 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import com.example.ui.components.ClayHeroShape
 import com.example.ui.i18n.AppLocale
-import com.example.ui.theme.BrandBrightTeal
-import com.example.ui.theme.BrandDeepTeal
-import com.example.ui.theme.BrandMutedTeal
-import com.example.ui.theme.BrandNavy
-import com.example.ui.theme.BrightNavyAccent
+import com.example.ui.theme.AccentCrimson
+import com.example.ui.theme.AccentDeepRed
+import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.MonoCodeStyle
-import com.example.ui.theme.RoyalNavy
-import com.example.ui.theme.SuccessGreen
 import com.example.util.INDIAN_STATES_AND_UTS
 import com.example.util.PlatformUtils
 import kotlinx.coroutines.launch
@@ -162,6 +158,7 @@ fun NewOrderScreen(
     val scope = rememberCoroutineScope()
     val palette = ClayTheme.colors
     val s = AppLocale.strings
+    val isHi = s.langCode == "hi"
     val navPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     var step by remember { mutableIntStateOf(1) }
@@ -259,7 +256,7 @@ fun NewOrderScreen(
             ) {
                 ClayCircleIconButton(
                     icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = s.back,
                     onClick = {
                         when {
                             createdResult != null -> onClose()
@@ -275,7 +272,11 @@ fun NewOrderScreen(
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (createdResult != null) "Order Confirmed" else "New Customer Order",
+                        text = if (createdResult != null) {
+                            if (isHi) "ऑर्डर पुष्ट हुआ" else "Order Confirmed"
+                        } else {
+                            if (isHi) "नया ग्राहक ऑर्डर" else "New Customer Order"
+                        },
                         style = MaterialTheme.typography.headlineMedium,
                         color = palette.inkPrimary,
                         fontWeight = FontWeight.Bold
@@ -283,13 +284,13 @@ fun NewOrderScreen(
                     if (createdResult == null) {
                         Text(
                             text = when (step) {
-                                1 -> "Step 1 of 4 · Select Magic Lock Product"
-                                2 -> "Step 2 of 4 · Customer KYC Verification"
-                                3 -> "Step 3 of 4 · Payment (Cash / UPI)"
-                                else -> "Step 4 of 4 · Review & Punch Order"
+                                1 -> if (isHi) "चरण 1 / 4 · मैजिक लॉक उत्पाद चुनें" else "Step 1 of 4 · Select Magic Lock Product"
+                                2 -> if (isHi) "चरण 2 / 4 · ग्राहक KYC सत्यापन" else "Step 2 of 4 · Customer KYC Verification"
+                                3 -> if (isHi) "चरण 3 / 4 · भुगतान (नकद / UPI)" else "Step 3 of 4 · Payment (Cash / UPI)"
+                                else -> if (isHi) "चरण 4 / 4 · समीक्षा करें और ऑर्डर पंच करें" else "Step 4 of 4 · Review & Punch Order"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = palette.accentTeal,
+                            color = palette.accentPrimary,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -305,7 +306,7 @@ fun NewOrderScreen(
                         .padding(bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val activeBar = if (palette.isDark) BrightNavyAccent else RoyalNavy
+                    val activeBar = palette.accentPrimary
                     (1..4).forEach { idx ->
                         Box(
                             modifier = Modifier
@@ -356,19 +357,19 @@ fun NewOrderScreen(
                                     )
                                     .clip(CircleShape)
                                     .background(
-                                        Brush.linearGradient(listOf(BrandDeepTeal, BrandMutedTeal, BrandBrightTeal))
+                                        Brush.linearGradient(listOf(AccentOrange, AccentCrimson, AccentDeepRed))
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Verified,
-                                    contentDescription = "Order punched",
+                                    contentDescription = if (isHi) "ऑर्डर पंच हो गया" else "Order punched",
                                     tint = Color.White,
                                     modifier = Modifier.size(38.dp)
                                 )
                             }
                             Text(
-                                text = "Order Punched!",
+                                text = if (isHi) "ऑर्डर पंच हो गया!" else "Order Punched!",
                                 style = MaterialTheme.typography.headlineLarge,
                                 color = palette.inkPrimary,
                                 fontWeight = FontWeight.ExtraBold,
@@ -380,8 +381,12 @@ fun NewOrderScreen(
                                 color = palette.accentPrimary,
                                 fontWeight = FontWeight.ExtraBold
                             )
+                            val modeDisp = if (isHi && paymentMode == "Cash") "नकद" else paymentMode
+                            val statusDisp = if (isHi) {
+                                if (paymentStatus == "Paid") "भुगतान पूर्ण" else "लंबित"
+                            } else paymentStatus
                             ClayStatusPill(
-                                text = "$paymentMode · $paymentStatus",
+                                text = "$modeDisp · $statusDisp",
                                 backgroundColor = palette.successPillBg,
                                 contentColor = palette.successPillFg
                             )
@@ -399,7 +404,7 @@ fun NewOrderScreen(
                             contentPadding = PaddingValues(14.dp),
                             onClick = {
                                 clipboardManager.setText(AnnotatedString(shortOrderId))
-                                onToast("Order ID #$shortOrderId copied")
+                                onToast(if (isHi) "ऑर्डर आईडी #$shortOrderId कॉपी हुई" else "Order ID #$shortOrderId copied")
                             },
                             modifier = Modifier.weight(1f)
                         ) {
@@ -409,14 +414,14 @@ fun NewOrderScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "ORDER ID",
+                                    text = if (isHi) "ऑर्डर आईडी" else "ORDER ID",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.inkMuted,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Icon(
                                     imageVector = Icons.Rounded.ContentCopy,
-                                    contentDescription = "Copy order ID",
+                                    contentDescription = if (isHi) "ऑर्डर आईडी कॉपी करें" else "Copy order ID",
                                     tint = palette.accentPrimary,
                                     modifier = Modifier.size(14.dp)
                                 )
@@ -437,7 +442,7 @@ fun NewOrderScreen(
                             onClick = {
                                 if (done.policyNumber.isNotBlank()) {
                                     clipboardManager.setText(AnnotatedString(done.policyNumber))
-                                    onToast("Policy number copied")
+                                    onToast(if (isHi) "पॉलिसी नंबर कॉपी हुआ" else "Policy number copied")
                                 }
                             },
                             modifier = Modifier.weight(1f)
@@ -448,7 +453,7 @@ fun NewOrderScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "POLICY NO.",
+                                    text = if (isHi) "पॉलिसी नं." else "POLICY NO.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.inkMuted,
                                     fontWeight = FontWeight.Bold
@@ -456,7 +461,7 @@ fun NewOrderScreen(
                                 if (done.policyNumber.isNotBlank()) {
                                     Icon(
                                         imageVector = Icons.Rounded.ContentCopy,
-                                        contentDescription = "Copy policy number",
+                                        contentDescription = if (isHi) "पॉलिसी नंबर कॉपी करें" else "Copy policy number",
                                         tint = palette.accentPrimary,
                                         modifier = Modifier.size(14.dp)
                                     )
@@ -464,7 +469,7 @@ fun NewOrderScreen(
                             }
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = done.policyNumber.ifBlank { "Generating" },
+                                text = done.policyNumber.ifBlank { if (isHi) "बन रहा है" else "Generating" },
                                 style = MonoCodeStyle,
                                 color = if (done.policyNumber.isNotBlank()) palette.successText else palette.inkMuted,
                                 fontWeight = FontWeight.Bold,
@@ -487,19 +492,23 @@ fun NewOrderScreen(
                         ) {
                             ClayIconBadge(
                                 icon = Icons.Rounded.MarkEmailRead,
-                                backgroundColor = BrandDeepTeal,
+                                backgroundColor = AccentCrimson,
                                 iconTint = Color.White,
                                 size = 38.dp
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Email PDF Dispatched",
+                                    text = if (isHi) "ईमेल PDF भेज दिया गया" else "Email PDF Dispatched",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = palette.accentPrimary,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Invoice & Insurance certificate queued for $emailTrimmed",
+                                    text = if (isHi) {
+                                        "$emailTrimmed के लिए इनवॉइस और बीमा प्रमाणपत्र कतार में है"
+                                    } else {
+                                        "Invoice & Insurance certificate queued for $emailTrimmed"
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.inkSecondary
                                 )
@@ -510,7 +519,7 @@ fun NewOrderScreen(
                     // Receipt Summary Card
                     ClayCard(elevation = 10.dp, contentPadding = PaddingValues(18.dp)) {
                         Text(
-                            text = "Receipt Summary",
+                            text = if (isHi) "रसीद सारांश" else "Receipt Summary",
                             style = MaterialTheme.typography.titleSmall,
                             color = palette.inkPrimary,
                             fontWeight = FontWeight.Bold
@@ -522,19 +531,23 @@ fun NewOrderScreen(
                             }
                         } else {
                             val only = selectedOrderItems.firstOrNull()
-                            SummaryRow("Product", "${only?.first?.name.orEmpty()} × ${only?.second ?: 1}")
+                            SummaryRow(if (isHi) "उत्पाद" else "Product", "${only?.first?.name.orEmpty()} × ${only?.second ?: 1}")
                         }
-                        SummaryRow("Customer", customerName.trim())
-                        SummaryRow("Mobile", phoneDigits)
-                        SummaryRow("City / State", "$customerCity, $customerState")
-                        if (serialNumber.isNotBlank()) SummaryRow("Serial No.", serialNumber.trim())
+                        SummaryRow(if (isHi) "ग्राहक" else "Customer", customerName.trim())
+                        SummaryRow(if (isHi) "मोबाइल" else "Mobile", phoneDigits)
+                        SummaryRow(if (isHi) "शहर / राज्य" else "City / State", "$customerCity, $customerState")
+                        if (serialNumber.isNotBlank()) SummaryRow(if (isHi) "सीरियल नं." else "Serial No.", serialNumber.trim())
                         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = palette.divider)
-                        SummaryRow("Total Charged", PlatformUtils.formatInr(effectiveAmount))
+                        SummaryRow(if (isHi) "कुल राशि" else "Total Charged", PlatformUtils.formatInr(effectiveAmount))
                     }
 
                     // Crisp Action Buttons
                     ClayPrimaryButton(
-                        text = if (isSendingEmailPdf) "Resending Email PDF..." else "Resend Email PDF",
+                        text = if (isSendingEmailPdf) {
+                            if (isHi) "ईमेल PDF पुनः भेज रहे हैं..." else "Resending Email PDF..."
+                        } else {
+                            if (isHi) "ईमेल PDF पुनः भेजें" else "Resend Email PDF"
+                        },
                         icon = Icons.Rounded.Email,
                         isLoading = isSendingEmailPdf,
                         enabled = !isSendingEmailPdf,
@@ -556,7 +569,7 @@ fun NewOrderScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         ClaySecondaryButton(
-                            text = "Download PDF",
+                            text = s.downloadPdf,
                             icon = Icons.Rounded.Download,
                             enabled = pdfUrl.isNotBlank(),
                             onClick = {
@@ -567,13 +580,19 @@ fun NewOrderScreen(
                                     title = "Magic Lock Invoice ${done.orderNumber}",
                                     authToken = authToken
                                 )
-                                onToast(if (ok) "Downloading PDF to Downloads folder..." else "Opening PDF...")
+                                onToast(
+                                    if (ok) {
+                                        if (isHi) "डाउनलोड फ़ोल्डर में PDF सहेजी जा रही है..." else "Downloading PDF to Downloads folder..."
+                                    } else {
+                                        if (isHi) "PDF खुल रही है..." else "Opening PDF..."
+                                    }
+                                )
                             },
                             modifier = Modifier.weight(1f),
                             testTag = "order_success_download_pdf"
                         )
                         ClaySecondaryButton(
-                            text = "Share PDF",
+                            text = s.sharePdf,
                             icon = Icons.Rounded.Share,
                             onClick = {
                                 val msg = "Magic Lock Order Confirmed!\nOrder: ${done.orderNumber}\nPolicy: ${done.policyNumber}\nCustomer: $customerName\nAmount: ${PlatformUtils.formatInr(effectiveAmount)} ($paymentMode)" +
@@ -594,7 +613,7 @@ fun NewOrderScreen(
                                             putExtra(android.content.Intent.EXTRA_SUBJECT, "Magic Lock Order ${done.orderNumber}")
                                             putExtra(android.content.Intent.EXTRA_TEXT, msg)
                                         }
-                                        context.startActivity(android.content.Intent.createChooser(shareIntent, "Share Order Details"))
+                                        context.startActivity(android.content.Intent.createChooser(shareIntent, if (isHi) "ऑर्डर विवरण साझा करें" else "Share Order Details"))
                                     }
                                 }
                             },
@@ -603,7 +622,7 @@ fun NewOrderScreen(
                         )
                     }
                     ClaySecondaryButton(
-                        text = "Back to Dashboard",
+                        text = if (isHi) "डैशबोर्ड पर वापस जाएं" else "Back to Dashboard",
                         onClick = onClose,
                         modifier = Modifier.fillMaxWidth(),
                         testTag = "order_success_done"
@@ -637,8 +656,9 @@ fun NewOrderScreen(
                                             onClick = {
                                                 val next = !multiProductMode
                                                 multiProductMode = next
-                                                if (next && selectedQuantities.isEmpty() && selectedProduct != null) {
-                                                    selectedQuantities = mapOf(selectedProduct!!.id to quantity)
+                                                val currentProduct = selectedProduct
+                                                if (next && selectedQuantities.isEmpty() && currentProduct != null) {
+                                                    selectedQuantities = mapOf(currentProduct.id to quantity)
                                                 } else if (!next && selectedOrderItems.isNotEmpty()) {
                                                     selectedProduct = selectedOrderItems.first().first
                                                     quantity = selectedOrderItems.first().second
@@ -660,15 +680,16 @@ fun NewOrderScreen(
                                                         checked = multiProductMode,
                                                         onCheckedChange = { next ->
                                                             multiProductMode = next
-                                                            if (next && selectedQuantities.isEmpty() && selectedProduct != null) {
-                                                                selectedQuantities = mapOf(selectedProduct!!.id to quantity)
+                                                            val currentProduct = selectedProduct
+                                                            if (next && selectedQuantities.isEmpty() && currentProduct != null) {
+                                                                selectedQuantities = mapOf(currentProduct.id to quantity)
                                                             } else if (!next && selectedOrderItems.isNotEmpty()) {
                                                                 selectedProduct = selectedOrderItems.first().first
                                                                 quantity = selectedOrderItems.first().second
                                                             }
                                                         },
                                                         colors = CheckboxDefaults.colors(
-                                                            checkedColor = BrandDeepTeal,
+                                                            checkedColor = palette.accentPrimary,
                                                             checkmarkColor = Color.White,
                                                             uncheckedColor = palette.inkSecondary
                                                         ),
@@ -683,12 +704,13 @@ fun NewOrderScreen(
                                                         )
                                                         Text(
                                                             text = if (multiProductMode) {
-                                                                "${selectedOrderItems.size} selected · ${PlatformUtils.formatInr(computedDefaultTotal)}"
+                                                                if (isHi) "${selectedOrderItems.size} चयनित · ${PlatformUtils.formatInr(computedDefaultTotal)}"
+                                                                else "${selectedOrderItems.size} selected · ${PlatformUtils.formatInr(computedDefaultTotal)}"
                                                             } else {
-                                                                "Punch multiple products in one order"
+                                                                if (isHi) "एक ही ऑर्डर में कई उत्पाद पंच करें" else "Punch multiple products in one order"
                                                             },
                                                             style = MaterialTheme.typography.labelSmall,
-                                                            color = palette.accentTeal
+                                                            color = palette.accentPrimary
                                                         )
                                                     }
                                                 }
@@ -700,9 +722,9 @@ fun NewOrderScreen(
                                     item {
                                         ClayEmptyStateCard(
                                             icon = Icons.Rounded.Inventory2,
-                                            title = "No live products loaded",
-                                            subtitle = "Tap below to load live Magic Lock products from /products.php.",
-                                            actionText = "Reload Products",
+                                            title = if (isHi) "कोई लाइव उत्पाद लोड नहीं हुआ" else "No live products loaded",
+                                            subtitle = if (isHi) "मैजिक लॉक के लाइव उत्पाद लोड करने के लिए नीचे टैप करें।" else "Tap below to load live Magic Lock products from /products.php.",
+                                            actionText = if (isHi) "उत्पाद पुनः लोड करें" else "Reload Products",
                                             onAction = onRefreshProducts
                                         )
                                     }
@@ -817,51 +839,53 @@ fun NewOrderScreen(
                                     ClayTextField(
                                         value = customerName,
                                         onValueChange = { customerName = it },
-                                        label = "Customer Full Name *",
-                                        placeholder = "Enter customer name",
+                                        label = if (isHi) "ग्राहक का पूरा नाम *" else "Customer Full Name *",
+                                        placeholder = if (isHi) "ग्राहक का नाम दर्ज करें" else "Enter customer name",
                                         isError = customerName.isNotEmpty() && !isNameValid,
-                                        supportingText = if (customerName.isNotEmpty() && !isNameValid) "Full name is compulsory" else null,
+                                        supportingText = if (customerName.isNotEmpty() && !isNameValid) {
+                                            if (isHi) "पूरा नाम अनिवार्य है" else "Full name is compulsory"
+                                        } else null,
                                         testTag = "kyc_name_input"
                                     )
                                     ClayTextField(
                                         value = customerPhone,
                                         onValueChange = { input -> customerPhone = input.filter { it.isDigit() }.take(10) },
-                                        label = "Mobile Number (10 digits) *",
-                                        placeholder = "10-digit mobile number",
+                                        label = if (isHi) "मोबाइल नंबर (10 अंक) *" else "Mobile Number (10 digits) *",
+                                        placeholder = if (isHi) "10-अंकों का मोबाइल नंबर" else "10-digit mobile number",
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                         isError = customerPhone.isNotEmpty() && !isPhoneValid,
-                                        supportingText = "${phoneDigits.length}/10 digits required",
+                                        supportingText = if (isHi) "${phoneDigits.length}/10 अंक आवश्यक" else "${phoneDigits.length}/10 digits required",
                                         testTag = "kyc_phone_input"
                                     )
                                     ClayTextField(
                                         value = customerAadhaar,
                                         onValueChange = { input -> customerAadhaar = input.filter { it.isDigit() }.take(12) },
-                                        label = "Aadhaar Number (12 digits) *",
-                                        placeholder = "12-digit Aadhaar number",
+                                        label = if (isHi) "आधार नंबर (12 अंक) *" else "Aadhaar Number (12 digits) *",
+                                        placeholder = if (isHi) "12-अंकों का आधार नंबर" else "12-digit Aadhaar number",
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                         isError = customerAadhaar.isNotEmpty() && !isAadhaarValid,
-                                        supportingText = "${aadhaarDigits.length}/12 digits required",
+                                        supportingText = if (isHi) "${aadhaarDigits.length}/12 अंक आवश्यक" else "${aadhaarDigits.length}/12 digits required",
                                         testTag = "kyc_aadhaar_input"
                                     )
                                     ClayTextField(
                                         value = customerEmail,
                                         onValueChange = { customerEmail = it },
-                                        label = "Email Address (For Invoice & Policy PDF) *",
+                                        label = if (isHi) "ईमेल पता (इनवॉइस और पॉलिसी PDF के लिए) *" else "Email Address (For Invoice & Policy PDF) *",
                                         placeholder = "customer@example.com",
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                                         isError = customerEmail.isNotEmpty() && !isEmailValid,
                                         supportingText = if (customerEmail.isNotEmpty() && !isEmailValid) {
-                                            "Enter a valid email address for PDF delivery"
+                                            if (isHi) "PDF डिलीवरी के लिए मान्य ईमेल पता दर्ज करें" else "Enter a valid email address for PDF delivery"
                                         } else {
-                                            "Required — invoice & insurance PDF will be emailed here"
+                                            if (isHi) "आवश्यक — इनवॉइस और बीमा PDF यहाँ ईमेल की जाएगी" else "Required — invoice & insurance PDF will be emailed here"
                                         },
                                         testTag = "kyc_email_input"
                                     )
                                     ClayTextField(
                                         value = customerAddress,
                                         onValueChange = { customerAddress = it },
-                                        label = "Street Address *",
-                                        placeholder = "Flat / Building / Area",
+                                        label = if (isHi) "पूरा पता *" else "Street Address *",
+                                        placeholder = if (isHi) "फ्लैट / बिल्डिंग / क्षेत्र" else "Flat / Building / Area",
                                         singleLine = false,
                                         maxLines = 2,
                                         isError = customerAddress.isNotEmpty() && !isAddressValid,
@@ -874,8 +898,8 @@ fun NewOrderScreen(
                                         ClayTextField(
                                             value = customerCity,
                                             onValueChange = { customerCity = it },
-                                            label = "City *",
-                                            placeholder = "City",
+                                            label = if (isHi) "शहर *" else "City *",
+                                            placeholder = if (isHi) "शहर" else "City",
                                             isError = customerCity.isNotEmpty() && !isCityValid,
                                             modifier = Modifier.weight(1.1f),
                                             testTag = "kyc_city_input"
@@ -883,7 +907,7 @@ fun NewOrderScreen(
                                         ClayTextField(
                                             value = customerPin,
                                             onValueChange = { input -> customerPin = input.filter { it.isDigit() }.take(6) },
-                                            label = "PIN (6 digits) *",
+                                            label = if (isHi) "पिन (6 अंक) *" else "PIN (6 digits) *",
                                             placeholder = "400001",
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                             isError = customerPin.isNotEmpty() && !isPinValid,
@@ -893,7 +917,7 @@ fun NewOrderScreen(
                                         )
                                     }
                                     IndianStateDropdown(
-                                        label = "State / Union Territory *",
+                                        label = if (isHi) "राज्य / केंद्र शासित प्रदेश *" else "State / Union Territory *",
                                         selectedState = customerState,
                                         options = INDIAN_STATES_AND_UTS,
                                         onSelect = { customerState = it },
@@ -907,12 +931,12 @@ fun NewOrderScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 ClaySecondaryButton(
-                                    text = "Back",
+                                    text = s.back,
                                     onClick = { step = 1 },
                                     modifier = Modifier.weight(0.42f)
                                 )
                                 ClayPrimaryButton(
-                                    text = "Continue to Payment",
+                                    text = if (isHi) "भुगतान पर आगे बढ़ें" else "Continue to Payment",
                                     enabled = isKycStepValid,
                                     onClick = { step = 3 },
                                     modifier = Modifier.weight(1f),
@@ -934,7 +958,7 @@ fun NewOrderScreen(
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             Text(
-                                text = "Select Payment Mode",
+                                text = if (isHi) "भुगतान माध्यम चुनें" else "Select Payment Mode",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = palette.inkPrimary,
                                 fontWeight = FontWeight.Bold
@@ -944,8 +968,8 @@ fun NewOrderScreen(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 PaymentModeClayCard(
-                                    title = "Cash",
-                                    subtitle = "Direct cash receipt",
+                                    title = if (isHi) "नकद" else "Cash",
+                                    subtitle = if (isHi) "सीधी नकद रसीद" else "Direct cash receipt",
                                     icon = Icons.Rounded.Payments,
                                     selected = paymentMode == "Cash",
                                     onClick = { paymentMode = "Cash" },
@@ -954,7 +978,7 @@ fun NewOrderScreen(
                                 )
                                 PaymentModeClayCard(
                                     title = "UPI",
-                                    subtitle = "GPay / PhonePe / Paytm",
+                                    subtitle = if (isHi) "GPay / PhonePe / Paytm" else "GPay / PhonePe / Paytm",
                                     icon = Icons.Rounded.AccountBalance,
                                     selected = paymentMode == "UPI",
                                     onClick = { paymentMode = "UPI" },
@@ -970,28 +994,32 @@ fun NewOrderScreen(
                                         onValueChange = { input ->
                                             customAmountText = input.filter { it.isDigit() || it == '.' }
                                         },
-                                        label = "Custom Amount (₹) *",
+                                        label = if (isHi) "कस्टम राशि (₹) *" else "Custom Amount (₹) *",
                                         placeholder = computedDefaultTotal.toLong().toString(),
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                         isError = customAmountText.isNotEmpty() && (parsedCustomAmount == null || parsedCustomAmount <= 0.0),
-                                        supportingText = "Catalog subtotal: ${PlatformUtils.formatInr(computedDefaultTotal)} — editable for negotiated dealer billing",
+                                        supportingText = if (isHi) {
+                                            "कैटलॉग उप-योग: ${PlatformUtils.formatInr(computedDefaultTotal)} — डीलर बिलिंग के लिए संपादन योग्य"
+                                        } else {
+                                            "Catalog subtotal: ${PlatformUtils.formatInr(computedDefaultTotal)} — editable for negotiated dealer billing"
+                                        },
                                         testTag = "payment_custom_amount_input"
                                     )
 
                                     Text(
-                                        text = "Payment Status",
+                                        text = if (isHi) "भुगतान स्थिति" else "Payment Status",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = palette.inkPrimary,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         ClayFilterChip(
-                                            label = "Paid",
+                                            label = if (isHi) "भुगतान पूर्ण" else "Paid",
                                             selected = paymentStatus == "Paid",
                                             onClick = { paymentStatus = "Paid" }
                                         )
                                         ClayFilterChip(
-                                            label = "Pending",
+                                            label = if (isHi) "लंबित" else "Pending",
                                             selected = paymentStatus == "Pending",
                                             onClick = { paymentStatus = "Pending" }
                                         )
@@ -1001,8 +1029,8 @@ fun NewOrderScreen(
                                         ClayTextField(
                                             value = paymentRef,
                                             onValueChange = { paymentRef = it },
-                                            label = "UPI Transaction Reference (Optional)",
-                                            placeholder = "UTR / Reference ID",
+                                            label = if (isHi) "UPI ट्रांज़ैक्शन संदर्भ (वैकल्पिक)" else "UPI Transaction Reference (Optional)",
+                                            placeholder = if (isHi) "UTR / संदर्भ आईडी" else "UTR / Reference ID",
                                             testTag = "payment_ref_input"
                                         )
                                     }
@@ -1010,16 +1038,16 @@ fun NewOrderScreen(
                                     ClayTextField(
                                         value = serialNumber,
                                         onValueChange = { serialNumber = it },
-                                        label = "Lock Serial Number (Optional)",
-                                        placeholder = "e.g. ML-2026-00412",
+                                        label = if (isHi) "लॉक सीरियल नंबर (वैकल्पिक)" else "Lock Serial Number (Optional)",
+                                        placeholder = if (isHi) "उदा. ML-2026-00412" else "e.g. ML-2026-00412",
                                         testTag = "order_serial_input"
                                     )
 
                                     ClayTextField(
                                         value = notes,
                                         onValueChange = { notes = it },
-                                        label = "Notes (Optional)",
-                                        placeholder = "Installation notes or dispatch details",
+                                        label = if (isHi) "नोट्स (वैकल्पिक)" else "Notes (Optional)",
+                                        placeholder = if (isHi) "इंस्टॉलेशन नोट्स या डिस्पैच विवरण" else "Installation notes or dispatch details",
                                         singleLine = false,
                                         maxLines = 2
                                     )
@@ -1031,12 +1059,12 @@ fun NewOrderScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 ClaySecondaryButton(
-                                    text = "Back",
+                                    text = s.back,
                                     onClick = { step = 2 },
                                     modifier = Modifier.weight(0.42f)
                                 )
                                 ClayPrimaryButton(
-                                    text = "Review Summary",
+                                    text = if (isHi) "सारांश देखें" else "Review Summary",
                                     enabled = isPaymentStepValid,
                                     onClick = {
                                         onClearError()
@@ -1063,7 +1091,7 @@ fun NewOrderScreen(
                         ) {
                             ClayCard(elevation = 12.dp, contentPadding = PaddingValues(18.dp)) {
                                 Text(
-                                    text = "Order & KYC Summary",
+                                    text = if (isHi) "ऑर्डर और KYC सारांश" else "Order & KYC Summary",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = palette.inkPrimary,
                                     fontWeight = FontWeight.Bold
@@ -1075,20 +1103,22 @@ fun NewOrderScreen(
                                     }
                                 } else {
                                     val only = selectedOrderItems.firstOrNull()
-                                    SummaryRow("Product", "${only?.first?.name ?: ""} × ${only?.second ?: 1}")
+                                    SummaryRow(if (isHi) "उत्पाद" else "Product", "${only?.first?.name ?: ""} × ${only?.second ?: 1}")
                                     SummaryRow("SKU", only?.first?.sku ?: "—")
                                 }
                                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = palette.divider)
-                                SummaryRow("Customer", customerName.trim())
-                                SummaryRow("Phone", phoneDigits)
-                                SummaryRow("Aadhaar", "XXXX-XXXX-${aadhaarDigits.takeLast(4)}")
-                                SummaryRow("Email (PDF Delivery)", emailTrimmed)
-                                SummaryRow("Address", "$customerAddress, $customerCity, $customerState - $pinDigits")
+                                SummaryRow(if (isHi) "ग्राहक" else "Customer", customerName.trim())
+                                SummaryRow(if (isHi) "फ़ोन" else "Phone", phoneDigits)
+                                SummaryRow(if (isHi) "आधार" else "Aadhaar", "XXXX-XXXX-${aadhaarDigits.takeLast(4)}")
+                                SummaryRow(if (isHi) "ईमेल (PDF डिलीवरी)" else "Email (PDF Delivery)", emailTrimmed)
+                                SummaryRow(if (isHi) "पता" else "Address", "$customerAddress, $customerCity, $customerState - $pinDigits")
                                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = palette.divider)
-                                SummaryRow("Payment Mode", "$paymentMode ($paymentStatus)")
-                                if (paymentRef.isNotBlank()) SummaryRow("UPI Reference", paymentRef.trim())
-                                if (serialNumber.isNotBlank()) SummaryRow("Serial No.", serialNumber.trim())
-                                SummaryRow("Total Billed", PlatformUtils.formatInr(effectiveAmount))
+                                val modeLabel = if (isHi && paymentMode == "Cash") "नकद" else paymentMode
+                                val statusLabel = if (isHi) (if (paymentStatus == "Paid") "भुगतान पूर्ण" else "लंबित") else paymentStatus
+                                SummaryRow(if (isHi) "भुगतान माध्यम" else "Payment Mode", "$modeLabel ($statusLabel)")
+                                if (paymentRef.isNotBlank()) SummaryRow(if (isHi) "UPI संदर्भ" else "UPI Reference", paymentRef.trim())
+                                if (serialNumber.isNotBlank()) SummaryRow(if (isHi) "सीरियल नं." else "Serial No.", serialNumber.trim())
+                                SummaryRow(if (isHi) "कुल बिल राशि" else "Total Billed", PlatformUtils.formatInr(effectiveAmount))
                             }
 
                             if (!submitError.isNullOrBlank()) {
@@ -1124,7 +1154,7 @@ fun NewOrderScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 ClaySecondaryButton(
-                                    text = "Back",
+                                    text = s.back,
                                     enabled = !isLoading,
                                     onClick = {
                                         onClearError()
@@ -1133,7 +1163,7 @@ fun NewOrderScreen(
                                     modifier = Modifier.weight(0.42f)
                                 )
                                 ClayPrimaryButton(
-                                    text = "Confirm & Punch Order",
+                                    text = if (isHi) "पुष्टि करें और ऑर्डर पंच करें" else "Confirm & Punch Order",
                                     isLoading = isLoading,
                                     enabled = !isLoading && selectedOrderItems.isNotEmpty() && isKycStepValid && isPaymentStepValid,
                                     onClick = {
@@ -1171,6 +1201,7 @@ private fun ProductSelectClayCard(
     onIncreaseQty: () -> Unit
 ) {
     val palette = ClayTheme.colors
+    val isHi = AppLocale.strings.langCode == "hi"
     val fallbackDrawable = remember(product.category, product.name) {
         val text = "${product.category} ${product.name}".lowercase()
         when {
@@ -1239,13 +1270,13 @@ private fun ProductSelectClayCard(
                         modifier = Modifier
                             .size(26.dp)
                             .clip(CircleShape)
-                            .background(if (isSelected) BrandDeepTeal else palette.inputSurface),
+                            .background(if (isSelected) AccentOrange else palette.inputSurface),
                         contentAlignment = Alignment.Center
                     ) {
                         if (isSelected) {
                             Icon(
                                 imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = "Selected",
+                                contentDescription = if (isHi) "चयनित" else "Selected",
                                 tint = Color.White,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -1273,9 +1304,9 @@ private fun ProductSelectClayCard(
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
-                        text = "${product.warrantyMonths}m Warranty",
+                        text = if (isHi) "${product.warrantyMonths} माह वारंटी" else "${product.warrantyMonths}m Warranty",
                         style = MaterialTheme.typography.labelSmall,
-                        color = palette.accentTeal,
+                        color = palette.accentPrimary,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -1294,15 +1325,19 @@ private fun ProductSelectClayCard(
             ) {
                 Column {
                     Text(
-                        text = "Order Quantity",
+                        text = if (isHi) "ऑर्डर मात्रा" else "Order Quantity",
                         style = MaterialTheme.typography.labelLarge,
                         color = palette.inkPrimary,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Subtotal: ${PlatformUtils.formatInr(product.price * quantity)}",
+                        text = if (isHi) {
+                            "उप-योग: ${PlatformUtils.formatInr(product.price * quantity)}"
+                        } else {
+                            "Subtotal: ${PlatformUtils.formatInr(product.price * quantity)}"
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = palette.accentTeal,
+                        color = palette.accentPrimary,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -1319,7 +1354,7 @@ private fun ProductSelectClayCard(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Remove,
-                            contentDescription = "Decrease quantity",
+                            contentDescription = if (isHi) "मात्रा घटाएं" else "Decrease quantity",
                             tint = palette.accentPrimary
                         )
                     }
@@ -1342,7 +1377,7 @@ private fun ProductSelectClayCard(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Add,
-                            contentDescription = "Increase quantity",
+                            contentDescription = if (isHi) "मात्रा बढ़ाएं" else "Increase quantity",
                             tint = palette.accentPrimary
                         )
                     }
@@ -1363,6 +1398,7 @@ private fun PaymentModeClayCard(
     modifier: Modifier = Modifier
 ) {
     val palette = ClayTheme.colors
+    val isHi = AppLocale.strings.langCode == "hi"
     ClayCard(
         elevation = if (selected) 12.dp else 5.dp,
         contentPadding = PaddingValues(14.dp),
@@ -1378,15 +1414,15 @@ private fun PaymentModeClayCard(
         ) {
             ClayIconBadge(
                 icon = icon,
-                backgroundColor = if (selected) BrandDeepTeal else palette.inputSurface,
+                backgroundColor = if (selected) AccentOrange else palette.inputSurface,
                 iconTint = if (selected) Color.White else palette.inkSecondary,
                 size = 38.dp
             )
             if (selected) {
                 Icon(
                     imageVector = Icons.Rounded.CheckCircle,
-                    contentDescription = "Selected",
-                    tint = palette.successText,
+                    contentDescription = if (isHi) "चयनित" else "Selected",
+                    tint = palette.accentPrimary,
                     modifier = Modifier.size(20.dp)
                 )
             }

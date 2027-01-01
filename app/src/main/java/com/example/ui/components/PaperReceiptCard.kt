@@ -48,11 +48,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
+import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.api.ApiConfig
 import com.example.data.api.OrderItem
+import com.example.ui.i18n.AppLocale
 import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.FieryCrimson
 import com.example.ui.theme.FieryDarkRed
@@ -184,6 +189,7 @@ fun PaperReceiptOrderCard(
     modifier: Modifier = Modifier
 ) {
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
     var expanded by remember { mutableStateOf(false) }
 
     val shortOrdId = remember(order.orderNumber, order.id) {
@@ -195,14 +201,27 @@ fun PaperReceiptOrderCard(
     val barcodeText = remember(order.orderNumber, shortOrdId) {
         order.orderNumber.ifBlank { "ML-$shortOrdId" }
     }
-    val barcodeBitmap = remember(barcodeText) {
-        QrCodeUtil.generateBarcodeBitmap(
+    val barcodeBitmap by produceState<Bitmap?>(
+        initialValue = QrCodeUtil.getCachedBarcodeBitmap(
             content = barcodeText,
-            widthPx = 640,
-            heightPx = 88,
+            widthPx = 320,
+            heightPx = 64,
             darkColor = android.graphics.Color.rgb(17, 17, 17),
             lightColor = android.graphics.Color.TRANSPARENT
-        )
+        ),
+        key1 = barcodeText
+    ) {
+        if (value == null) {
+            value = withContext(Dispatchers.Default) {
+                QrCodeUtil.generateBarcodeBitmap(
+                    content = barcodeText,
+                    widthPx = 320,
+                    heightPx = 64,
+                    darkColor = android.graphics.Color.rgb(17, 17, 17),
+                    lightColor = android.graphics.Color.TRANSPARENT
+                )
+            }
+        }
     }
 
     val receiptShape = remember {
@@ -210,7 +229,7 @@ fun PaperReceiptOrderCard(
     }
 
     val infiniteTransition = rememberInfiniteTransition(label = "receipt_sheen")
-    val sheenProgress by infiniteTransition.animateFloat(
+    val sheenProgressState = infiniteTransition.animateFloat(
         initialValue = -0.6f,
         targetValue = 1.6f,
         animationSpec = infiniteRepeatable(
@@ -338,7 +357,7 @@ fun PaperReceiptOrderCard(
                 // Soft diagonal light sheen sweeping gently across the receipt paper
                 val w = size.width
                 val h = size.height
-                val sheenStart = w * sheenProgress
+                val sheenStart = w * sheenProgressState.value
                 val sheenWidth = w * 0.34f
                 drawRect(
                     brush = Brush.linearGradient(
@@ -381,7 +400,7 @@ fun PaperReceiptOrderCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "MAGIC LOCK • RECEIPT",
+                        text = s.officialReceiptBanner,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp,
                         letterSpacing = 1.2.sp,
@@ -389,7 +408,7 @@ fun PaperReceiptOrderCard(
                         color = FieryCrimson
                     )
                     Text(
-                        text = "ORD #$shortOrdId  •  ${order.orderDate.take(10).ifBlank { "—" }}",
+                        text = "${s.orderNoLabel} #$shortOrdId  •  ${order.orderDate.take(10).ifBlank { "—" }}",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -405,14 +424,49 @@ fun PaperReceiptOrderCard(
                         .background(statusBg)
                         .border(1.dp, statusColor.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .testTag("order_status_badge_${order.id}")
                 ) {
+                    val statusDisplay = when (order.paymentStatus.trim().lowercase()) {
+                        "paid", "completed", "success", "verified" -> "PAID"
+                        "pending", "partial" -> "PENDING"
+                        "failed", "cancelled", "declined" -> "FAILED"
+                        else -> order.paymentStatus.uppercase().ifBlank { "PAID" }
+                    }
                     Text(
-                        text = order.paymentStatus.uppercase().ifBlank { "PAID" },
+                        text = statusDisplay,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 0.8.sp,
                         color = statusColor
+                    )
+                }
+            }
+
+            // Show Razorpay Payment ID clearly alongside status on Insurance Renewal / Razorpay receipts
+            val compactPaymentId = order.effectivePaymentId
+            if (!compactPaymentId.isNullOrBlank()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "PAYMENT ID",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = ReceiptInkMuted
+                    )
+                    Text(
+                        text = compactPaymentId,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = ReceiptInkDark,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("order_payment_id_${order.id}")
                     )
                 }
             }
@@ -480,7 +534,7 @@ fun PaperReceiptOrderCard(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "QTY",
+                            text = s.qtyLabel,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -488,7 +542,7 @@ fun PaperReceiptOrderCard(
                             modifier = Modifier.width(34.dp)
                         )
                         Text(
-                            text = "ITEM",
+                            text = s.itemLabel,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -496,7 +550,7 @@ fun PaperReceiptOrderCard(
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            text = "AMOUNT",
+                            text = s.amountLabel,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -546,32 +600,36 @@ fun PaperReceiptOrderCard(
                     ReceiptDashedDivider()
 
                     // Detailed Customer / Policy / Serial Fields
-                    ReceiptKVLine("ORDER NO", "#$shortOrdId${if (order.orderNumber.isNotBlank() && order.orderNumber != shortOrdId) " (${order.orderNumber})" else ""}")
-                    ReceiptKVLine("CUSTOMER", order.customerName.ifBlank { "—" })
-                    ReceiptKVLine("PHONE", order.customerPhone.ifBlank { "—" })
+                    ReceiptKVLine(s.orderNoLabel, "#$shortOrdId${if (order.orderNumber.isNotBlank() && order.orderNumber != shortOrdId) " (${order.orderNumber})" else ""}")
+                    ReceiptKVLine(s.customerLabel, order.customerName.ifBlank { "—" })
+                    ReceiptKVLine(s.phoneLabel, order.customerPhone.ifBlank { "—" })
                     if (order.customerEmail.isNotBlank()) {
-                        ReceiptKVLine("EMAIL", order.customerEmail)
+                        ReceiptKVLine(s.emailLabel, order.customerEmail)
                     }
                     val loc = listOf(order.customerCity, order.customerState, order.customerPin)
                         .filter { it.isNotBlank() }
                         .joinToString(", ")
                     if (loc.isNotBlank()) {
-                        ReceiptKVLine("LOCATION", loc)
+                        ReceiptKVLine(s.idLocationLabel, loc)
                     }
                     if (order.sku.isNotBlank()) {
-                        ReceiptKVLine("SERIAL / SKU", order.sku)
+                        ReceiptKVLine(s.serialNumberLabel, order.sku)
                     }
                     if (order.customerAadhaarMasked.isNotBlank()) {
                         ReceiptKVLine("AADHAAR", order.customerAadhaarMasked)
                     }
                     if (order.policyNumber.isNotBlank()) {
-                        ReceiptKVLine("POLICY NO", "${order.policyNumber} (${order.insuranceType})")
+                        ReceiptKVLine(s.policyNumberLabel, "${order.policyNumber} (${order.insuranceType})")
                     }
                     if (order.endDate.isNotBlank()) {
-                        ReceiptKVLine("VALID UNTIL", order.endDate)
+                        ReceiptKVLine(s.validUntilPrefix, order.endDate)
+                    }
+                    val expandedPaymentId = order.effectivePaymentId
+                    if (!expandedPaymentId.isNullOrBlank()) {
+                        ReceiptKVLine("PAYMENT ID", expandedPaymentId)
                     }
                     if (order.createdByName.isNotBlank()) {
-                        ReceiptKVLine("ISSUED BY", "${order.createdByName} (${order.createdByRole})")
+                        ReceiptKVLine(s.partnerDesk, "${order.createdByName} (${order.createdByRole})")
                     }
 
                     ReceiptDashedDivider()
@@ -583,7 +641,7 @@ fun PaperReceiptOrderCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "TOTAL PAID (${order.paymentMode.uppercase()})",
+                            text = "${s.totalLabel} (${order.paymentMode.uppercase()})",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -602,7 +660,7 @@ fun PaperReceiptOrderCard(
 
                     // Crisp high-contrast PDF & Renewal actions matched to the app's global theme accent
                     ReceiptPrimaryActionButton(
-                        text = if (isSendingEmailPdf) "Sending Email PDF..." else "Email Invoice / Policy PDF",
+                        text = if (isSendingEmailPdf) s.emailSending else s.emailPdf,
                         icon = Icons.Rounded.Email,
                         enabled = !isSendingEmailPdf,
                         onClick = { onEmailPdf(resolvedPdfUrl) },
@@ -616,7 +674,7 @@ fun PaperReceiptOrderCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         ReceiptOutlineActionButton(
-                            text = "Download",
+                            text = s.downloadPdf,
                             icon = Icons.Rounded.Download,
                             tint = FieryCrimson,
                             onClick = { onDownloadPdf(resolvedPdfUrl) },
@@ -625,7 +683,7 @@ fun PaperReceiptOrderCard(
                                 .testTag("order_pdf_${order.id}")
                         )
                         ReceiptOutlineActionButton(
-                            text = "Share PDF",
+                            text = s.sharePdf,
                             icon = Icons.Rounded.Share,
                             tint = FieryCrimson,
                             onClick = { onSharePdf(resolvedPdfUrl) },
@@ -636,7 +694,7 @@ fun PaperReceiptOrderCard(
                     }
 
                     ReceiptOutlineActionButton(
-                        text = "Renew Insurance Policy",
+                        text = s.renewInsurance,
                         icon = Icons.Rounded.Shield,
                         tint = FieryCrimson,
                         onClick = onRenew,
@@ -655,9 +713,11 @@ fun PaperReceiptOrderCard(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                if (barcodeBitmap != null) {
+                val resolvedBarcode = barcodeBitmap
+                if (resolvedBarcode != null) {
+                    val barcodeImage = remember(resolvedBarcode) { resolvedBarcode.asImageBitmap() }
                     Image(
-                        bitmap = barcodeBitmap.asImageBitmap(),
+                        bitmap = barcodeImage,
                         contentDescription = "Order barcode $barcodeText",
                         contentScale = ContentScale.FillBounds,
                         modifier = Modifier
@@ -671,7 +731,7 @@ fun PaperReceiptOrderCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (expanded) "*THANK YOU • magiclockdc.com*" else "*$barcodeText*",
+                        text = if (expanded) "*${s.thankYouReceiptFooter}*" else "*$barcodeText*",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 9.sp,
                         color = ReceiptInkMuted,
@@ -681,16 +741,16 @@ fun PaperReceiptOrderCard(
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = if (expanded) "FOLD" else "UNFOLD",
+                            text = if (expanded) s.tapToCollapseReceipt else s.tapToExpandReceipt,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.8.sp,
+                            letterSpacing = 0.4.sp,
                             color = FieryCrimson
                         )
                         Icon(
                             imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            contentDescription = if (expanded) "Fold receipt" else "Unfold receipt",
+                            contentDescription = if (expanded) s.tapToCollapseReceipt else s.tapToExpandReceipt,
                             tint = FieryCrimson,
                             modifier = Modifier.size(16.dp)
                         )

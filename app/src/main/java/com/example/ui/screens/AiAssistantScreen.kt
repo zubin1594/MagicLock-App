@@ -94,9 +94,9 @@ import com.example.ui.state.ChatMessage
 import com.example.ui.state.MainUiState
 import com.example.ui.state.SUPPORTED_AI_LANGUAGES
 import com.example.ui.i18n.AppLocale
-import com.example.ui.theme.BrandBrightTeal
-import com.example.ui.theme.BrandDeepTeal
-import com.example.ui.theme.BrandMutedTeal
+import com.example.ui.theme.AccentCrimson
+import com.example.ui.theme.AccentDeepRed
+import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.ErrorCrimson
 import com.example.ui.theme.QuickPromptDarkRed
@@ -134,6 +134,7 @@ fun AiAssistantScreen(
     onToast: (String) -> Unit = {}
 ) {
     val s = AppLocale.strings
+    val isHi = s.langCode == "hi"
     val context = LocalContext.current
     val palette = ClayTheme.colors
     var inputText by remember { mutableStateOf("") }
@@ -206,7 +207,10 @@ fun AiAssistantScreen(
     fun startListening() {
         val sr = speechRecognizer
         if (sr == null) {
-            latestOnToast("Voice recognition is not available on this device.")
+            latestOnToast(
+                if (isHi) "इस डिवाइस पर वॉइस पहचान उपलब्ध नहीं है।"
+                else "Voice recognition is not available on this device."
+            )
             return
         }
         stopSpeaking()
@@ -222,7 +226,10 @@ fun AiAssistantScreen(
         }
         runCatching { sr.startListening(intent) }.onFailure {
             isListening = false
-            latestOnToast("Could not start microphone. Please try again.")
+            latestOnToast(
+                if (isHi) "माइक्रोफ़ोन शुरू नहीं हो सका। कृपया पुनः प्रयास करें।"
+                else "Could not start microphone. Please try again."
+            )
         }
     }
 
@@ -238,7 +245,10 @@ fun AiAssistantScreen(
         if (granted) {
             startListening()
         } else {
-            latestOnToast("Microphone permission is needed to talk to Ask Suraksha!!!")
+            latestOnToast(
+                if (isHi) "सुरक्षा AI से बात करने के लिए माइक्रोफ़ोन अनुमति आवश्यक है।"
+                else "Microphone permission is needed to talk to Ask Suraksha!!!"
+            )
         }
     }
 
@@ -265,7 +275,10 @@ fun AiAssistantScreen(
                 rawRmsLevel = 0f
                 partialTranscript = ""
                 if (error != SpeechRecognizer.ERROR_CLIENT && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                    latestOnToast("Didn't catch that. Tap the mic and speak clearly.")
+                    latestOnToast(
+                        if (isHi) "समझ नहीं आया। माइक दबाएं और स्पष्ट बोलें।"
+                        else "Didn't catch that. Tap the mic and speak clearly."
+                    )
                 }
             }
 
@@ -320,11 +333,19 @@ fun AiAssistantScreen(
         }
     }
 
-    val quickPrompts = listOf(
-        "How do I claim New India Assurance theft cover?",
-        "How to register Magic Lock warranty?",
-        "Shutter lock battery backup & alarm guide"
-    )
+    val quickPrompts = if (isHi) {
+        listOf(
+            "न्यू इंडिया एश्योरेंस चोरी बीमा क्लेम कैसे करें?",
+            "मैजिक लॉक वारंटी कैसे पंजीकृत करें?",
+            "शटर लॉक बैटरी बैकअप और अलार्म गाइड"
+        )
+    } else {
+        listOf(
+            "How do I claim New India Assurance theft cover?",
+            "How to register Magic Lock warranty?",
+            "Shutter lock battery backup & alarm guide"
+        )
+    }
 
     // Subtle animated tech particles specifically on the AI screen
     val particles = remember {
@@ -371,13 +392,13 @@ fun AiAssistantScreen(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            val baseAlpha = if (palette.isDark) 0.28f else 0.18f
+            val baseAlpha = if (palette.isDark) 0.24f else 0.16f
             particles.forEach { p ->
                 val angle = particlePhase * 2f * PI.toFloat() * p.speed + p.phaseOffset
                 val cx = w * p.xFraction + cos(angle) * 24f
                 val cy = h * p.yFraction + sin(angle * 0.85f) * 32f
                 val pulse = 0.65f + 0.35f * sin(angle * 1.6f)
-                val color = if (p.isNeon) BrandBrightTeal else BrandDeepTeal
+                val color = if (p.isNeon) AccentOrange else AccentCrimson
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(color.copy(alpha = baseAlpha * pulse), Color.Transparent),
@@ -482,7 +503,7 @@ fun AiAssistantScreen(
             AnimatedVisibility(visible = isListening) {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = if (palette.isDark) Color(0xE6061A19) else Color(0xF0E6FAF8),
+                    color = palette.accentSoftBg,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 6.dp)
@@ -501,13 +522,17 @@ fun AiAssistantScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.MusicNote,
-                                contentDescription = "Voice waveform active",
+                                contentDescription = if (isHi) "वॉइस वेवफ़ॉर्म सक्रिय" else "Voice waveform active",
                                 tint = palette.accentPrimary,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
                                 text = if (partialTranscript.isNotBlank()) partialTranscript
-                                else "Ask Suraksha!!! is listening (${uiState.selectedAiLanguage.label})... Tap to stop",
+                                else if (isHi) {
+                                    "${s.askSurakshaTitle} सुन रहा है (${uiState.selectedAiLanguage.nativeName})... रोकने के लिए टैप करें"
+                                } else {
+                                    "Ask Suraksha!!! is listening (${uiState.selectedAiLanguage.label})... Tap to stop"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.accentPrimary,
                                 fontWeight = FontWeight.Bold,
@@ -531,9 +556,9 @@ fun AiAssistantScreen(
                                 val barHeight = (size.height * amp).coerceIn(4f, size.height)
                                 val x = i * (barWidth + gap)
                                 val barColor = when {
-                                    i % 3 == 0 -> BrandBrightTeal
-                                    i % 3 == 1 -> BrandMutedTeal
-                                    else -> BrandDeepTeal
+                                    i % 3 == 0 -> AccentOrange
+                                    i % 3 == 1 -> AccentCrimson
+                                    else -> AccentDeepRed
                                 }
                                 drawRoundRect(
                                     color = barColor,
@@ -641,7 +666,11 @@ fun AiAssistantScreen(
                 ) {
                     Icon(
                         imageVector = if (isListening) Icons.Rounded.Stop else Icons.Rounded.Mic,
-                        contentDescription = if (isListening) "Stop listening" else "Speak to Ask Suraksha!!!",
+                        contentDescription = if (isListening) {
+                            if (isHi) "सुनना बंद करें" else "Stop listening"
+                        } else {
+                            if (isHi) "सुरक्षा AI से बोलें" else "Speak to Ask Suraksha!!!"
+                        },
                         tint = if (isListening) Color.White else palette.accentPrimary,
                         modifier = Modifier.size(22.dp)
                     )
@@ -651,7 +680,11 @@ fun AiAssistantScreen(
                     value = inputText,
                     onValueChange = { inputText = it },
                     label = "",
-                    placeholder = "Ask Suraksha!!! in ${uiState.selectedAiLanguage.label}...",
+                    placeholder = if (isHi) {
+                        "${uiState.selectedAiLanguage.nativeName} में पूछें..."
+                    } else {
+                        "Ask Suraksha!!! in ${uiState.selectedAiLanguage.label}..."
+                    },
                     modifier = Modifier.weight(1f),
                     testTag = "ai_chat_input"
                 )
@@ -664,7 +697,7 @@ fun AiAssistantScreen(
                         .clip(CircleShape)
                         .background(
                             brush = if (sendActive) {
-                                Brush.linearGradient(listOf(BrandDeepTeal, BrandMutedTeal, BrandBrightTeal))
+                                Brush.linearGradient(listOf(AccentOrange, AccentCrimson, AccentDeepRed))
                             } else {
                                 Brush.linearGradient(listOf(palette.inputSurface, palette.inputSurface))
                             }
@@ -686,7 +719,7 @@ fun AiAssistantScreen(
                     } else {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.Send,
-                            contentDescription = "Send to Ask Suraksha!!!",
+                            contentDescription = if (isHi) "संदेश भेजें" else "Send to Ask Suraksha!!!",
                             tint = if (sendActive) Color.White else palette.inkMuted,
                             modifier = Modifier.size(20.dp)
                         )
@@ -704,6 +737,8 @@ private fun SurakshaChatBubble(
     onToggleSpeak: () -> Unit
 ) {
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
+    val isHi = s.langCode == "hi"
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (message.isUser) Arrangement.End else Arrangement.Start
@@ -714,7 +749,7 @@ private fun SurakshaChatBubble(
                     .widthIn(max = 310.dp)
                     .clip(RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp))
                     .background(
-                        Brush.linearGradient(listOf(BrandDeepTeal, BrandMutedTeal))
+                        Brush.linearGradient(listOf(AccentOrange, AccentCrimson, AccentDeepRed))
                     )
             ) {
                 Text(
@@ -740,13 +775,13 @@ private fun SurakshaChatBubble(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ClayIconBadge(
                             icon = Icons.Rounded.AutoAwesome,
-                            backgroundColor = BrandDeepTeal,
+                            backgroundColor = AccentCrimson,
                             iconTint = Color.White,
                             size = 26.dp
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "Ask Suraksha!!!",
+                            text = s.askSurakshaTitle,
                             style = MaterialTheme.typography.labelLarge,
                             color = palette.accentPrimary,
                             fontWeight = FontWeight.Bold
@@ -766,7 +801,11 @@ private fun SurakshaChatBubble(
                         ) {
                             Icon(
                                 imageVector = if (isSpeaking) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp,
-                                contentDescription = if (isSpeaking) "Stop reading" else "Read reply aloud",
+                                contentDescription = if (isSpeaking) {
+                                    if (isHi) "पढ़ना बंद करें" else "Stop reading"
+                                } else {
+                                    if (isHi) "उत्तर ज़ोर से पढ़ें" else "Read reply aloud"
+                                },
                                 tint = if (isSpeaking) palette.accentPrimary else palette.inkSecondary,
                                 modifier = Modifier.size(19.dp)
                             )
@@ -783,7 +822,7 @@ private fun SurakshaChatBubble(
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            text = "Ask Suraksha!!! is thinking...",
+                            text = if (isHi) "${s.askSurakshaTitle} सोच रहा है..." else "Ask Suraksha!!! is thinking...",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.inkSecondary
                         )
@@ -799,7 +838,7 @@ private fun SurakshaChatBubble(
                         Text(
                             text = message.statusNote,
                             style = MaterialTheme.typography.labelSmall,
-                            color = palette.accentTeal,
+                            color = palette.accentPrimary,
                             fontWeight = FontWeight.SemiBold
                         )
                     }

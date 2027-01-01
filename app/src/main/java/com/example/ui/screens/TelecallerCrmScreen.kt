@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -77,10 +77,12 @@ import com.example.ui.components.ClayTopHeader
 import com.example.ui.components.FrostedModalDefaults
 import com.example.ui.components.Techy3DBarChartCard
 import com.example.ui.components.statusPillColors
+import com.example.ui.i18n.AppLocale
 import com.example.ui.state.MainUiState
-import com.example.ui.theme.BrandNavy
+import com.example.ui.theme.AccentCrimson
+import com.example.ui.theme.AccentDeepRed
+import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.ClayTheme
-import com.example.ui.theme.DeepTeal
 import com.example.ui.theme.ErrorCrimson
 import com.example.ui.theme.KpiNumberStyle
 import com.example.ui.theme.MonoCodeStyle
@@ -90,7 +92,10 @@ import com.example.util.PlatformUtils
 import java.util.Calendar
 import java.util.Locale
 
-private val LEAD_FILTERS = listOf("All", "Unattended", "Attended", "Follow-up Due", "Closed")
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+
+private val LEAD_FILTERS = listOf("All", "New", "Contacted", "Follow-Up", "Closed Won", "Lost")
 
 private data class TelecallerKpiSpec(
     val id: String,
@@ -100,12 +105,29 @@ private data class TelecallerKpiSpec(
     val badgeBg: Color
 )
 
+private fun isNewStatus(raw: String): Boolean =
+    raw.equals("New", true) || raw.equals("Unattended", true) || raw.isBlank()
+
+private fun isContactedStatus(raw: String): Boolean =
+    raw.equals("Contacted", true) || raw.equals("Attended", true)
+
+private fun isFollowUpStatus(raw: String): Boolean =
+    raw.equals("Follow-Up", true) || raw.equals("Follow-up Due", true) ||
+        raw.equals("Follow_up_Due", true) || raw.equals("Follow Up", true) || raw.equals("Followup", true)
+
+private fun isClosedWonStatus(raw: String): Boolean =
+    raw.equals("Closed Won", true) || raw.equals("Closed_Won", true) ||
+        raw.equals("Closed", true) || raw.equals("Won", true)
+
+private fun isLostStatus(raw: String): Boolean =
+    raw.equals("Lost", true) || raw.equals("Closed Lost", true) || raw.equals("Closed_Lost", true)
+
 /**
- * Telecaller Meta Ads CRM (role = Telecaller) with:
+ * Telecaller Meta Ads CRM (role = Telecaller) powered by /b2b_leads.php:
  * - Techy 3D Lead Pipeline Chart (interactive tap tooltips)
  * - Customizable 4–6 KPI Widgets configured from Profile
  * - Direct Call (tel:) & WhatsApp (wa.me) auto-logging right in front of Lead Name
- * - Full Dark/Light ClayTheme support
+ * - Status, Deal Amount (₹), Follow-up & Notes updates via /b2b_leads.php?action=update_lead_status
  */
 @Composable
 fun TelecallerCrmScreen(
@@ -114,82 +136,84 @@ fun TelecallerCrmScreen(
     onOpenAlerts: () -> Unit,
     onRefreshLeads: () -> Unit,
     onLogInteraction: (leadId: Int, type: String) -> Unit,
-    onUpdateLead: (leadId: Int, status: String, nextFollowup: String, notes: String, onDone: () -> Unit) -> Unit
+    onUpdateLead: (leadId: Int, status: String, nextFollowup: String, notes: String, dealAmount: Double, onDone: () -> Unit) -> Unit
 ) {
     val context = LocalContext.current
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
+    val isHi = s.langCode == "hi"
     var selectedFilter by remember(followUpsOnly) {
-        mutableStateOf(if (followUpsOnly) "Follow-up Due" else "All")
+        mutableStateOf(if (followUpsOnly) "Follow-Up" else "All")
     }
     var searchQuery by remember { mutableStateOf("") }
     var activeLead by remember { mutableStateOf<LeadItem?>(null) }
 
     val allLeads = uiState.leads
     val totalCount = allLeads.size
-    val unattendedCount = allLeads.count { it.status.equals("Unattended", true) }
-    val attendedCount = allLeads.count { it.status.equals("Attended", true) }
+    val unattendedCount = allLeads.count { isNewStatus(it.status) }
+    val attendedCount = allLeads.count { isContactedStatus(it.status) }
     val followupDueCount = allLeads.count {
-        it.status.equals("Follow-up Due", true) || it.status.equals("Follow_up_Due", true) ||
-            (it.nextFollowupAt.isNotBlank() && !it.status.equals("Closed", true))
+        isFollowUpStatus(it.status) ||
+            (it.nextFollowupAt.isNotBlank() && !isClosedWonStatus(it.status) && !isLostStatus(it.status))
     }
-    val closedCount = allLeads.count { it.status.equals("Closed", true) }
+    val closedCount = allLeads.count { isClosedWonStatus(it.status) }
     val callsLoggedCount = allLeads.sumOf { if (it.callCount > 0) it.callCount else if (it.callAttempted) 1 else 0 }
     val conversionPct = if (totalCount > 0) ((closedCount * 100) / totalCount) else 0
 
     val allKpis = mapOf(
         DashboardWidgetIds.TOTAL_LEADS to TelecallerKpiSpec(
             id = DashboardWidgetIds.TOTAL_LEADS,
-            label = "Total Leads",
+            label = if (isHi) "कुल लीड्स" else "Total Leads",
             displayValue = totalCount.toString(),
             icon = Icons.Rounded.Groups,
-            badgeBg = BrandNavy
+            badgeBg = AccentOrange
         ),
         DashboardWidgetIds.UNATTENDED_LEADS to TelecallerKpiSpec(
             id = DashboardWidgetIds.UNATTENDED_LEADS,
-            label = "Unattended",
+            label = if (isHi) "अनदेखी" else "Unattended",
             displayValue = unattendedCount.toString(),
             icon = Icons.Rounded.NotificationsActive,
             badgeBg = ErrorCrimson
         ),
         DashboardWidgetIds.FOLLOWUP_DUE to TelecallerKpiSpec(
             id = DashboardWidgetIds.FOLLOWUP_DUE,
-            label = "Follow-up Due",
+            label = if (isHi) "फ़ॉलो-अप बाकी" else "Follow-up Due",
             displayValue = followupDueCount.toString(),
             icon = Icons.Rounded.Schedule,
             badgeBg = WarmBrassDark
         ),
         DashboardWidgetIds.CLOSED_LEADS to TelecallerKpiSpec(
             id = DashboardWidgetIds.CLOSED_LEADS,
-            label = "Closed Leads",
+            label = if (isHi) "बंद लीड्स" else "Closed Leads",
             displayValue = closedCount.toString(),
             icon = Icons.Rounded.CheckCircle,
             badgeBg = SuccessGreen
         ),
         DashboardWidgetIds.CALLS_LOGGED to TelecallerKpiSpec(
             id = DashboardWidgetIds.CALLS_LOGGED,
-            label = "Calls Logged",
+            label = if (isHi) "कॉल लॉग" else "Calls Logged",
             displayValue = callsLoggedCount.toString(),
             icon = Icons.Rounded.PhoneInTalk,
-            badgeBg = DeepTeal
+            badgeBg = AccentCrimson
         ),
         DashboardWidgetIds.CONVERSION_RATE to TelecallerKpiSpec(
             id = DashboardWidgetIds.CONVERSION_RATE,
-            label = "Conversion",
+            label = if (isHi) "रूपांतरण" else "Conversion",
             displayValue = "$conversionPct%",
             icon = Icons.Rounded.Percent,
-            badgeBg = BrandNavy
+            badgeBg = AccentDeepRed
         )
     )
 
     val visibleWidgets = uiState.session.telecallerWidgets.mapNotNull { allKpis[it] }
 
-    val funnelSeries = remember(totalCount, unattendedCount, attendedCount, followupDueCount, closedCount) {
+    val funnelSeries = remember(totalCount, unattendedCount, attendedCount, followupDueCount, closedCount, isHi) {
         if (totalCount == 0) emptyList()
         else listOf(
-            "New" to unattendedCount.toFloat(),
-            "Attended" to attendedCount.toFloat(),
-            "Follow-up" to followupDueCount.toFloat(),
-            "Closed" to closedCount.toFloat()
+            (if (isHi) "नई" else "New") to unattendedCount.toFloat(),
+            (if (isHi) "संपर्कित" else "Attended") to attendedCount.toFloat(),
+            (if (isHi) "फ़ॉलो-अप" else "Follow-up") to followupDueCount.toFloat(),
+            (if (isHi) "बंद" else "Closed") to closedCount.toFloat()
         )
     }
 
@@ -197,9 +221,12 @@ fun TelecallerCrmScreen(
         allLeads.filter { lead ->
             val matchesFilter = when (selectedFilter) {
                 "All" -> true
-                "Follow-up Due" -> lead.status.equals("Follow-up Due", true) ||
-                    lead.status.equals("Follow_up_Due", true) ||
-                    (lead.nextFollowupAt.isNotBlank() && !lead.status.equals("Closed", true))
+                "New" -> isNewStatus(lead.status)
+                "Contacted" -> isContactedStatus(lead.status)
+                "Follow-Up" -> isFollowUpStatus(lead.status) ||
+                    (lead.nextFollowupAt.isNotBlank() && !isClosedWonStatus(lead.status) && !isLostStatus(lead.status))
+                "Closed Won" -> isClosedWonStatus(lead.status)
+                "Lost" -> isLostStatus(lead.status)
                 else -> lead.status.equals(selectedFilter, true)
             }
             val q = searchQuery.trim().lowercase(Locale.US)
@@ -207,6 +234,7 @@ fun TelecallerCrmScreen(
                 lead.name.lowercase(Locale.US).contains(q) ||
                 lead.phone.contains(q) ||
                 lead.city.lowercase(Locale.US).contains(q) ||
+                lead.state.lowercase(Locale.US).contains(q) ||
                 lead.adCampaign.lowercase(Locale.US).contains(q)
             matchesFilter && matchesSearch
         }
@@ -225,8 +253,8 @@ fun TelecallerCrmScreen(
         ) {
             item {
                 ClayTopHeader(
-                    title = if (followUpsOnly) "Follow-up Queue" else "Meta Ads CRM",
-                    subtitle = "${uiState.user?.fullName ?: "Telecaller"} · Telecaller",
+                    title = if (followUpsOnly) s.followUpsTitle else s.metaAdsCrmTitle,
+                    subtitle = "${uiState.user?.fullName ?: s.roleTelecaller} · ${s.roleTelecaller}",
                     unreadCount = uiState.unreadBroadcastCount,
                     onBellClick = onOpenAlerts
                 )
@@ -255,7 +283,7 @@ fun TelecallerCrmScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = "Retry",
+                                text = s.retry,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = palette.accentPrimary,
                                 fontWeight = FontWeight.Bold,
@@ -272,12 +300,12 @@ fun TelecallerCrmScreen(
             if (!followUpsOnly) {
                 item {
                     Techy3DBarChartCard(
-                        title = "3D Meta Ads Lead Funnel",
-                        subtitle = "Live pipeline distribution · tap bars to inspect",
-                        headlineMetric = "$conversionPct% Closed",
+                        title = if (isHi) "3D Meta Ads लीड फ़नल" else "3D Meta Ads Lead Funnel",
+                        subtitle = if (isHi) "लाइव पाइपलाइन वितरण · देखने के लिए बार टैप करें" else "Live pipeline distribution · tap bars to inspect",
+                        headlineMetric = if (isHi) "$conversionPct% बंद" else "$conversionPct% Closed",
                         series = funnelSeries,
-                        valueFormatter = { "${it.toInt()} leads" },
-                        emptyMessage = "3D lead funnel populates automatically from live /leads.php records",
+                        valueFormatter = { if (isHi) "${it.toInt()} लीड्स" else "${it.toInt()} leads" },
+                        emptyMessage = if (isHi) "अभी तक कोई लीड असाइन नहीं की गई है" else "No leads assigned yet",
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp)
@@ -319,7 +347,7 @@ fun TelecallerCrmScreen(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     label = "",
-                    placeholder = "Search lead name, phone, city, or Meta Ad...",
+                    placeholder = if (isHi) "लीड नाम, फ़ोन, शहर या Meta Ad खोजें..." else "Search lead name, phone, city, or Meta Ad...",
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Rounded.Search,
@@ -343,8 +371,17 @@ fun TelecallerCrmScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         LEAD_FILTERS.forEach { filter ->
+                            val filterLabel = when (filter) {
+                                "All" -> s.categoryAll
+                                "New" -> s.statusNew
+                                "Contacted" -> s.statusContacted
+                                "Follow-Up" -> s.statusFollowUp
+                                "Closed Won" -> s.statusClosedWon
+                                "Lost" -> s.statusLost
+                                else -> filter
+                            }
                             ClayFilterChip(
-                                label = filter,
+                                label = filterLabel,
                                 selected = selectedFilter == filter,
                                 onClick = { selectedFilter = filter },
                                 testTag = "crm_filter_${filter.lowercase().replace(" ", "_")}"
@@ -359,15 +396,19 @@ fun TelecallerCrmScreen(
                 item {
                     ClayEmptyStateCard(
                         icon = Icons.Rounded.PhoneInTalk,
-                        title = if (followUpsOnly) "No follow-ups due" else "No Meta Ads leads found",
-                        subtitle = "Live leads from /leads.php matching this filter will appear here.",
-                        actionText = "Refresh Leads",
+                        title = if (followUpsOnly) {
+                            if (isHi) "कोई फ़ॉलो-अप बाकी नहीं" else "No follow-ups due"
+                        } else {
+                            if (isHi) "अभी तक कोई लीड असाइन नहीं है" else "No leads assigned yet"
+                        },
+                        subtitle = if (isHi) "जैसे ही आपको नई लीड्स असाइन होंगी, वे यहाँ दिखाई देंगी।" else "Assigned leads matching this filter will appear here automatically.",
+                        actionText = if (isHi) "लीड्स रिफ़्रेश करें" else "Refresh Leads",
                         onAction = onRefreshLeads,
                         modifier = Modifier.padding(horizontal = 20.dp)
                     )
                 }
             } else {
-                items(filteredLeads, key = { it.id }) { lead ->
+                itemsIndexed(filteredLeads, key = { idx, lead -> "lead_${idx}_${lead.id}" }) { _, lead ->
                     LeadClayCard(
                         lead = lead,
                         onCallClick = {
@@ -413,8 +454,8 @@ fun TelecallerCrmScreen(
                     message = "Hello ${selectedLead.name}, following up from Magic Lock (magiclockdc.com) regarding your enquiry."
                 )
             },
-            onSaveUpdate = { status, nextFollowup, notes ->
-                onUpdateLead(selectedLead.id, status, nextFollowup, notes) {
+            onSaveUpdate = { status, nextFollowup, notes, dealAmount ->
+                onUpdateLead(selectedLead.id, status, nextFollowup, notes, dealAmount) {
                     activeLead = null
                 }
             }
@@ -476,7 +517,17 @@ private fun LeadClayCard(
     modifier: Modifier = Modifier
 ) {
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
+    val isHi = s.langCode == "hi"
     val (pillBg, pillFg) = statusPillColors(lead.status)
+    val localizedLeadStatus = when {
+        lead.status.equals("Unattended", true) -> if (isHi) "अनदेखी" else "Unattended"
+        lead.status.equals("Attended", true) -> if (isHi) "संपर्कित" else "Attended"
+        lead.status.equals("Follow-up Due", true) || lead.status.equals("Follow_up_Due", true) ->
+            if (isHi) "फ़ॉलो-अप बाकी" else "Follow-up Due"
+        lead.status.equals("Closed", true) -> if (isHi) "बंद" else "Closed"
+        else -> lead.status
+    }
 
     ClayCard(
         elevation = 12.dp,
@@ -492,7 +543,7 @@ private fun LeadClayCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = lead.name.ifBlank { "Unnamed Lead" },
+                    text = lead.name.ifBlank { if (isHi) "अनाम लीड" else "Unnamed Lead" },
                     style = MaterialTheme.typography.titleMedium,
                     color = palette.inkPrimary,
                     fontWeight = FontWeight.Bold,
@@ -522,7 +573,7 @@ private fun LeadClayCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Call,
-                        contentDescription = "Call ${lead.name}",
+                        contentDescription = "${s.callAction} ${lead.name}",
                         tint = palette.accentPrimary,
                         modifier = Modifier.size(21.dp)
                     )
@@ -540,7 +591,7 @@ private fun LeadClayCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Chat,
-                        contentDescription = "WhatsApp ${lead.name}",
+                        contentDescription = "${s.whatsappAction} ${lead.name}",
                         tint = palette.whatsAppText,
                         modifier = Modifier.size(21.dp)
                     )
@@ -567,7 +618,7 @@ private fun LeadClayCard(
                 )
                 Spacer(Modifier.width(3.dp))
                 Text(
-                    text = listOf(lead.city, lead.state).filter { it.isNotBlank() }.joinToString(", ").ifBlank { "India" },
+                    text = listOf(lead.city, lead.state).filter { it.isNotBlank() }.joinToString(", ").ifBlank { if (isHi) "भारत" else "India" },
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.inkSecondary,
                     maxLines = 1,
@@ -576,7 +627,7 @@ private fun LeadClayCard(
             }
             Spacer(Modifier.width(8.dp))
             ClayStatusPill(
-                text = lead.status,
+                text = localizedLeadStatus,
                 backgroundColor = pillBg,
                 contentColor = pillFg
             )
@@ -600,14 +651,14 @@ private fun LeadClayCard(
                     Icon(
                         imageVector = Icons.Rounded.Campaign,
                         contentDescription = null,
-                        tint = palette.accentTeal,
+                        tint = palette.accentPrimary,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(Modifier.width(5.dp))
                     Text(
                         text = lead.adCampaign.ifBlank { lead.sourceTag.ifBlank { "Meta Ads" } },
                         style = MaterialTheme.typography.labelSmall,
-                        color = palette.accentTeal,
+                        color = palette.accentPrimary,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -617,7 +668,7 @@ private fun LeadClayCard(
 
             if (lead.nextFollowupAt.isNotBlank()) {
                 Text(
-                    text = "Next: ${lead.nextFollowupAt}",
+                    text = if (isHi) "अगला: ${lead.nextFollowupAt}" else "Next: ${lead.nextFollowupAt}",
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.accentBrass,
                     fontWeight = FontWeight.SemiBold
@@ -635,14 +686,39 @@ private fun LeadFollowupSummarySheet(
     onDismiss: () -> Unit,
     onQuickCall: () -> Unit,
     onQuickWhatsApp: () -> Unit,
-    onSaveUpdate: (status: String, nextFollowup: String, notes: String) -> Unit
+    onSaveUpdate: (status: String, nextFollowup: String, notes: String, dealAmount: Double) -> Unit
 ) {
     val context = LocalContext.current
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
+    val isHi = s.langCode == "hi"
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var status by remember(lead.id, lead.status) { mutableStateOf(lead.status) }
+    var status by remember(lead.id, lead.status) {
+        mutableStateOf(
+            when {
+                isNewStatus(lead.status) -> "New"
+                isContactedStatus(lead.status) -> "Contacted"
+                isFollowUpStatus(lead.status) -> "Follow-Up"
+                isClosedWonStatus(lead.status) -> "Closed Won"
+                isLostStatus(lead.status) -> "Lost"
+                else -> lead.status
+            }
+        )
+    }
+    var dealAmountInput by remember(lead.id, lead.dealAmount) {
+        mutableStateOf(if (lead.dealAmount > 0.0) lead.dealAmount.toLong().toString() else "")
+    }
     var nextFollowup by remember(lead.id, lead.nextFollowupAt) { mutableStateOf(lead.nextFollowupAt) }
     var notes by remember(lead.id, lead.notes) { mutableStateOf(lead.notes) }
+
+    fun localizeStatus(raw: String): String = when {
+        isNewStatus(raw) -> s.statusNew
+        isContactedStatus(raw) -> s.statusContacted
+        isFollowUpStatus(raw) -> s.statusFollowUp
+        isClosedWonStatus(raw) -> s.statusClosedWon
+        isLostStatus(raw) -> s.statusLost
+        else -> raw
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -674,13 +750,13 @@ private fun LeadFollowupSummarySheet(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "${lead.phone} · ${lead.city.ifBlank { "India" }}",
+                        text = "${lead.phone} · ${lead.city.ifBlank { if (isHi) "भारत" else "India" }}",
                         style = MonoCodeStyle,
                         color = palette.inkSecondary
                     )
                 }
                 ClayStatusPill(
-                    text = status,
+                    text = localizeStatus(status),
                     backgroundColor = statusPillColors(status).first,
                     contentColor = statusPillColors(status).second
                 )
@@ -688,7 +764,7 @@ private fun LeadFollowupSummarySheet(
 
             ClayCard(elevation = 8.dp, contentPadding = PaddingValues(16.dp)) {
                 Text(
-                    text = "Interaction Summary",
+                    text = if (isHi) "संपर्क सारांश" else "Interaction Summary",
                     style = MaterialTheme.typography.titleSmall,
                     color = palette.inkPrimary,
                     fontWeight = FontWeight.Bold
@@ -701,18 +777,21 @@ private fun LeadFollowupSummarySheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Call Attempted", style = MaterialTheme.typography.labelMedium, color = palette.inkSecondary)
+                        Text(if (isHi) "कॉल प्रयास" else "Call Attempted", style = MaterialTheme.typography.labelMedium, color = palette.inkSecondary)
                         Text(
                             text = if (lead.callAttempted) {
-                                "Yes · ${lead.callCount.coerceAtLeast(1)}x (${lead.lastCallAt.ifBlank { "Logged" }})"
-                            } else "No calls yet",
+                                if (isHi) "हाँ · ${lead.callCount.coerceAtLeast(1)}x (${lead.lastCallAt.ifBlank { "लॉग" }})"
+                                else "Yes · ${lead.callCount.coerceAtLeast(1)}x (${lead.lastCallAt.ifBlank { "Logged" }})"
+                            } else {
+                                if (isHi) "अभी तक कोई कॉल नहीं" else "No calls yet"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = if (lead.callAttempted) palette.successText else palette.inkMuted,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
                     ClayStatusPill(
-                        text = if (lead.callAttempted) "Yes" else "No",
+                        text = if (lead.callAttempted) s.yesLabel else s.noLabel,
                         backgroundColor = if (lead.callAttempted) palette.successPillBg else palette.warningPillBg,
                         contentColor = if (lead.callAttempted) palette.successPillFg else palette.warningPillFg
                     )
@@ -728,18 +807,21 @@ private fun LeadFollowupSummarySheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("WhatsApp Sent", style = MaterialTheme.typography.labelMedium, color = palette.inkSecondary)
+                        Text(if (isHi) "WhatsApp भेजा गया" else "WhatsApp Sent", style = MaterialTheme.typography.labelMedium, color = palette.inkSecondary)
                         Text(
                             text = if (lead.whatsappSent) {
-                                "Yes · ${lead.lastWhatsappAt.ifBlank { "Logged" }}"
-                            } else "Not sent yet",
+                                if (isHi) "हाँ · ${lead.lastWhatsappAt.ifBlank { "लॉग" }}"
+                                else "Yes · ${lead.lastWhatsappAt.ifBlank { "Logged" }}"
+                            } else {
+                                if (isHi) "अभी तक नहीं भेजा गया" else "Not sent yet"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = if (lead.whatsappSent) palette.whatsAppText else palette.inkMuted,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
                     ClayStatusPill(
-                        text = if (lead.whatsappSent) "Yes" else "No",
+                        text = if (lead.whatsappSent) s.yesLabel else s.noLabel,
                         backgroundColor = if (lead.whatsappSent) palette.successPillBg else palette.warningPillBg,
                         contentColor = if (lead.whatsappSent) palette.successPillFg else palette.warningPillFg
                     )
@@ -751,14 +833,14 @@ private fun LeadFollowupSummarySheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     ClayPrimaryButton(
-                        text = "Call Now",
+                        text = if (isHi) "अभी कॉल करें" else "Call Now",
                         icon = Icons.Rounded.Call,
                         onClick = onQuickCall,
                         modifier = Modifier.weight(1f),
                         testTag = "sheet_call_button"
                     )
                     ClaySecondaryButton(
-                        text = "WhatsApp",
+                        text = s.whatsappAction,
                         icon = Icons.Rounded.Chat,
                         contentColor = palette.whatsAppText,
                         onClick = onQuickWhatsApp,
@@ -770,7 +852,7 @@ private fun LeadFollowupSummarySheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Update Lead Status",
+                    text = s.updateLeadStatusTitle,
                     style = MaterialTheme.typography.labelLarge,
                     color = palette.inkPrimary,
                     fontWeight = FontWeight.SemiBold
@@ -781,9 +863,9 @@ private fun LeadFollowupSummarySheet(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf("Unattended", "Attended", "Follow-up Due", "Closed").forEach { option ->
+                    listOf("New", "Contacted", "Follow-Up", "Closed Won", "Lost").forEach { option ->
                         ClayFilterChip(
-                            label = option,
+                            label = localizeStatus(option),
                             selected = status.equals(option, true),
                             onClick = { status = option }
                         )
@@ -791,15 +873,24 @@ private fun LeadFollowupSummarySheet(
                 }
             }
 
+            ClayTextField(
+                value = dealAmountInput,
+                onValueChange = { dealAmountInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                label = s.dealAmountInputLabel,
+                placeholder = "0",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                testTag = "crm_deal_amount_input"
+            )
+
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Next Follow-up Date & Time",
+                    text = if (isHi) "अगली फ़ॉलो-अप दिनांक और समय" else "Next Follow-up Date & Time",
                     style = MaterialTheme.typography.labelLarge,
                     color = palette.inkPrimary,
                     fontWeight = FontWeight.SemiBold
                 )
                 ClaySecondaryButton(
-                    text = nextFollowup.ifBlank { "Pick Follow-up Date & Time" },
+                    text = nextFollowup.ifBlank { if (isHi) "फ़ॉलो-अप दिनांक और समय चुनें" else "Pick Follow-up Date & Time" },
                     icon = Icons.Rounded.Event,
                     onClick = {
                         val cal = Calendar.getInstance()
@@ -833,17 +924,20 @@ private fun LeadFollowupSummarySheet(
             ClayTextField(
                 value = notes,
                 onValueChange = { notes = it },
-                label = "Follow-up Notes",
-                placeholder = "Customer requirement, lock model interest, callback notes...",
+                label = if (isHi) "फ़ॉलो-अप नोट्स" else "Follow-up Notes",
+                placeholder = if (isHi) "ग्राहक की आवश्यकता, लॉक मॉडल रुचि, कॉलबैक नोट्स..." else "Customer requirement, lock model interest, callback notes...",
                 singleLine = false,
                 maxLines = 4,
                 testTag = "followup_notes_input"
             )
 
             ClayPrimaryButton(
-                text = "Save Follow-up Update",
+                text = if (isHi) "लीड अपडेट सहेजें" else "Save Lead Update",
                 isLoading = isLoading,
-                onClick = { onSaveUpdate(status, nextFollowup, notes) },
+                onClick = {
+                    val parsedDeal = dealAmountInput.trim().toDoubleOrNull() ?: 0.0
+                    onSaveUpdate(status, nextFollowup, notes, parsedDeal)
+                },
                 modifier = Modifier.fillMaxWidth(),
                 testTag = "save_followup_button"
             )
@@ -859,7 +953,7 @@ private fun LeadFollowupSummarySheet(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "Activity Timeline",
+                            text = if (isHi) "गतिविधि टाइमलाइन" else "Activity Timeline",
                             style = MaterialTheme.typography.titleSmall,
                             color = palette.inkPrimary,
                             fontWeight = FontWeight.Bold

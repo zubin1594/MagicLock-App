@@ -63,6 +63,7 @@ import com.example.ui.components.ClayHeroShape
 import com.example.ui.components.ClayPrimaryButton
 import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.MagicLockLogoTile
+import com.example.ui.i18n.AppLocale
 import com.example.ui.theme.AccentCrimson
 import com.example.ui.theme.AccentDeepRed
 import com.example.ui.theme.AccentOnGradient
@@ -88,6 +89,8 @@ fun AppLockScreen(
 ) {
     val context = LocalContext.current
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
+    val isHi = s.langCode == "hi"
     val scope = rememberCoroutineScope()
     val statusPad = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -105,7 +108,7 @@ fun AppLockScreen(
         ) == BiometricManager.BIOMETRIC_SUCCESS
     }
 
-    val launchBiometric = remember(context, biometricAvailable, onBiometricUnlocked) {
+    val launchBiometric = remember(context, biometricAvailable, onBiometricUnlocked, isHi, isPasscodeEnabled) {
         {
             val activity = context as? FragmentActivity
             if (activity != null && biometricAvailable) {
@@ -128,18 +131,35 @@ fun AppLockScreen(
                         }
 
                         override fun onAuthenticationFailed() {
-                            errorMessage = "Biometric not recognized. Try again."
+                            errorMessage = if (isHi) {
+                                "बायोमेट्रिक पहचान नहीं हुई। कृपया पुनः प्रयास करें।"
+                            } else {
+                                "Biometric not recognized. Try again."
+                            }
                         }
                     }
                 )
                 val info = BiometricPrompt.PromptInfo.Builder()
-                    .setTitle("Unlock Magic Lock")
-                    .setSubtitle("Verify with Fingerprint or Face to continue")
-                    .setNegativeButtonText(if (isPasscodeEnabled) "Use Passcode" else "Cancel")
+                    .setTitle(if (isHi) "मैजिक लॉक अनलॉक करें" else "Unlock Magic Lock")
+                    .setSubtitle(
+                        if (isHi) "जारी रखने के लिए फ़िंगरप्रिंट या फ़ेस से सत्यापित करें"
+                        else "Verify with Fingerprint or Face to continue"
+                    )
+                    .setNegativeButtonText(
+                        if (isPasscodeEnabled) {
+                            if (isHi) "पासकोड उपयोग करें" else "Use Passcode"
+                        } else {
+                            s.cancel
+                        }
+                    )
                     .build()
                 prompt.authenticate(info)
             } else if (!biometricAvailable) {
-                errorMessage = "Biometric authentication is unavailable on this device."
+                errorMessage = if (isHi) {
+                    "इस डिवाइस पर बायोमेट्रिक प्रमाणीकरण उपलब्ध नहीं है।"
+                } else {
+                    "Biometric authentication is unavailable on this device."
+                }
             }
         }
     }
@@ -179,12 +199,15 @@ fun AppLockScreen(
         if (updated.length == 4) {
             val ok = onVerifyPasscode(updated)
             if (!ok) {
-                triggerError("Incorrect 4-digit passcode. Please try again.")
+                triggerError(
+                    if (isHi) "गलत 4-अंकीय पासकोड। कृपया पुनः प्रयास करें।"
+                    else "Incorrect 4-digit passcode. Please try again."
+                )
             }
         }
     }
 
-    val firstName = userName.trim().substringBefore(" ").ifBlank { "Partner" }
+    val firstName = userName.trim().substringBefore(" ").ifBlank { if (isHi) "पार्टनर" else "Partner" }
 
     Box(
         modifier = Modifier
@@ -210,7 +233,7 @@ fun AppLockScreen(
 
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Welcome back, $firstName",
+                    text = "${s.welcomeBack}, $firstName",
                     style = MaterialTheme.typography.headlineMedium,
                     color = palette.inkPrimary,
                     fontWeight = FontWeight.Bold,
@@ -218,9 +241,15 @@ fun AppLockScreen(
                 )
                 Text(
                     text = when {
-                        isPasscodeEnabled && isBiometricEnabled -> "Enter your 4-digit passcode or use Biometrics"
-                        isPasscodeEnabled -> "Enter your 4-digit passcode to unlock"
-                        else -> "Verify with Fingerprint or Face to unlock"
+                        isPasscodeEnabled && isBiometricEnabled ->
+                            if (isHi) "अपना 4-अंकीय पासकोड दर्ज करें या बायोमेट्रिक्स उपयोग करें"
+                            else "Enter your 4-digit passcode or use Biometrics"
+                        isPasscodeEnabled ->
+                            if (isHi) "अनलॉक करने के लिए अपना 4-अंकीय पासकोड दर्ज करें"
+                            else "Enter your 4-digit passcode to unlock"
+                        else ->
+                            if (isHi) "अनलॉक करने के लिए फ़िंगरप्रिंट या फ़ेस से सत्यापित करें"
+                            else "Verify with Fingerprint or Face to unlock"
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.inkSecondary,
@@ -277,9 +306,10 @@ fun AppLockScreen(
                             }
                         }
 
-                        if (!errorMessage.isNullOrBlank()) {
+                        val errPin = errorMessage
+                        if (!errPin.isNullOrBlank()) {
                             Text(
-                                text = errorMessage!!,
+                                text = errPin,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.errorText,
                                 fontWeight = FontWeight.SemiBold,
@@ -312,12 +342,12 @@ fun AppLockScreen(
                                 if (isBiometricEnabled && biometricAvailable) {
                                     KeypadIconButton(
                                         onClick = launchBiometric,
-                                        contentDescription = "Unlock with Biometrics",
+                                        contentDescription = s.unlockWithBiometrics,
                                         testTag = "app_lock_biometric_key"
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Fingerprint,
-                                            contentDescription = "Biometric unlock",
+                                            contentDescription = s.unlockWithBiometrics,
                                             tint = palette.accentPrimary,
                                             modifier = Modifier.size(28.dp)
                                         )
@@ -338,12 +368,12 @@ fun AppLockScreen(
                                             errorMessage = null
                                         }
                                     },
-                                    contentDescription = "Delete digit",
+                                    contentDescription = if (isHi) "अंक हटाएं" else "Delete digit",
                                     testTag = "app_lock_backspace_key"
                                 ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.Backspace,
-                                        contentDescription = "Delete digit",
+                                        contentDescription = if (isHi) "अंक हटाएं" else "Delete digit",
                                         tint = palette.inkSecondary,
                                         modifier = Modifier.size(22.dp)
                                     )
@@ -378,9 +408,10 @@ fun AppLockScreen(
                                 modifier = Modifier.size(38.dp)
                             )
                         }
-                        if (!errorMessage.isNullOrBlank()) {
+                        val errBio = errorMessage
+                        if (!errBio.isNullOrBlank()) {
                             Text(
-                                text = errorMessage!!,
+                                text = errBio,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.errorText,
                                 fontWeight = FontWeight.SemiBold,
@@ -388,7 +419,7 @@ fun AppLockScreen(
                             )
                         }
                         ClayPrimaryButton(
-                            text = "Unlock with Biometrics",
+                            text = s.unlockWithBiometrics,
                             icon = Icons.Rounded.Fingerprint,
                             onClick = launchBiometric,
                             modifier = Modifier.fillMaxWidth(),
@@ -399,7 +430,7 @@ fun AppLockScreen(
             }
 
             ClaySecondaryButton(
-                text = "Use Email & Password",
+                text = s.useEmailPassword,
                 icon = Icons.Rounded.LockReset,
                 onClick = onFallbackPasswordLogin,
                 modifier = Modifier.fillMaxWidth(),

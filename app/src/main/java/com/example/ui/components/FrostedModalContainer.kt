@@ -21,7 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,21 +93,30 @@ object FrostedModalDefaults {
  * controls the exact 0.65f dimmed backdrop across all Android versions.
  */
 @Composable
-fun ApplyDialogBlurEffect(blurRadiusPx: Int = 36) {
+fun ApplyDialogBlurEffect(blurRadiusPx: Int = 24) {
     val view = LocalView.current
-    SideEffect {
+    DisposableEffect(view, blurRadiusPx) {
         runCatching {
-            val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+            val window = (view.parent as? DialogWindowProvider)?.window ?: return@runCatching
             window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             window.setDimAmount(0f)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                window.attributes = window.attributes.apply {
-                    blurBehindRadius = blurRadiusPx
+                val wm = view.context.getSystemService(WindowManager::class.java)
+                val blurSupported = wm?.isCrossWindowBlurEnabled == true
+                if (blurSupported) {
+                    val safeRadius = blurRadiusPx.coerceIn(0, 24)
+                    window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    val params = window.attributes
+                    if (params.blurBehindRadius != safeRadius) {
+                        params.blurBehindRadius = safeRadius
+                        window.attributes = params
+                    }
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
                 }
-                window.setBackgroundBlurRadius(blurRadiusPx)
             }
         }
+        onDispose {}
     }
 }
 

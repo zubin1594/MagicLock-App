@@ -130,6 +130,8 @@ fun RainbowSalesChartCard(
     monthlyUnits: List<Int> = emptyList()
 ) {
     val palette = ClayTheme.colors
+    val s = AppLocale.strings
+    val isHi = s.langCode == "hi"
     var mode by remember { mutableStateOf("weekly") }
     val activeSeries = remember(mode, weeklySeries, monthlySeries) {
         sanitizeSeries(if (mode == "weekly") weeklySeries else monthlySeries)
@@ -141,7 +143,7 @@ fun RainbowSalesChartCard(
     val safeSelectedIndex = if (activeSeries.isEmpty()) 0 else selectedIndex.coerceIn(0, activeSeries.lastIndex)
 
     val infiniteTransition = rememberInfiniteTransition(label = "liquidBarTransition")
-    val liquidPhase by infiniteTransition.animateFloat(
+    val liquidPhaseState = infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -174,12 +176,13 @@ fun RainbowSalesChartCard(
                     val (lbl, value) = activeSeries[safeSelectedIndex]
                     val unitCount = activeUnits.getOrNull(safeSelectedIndex)
                     if (unitCount != null) {
-                        "$lbl • ${valueFormatter(value)} • $unitCount unit${if (unitCount == 1) "" else "s"}"
+                        if (isHi) "$lbl • ${valueFormatter(value)} • $unitCount यूनिट"
+                        else "$lbl • ${valueFormatter(value)} • $unitCount unit${if (unitCount == 1) "" else "s"}"
                     } else {
                         "$lbl • ${valueFormatter(value)}"
                     }
                 } else {
-                    "Tap a bar to inspect"
+                    if (isHi) "विवरण देखने के लिए बार टैप करें" else "Tap a bar to inspect"
                 }
                 Text(
                     text = tooltipText,
@@ -192,7 +195,6 @@ fun RainbowSalesChartCard(
             }
             Spacer(Modifier.width(10.dp))
 
-            val s = AppLocale.strings
             // Balanced Weekly / Monthly toggle pill (uniform 4.dp outer padding, zero uneven gap)
             Row(
                 modifier = Modifier
@@ -308,7 +310,7 @@ fun RainbowSalesChartCard(
                             ) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
                                     drawLiquidParticles(
-                                        phase = liquidPhase,
+                                        phase = liquidPhaseState.value,
                                         barIndex = idx,
                                         waveAlpha = if (isSelected) 0.34f else 0.22f
                                     )
@@ -392,7 +394,7 @@ fun Techy3DBarChartCard(
     val safeSelectedIndex = if (cleanSeries.isEmpty()) 0 else selectedIndex.coerceIn(0, cleanSeries.lastIndex)
 
     val infiniteTransition = rememberInfiniteTransition(label = "liquidFunnelTransition")
-    val liquidPhase by infiniteTransition.animateFloat(
+    val liquidPhaseState = infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -516,7 +518,7 @@ fun Techy3DBarChartCard(
                             ) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
                                     drawLiquidParticles(
-                                        phase = liquidPhase,
+                                        phase = liquidPhaseState.value,
                                         barIndex = idx,
                                         waveAlpha = if (isSelected) 0.32f else 0.20f
                                     )
