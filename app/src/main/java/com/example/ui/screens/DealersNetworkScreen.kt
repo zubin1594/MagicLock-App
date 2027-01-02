@@ -829,13 +829,13 @@ private fun FadedLeafletMapPreview(
 
     val darkTileFilter = remember(isDark) {
         if (isDark) {
-            // Boost Dark Matter road & label legibility slightly so map stays crisp on #0C0C0C
+            // Smooth dark-map inversion for OpenStreetMap tiles so roads & labels blend naturally on dark cards
             ColorFilter.colorMatrix(
                 ColorMatrix(
                     floatArrayOf(
-                        1.22f, 0f, 0f, 0f, 8f,
-                        0f, 1.22f, 0f, 0f, 8f,
-                        0f, 0f, 1.22f, 0f, 8f,
+                        -0.84f, 0f, 0f, 0f, 236f,
+                        0f, -0.84f, 0f, 0f, 236f,
+                        0f, 0f, -0.84f, 0f, 240f,
                         0f, 0f, 0f, 1f, 0f
                     )
                 )
@@ -878,7 +878,7 @@ private fun FadedLeafletMapPreview(
             val shiftX = tileSizeDp * (0.5f - tileAnchor.fracX)
             val shiftY = tileSizeDp * (0.5f - tileAnchor.fracY)
 
-            // 3x3 retina Slippy Map tile grid centered exactly on (latitude, longitude)
+            // 3x3 OpenStreetMap Slippy Map tile grid centered exactly on (latitude, longitude)
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
@@ -893,25 +893,11 @@ private fun FadedLeafletMapPreview(
                             for (dx in -1..1) {
                                 val tx = Math.floorMod(centerTileX + dx, tileCount)
                                 val ty = (centerTileY + dy).coerceIn(0, tileCount - 1)
-                                val sub = when (Math.floorMod(tx + ty, 4)) {
-                                    0 -> "a"
-                                    1 -> "b"
-                                    2 -> "c"
-                                    else -> "d"
-                                }
-                                val primaryUrl = if (isDark) {
-                                    "https://$sub.basemaps.cartocdn.com/dark_all/$zoom/$tx/$ty@2x.png"
-                                } else {
-                                    "https://$sub.basemaps.cartocdn.com/rastertiles/voyager/$zoom/$tx/$ty@2x.png"
-                                }
-                                val osmFallbackUrl = "https://tile.openstreetmap.org/$zoom/$tx/$ty.png"
+                                val osmUrl = "https://tile.openstreetmap.org/$zoom/$tx/$ty.png"
 
-                                var useOsmFallback by remember(primaryUrl) { mutableStateOf(false) }
-                                val activeUrl = if (useOsmFallback) osmFallbackUrl else primaryUrl
-
-                                val req = remember(activeUrl) {
+                                val req = remember(osmUrl) {
                                     ImageRequest.Builder(context)
-                                        .data(activeUrl)
+                                        .data(osmUrl)
                                         .addHeader("User-Agent", "MagicLockDealerApp/1.0 (https://magiclockdc.com)")
                                         .crossfade(true)
                                         .build()
@@ -921,12 +907,7 @@ private fun FadedLeafletMapPreview(
                                     model = req,
                                     contentDescription = null,
                                     contentScale = ContentScale.FillBounds,
-                                    colorFilter = if (!useOsmFallback) darkTileFilter else null,
-                                    onError = {
-                                        if (!useOsmFallback) {
-                                            useOsmFallback = true
-                                        }
-                                    },
+                                    colorFilter = darkTileFilter,
                                     modifier = Modifier.requiredSize(tileSizeDp)
                                 )
                             }

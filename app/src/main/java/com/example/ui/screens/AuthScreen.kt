@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import androidx.fragment.app.FragmentActivity
 import com.example.ui.components.ClayCard
 import com.example.ui.components.ClayCircleIconButton
@@ -136,27 +137,9 @@ fun AuthScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(palette.canvas)
             .imePadding()
     ) {
-        // Top-Right Dark / Light Mode Toggle
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = statusPad + 12.dp, end = 20.dp)
-        ) {
-            ClayCircleIconButton(
-                icon = if (isDarkMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                contentDescription = if (isDarkMode) {
-                    if (isHi) "लाइट मोड पर स्विच करें" else "Switch to Light Mode"
-                } else {
-                    if (isHi) "डार्क मोड पर स्विच करें" else "Switch to Dark Mode"
-                },
-                iconTint = palette.accentPrimary,
-                onClick = { onToggleDarkMode(!isDarkMode) },
-                testTag = "login_theme_toggle"
-            )
-        }
-
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -389,6 +372,27 @@ fun AuthScreen(
                     testTag = "continue_guest_button"
                 )
             }
+        }
+
+        // Top-Right Dark / Light Mode Toggle — rendered LAST with high zIndex so no scrollable
+        // or glassmorphism layer can ever intercept clicks.
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .zIndex(10f)
+                .padding(top = statusPad + 12.dp, end = 20.dp)
+        ) {
+            ClayCircleIconButton(
+                icon = if (isDarkMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                contentDescription = if (isDarkMode) {
+                    if (isHi) "लाइट मोड पर स्विच करें" else "Switch to Light Mode"
+                } else {
+                    if (isHi) "डार्क मोड पर स्विच करें" else "Switch to Dark Mode"
+                },
+                iconTint = palette.accentPrimary,
+                onClick = { onToggleDarkMode(!isDarkMode) },
+                testTag = "login_theme_toggle"
+            )
         }
     }
 

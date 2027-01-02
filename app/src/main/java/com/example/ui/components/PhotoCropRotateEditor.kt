@@ -4,9 +4,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas as AndroidCanvas
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.net.Uri
+import android.os.Build
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -74,23 +77,141 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.io.InputStream
 import kotlin.math.max
 import kotlin.math.min
 
+private const val PROFILE_PHOTO_TAG = "ProfilePhoto"
+
+/**
+ * Holds a safely copied local cache file path and pre-decoded Bitmap ready for editing.
+ */
+data class PickedProfilePhoto(
+    val cacheFilePath: String,
+    val bitmap: Bitmap
+)
+
+/**
+ * Immediately copies a picked content:// URI stream into a fresh file inside app internal cache
+ * (`File(cacheDir, "profile_pick_<timestamp>.jpg")`) and decodes it directly via
+ * `BitmapFactory.decodeFile(cacheFile.absolutePath)` with `inSampleSize` scaling.
+ * Never passes transient `content://` URIs to the cropper UI.
+ */
+fun copyAndDecodePickedPhoto(
+    context: Context,
+    sourceUri: Uri,
+    maxDim: Int = 1080
+): Result<PickedProfilePhoto> {
+    return try {
+        val cacheFile = File(context.cacheDir, "profile_pick_${System.currentTimeMillis()}.jpg")
+        val inputStream = context.contentResolver.openInputStream(sourceUri)
+            ?: context.contentResolver.openAssetFileDescriptor(sourceUri, "r")?.createInputStream()
+            ?: throw IllegalStateException("contentResolver returned null stream for $sourceUri")
+
+        val copiedBytes = inputStream.use { input ->
+            FileOutputStream(cacheFile, false).use { output ->
+                input.copyTo(output, bufferSize = 16 * 1024)
+            }
+        }
+
+        if (copiedBytes <= 0L || !cacheFile.exists() || cacheFile.length() <= 0L) {
+            throw IllegalStateException("Copied cache file is empty (${cacheFile.absolutePath})")
+        }
+
+        val bitmap = decodeScaledBitmapFromFile(cacheFile.absolutePath, maxDim)
+        Result.success(
+            PickedProfilePhoto(
+                cacheFilePath = cacheFile.absolutePath,
+                bitmap = bitmap
+            )
+        )
+    } catch (e: Exception) {
+        Log.e(PROFILE_PHOTO_TAG, "Failed to load picked photo from $sourceUri", e)
+        Result.failure(e)
+    } catch (t: Throwable) {
+        val wrapped = IllegalStateException(t.localizedMessage ?: t.message ?: t::class.java.simpleName, t)
+        Log.e(PROFILE_PHOTO_TAG, "Unexpected error loading picked photo from $sourceUri", wrapped)
+        Result.failure(wrapped)
+    }
+}
+
+/**
+ * Decodes a Bitmap directly from a local file path using `BitmapFactory.decodeFile`
+ * with `inSampleSize` scaling (falling back to ImageDecoder on API 28+ for formats like HEIC).
+ */
+fun decodeScaledBitmapFromFile(
+    filePath: String,
+    maxDim: Int = 1080
+): Bitmap {
+    val file = File(filePath)
+    if (!file.exists() || !file.canRead() || file.length() <= 0L) {
+        throw IllegalStateException("Local image file missing or unreadable: $filePath")
+    }
+
+    // Pass 1: Read bounds only. NOTE: decodeFile ALWAYS returns null when inJustDecodeBounds = true!
+    val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.absolutePath, boundsOpts)
+
+    val origW = boundsOpts.outWidth
+    val origH = boundsOpts.outHeight
+
+    if (origW > 0 && origH > 0) {
+        var sample = 1
+        while (origW / sample > maxDim * 2 || origH / sample > maxDim * 2) {
+            sample *= 2
+        }
+
+        val decoded = try {
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
+        } catch (oom: OutOfMemoryError) {
+            Log.e(PROFILE_PHOTO_TAG, "OOM decoding $filePath at sample=$sample, retrying RGB_565", oom)
+            val fallbackOpts = BitmapFactory.Options().apply {
+                inSampleSize = sample * 2
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            BitmapFactory.decodeFile(file.absolutePath, fallbackOpts)
+        }
+
+        if (decoded != null) return decoded
+    }
+
+    // Fallback on API 28+ for HEIC / animated WebP / modern container images
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val source = ImageDecoder.createSource(file)
+        return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            val w = info.size.width.coerceAtLeast(1)
+            val h = info.size.height.coerceAtLeast(1)
+            val largest = max(w, h)
+            if (largest > maxDim) {
+                val ratio = maxDim.toFloat() / largest.toFloat()
+                decoder.setTargetSize(
+                    (w * ratio).toInt().coerceAtLeast(1),
+                    (h * ratio).toInt().coerceAtLeast(1)
+                )
+            }
+        }
+    }
+
+    throw IllegalStateException("BitmapFactory could not decode image at ${file.name}")
+}
+
 /**
  * Full-featured, crash-safe in-app Photo Crop & Rotate Editor:
- * - Safely downsamples large camera photos and catches OutOfMemoryError / SecurityException
+ * - Accepts a pre-decoded `Bitmap` and/or local `cacheFilePath` (never relies on transient content:// URIs)
  * - Pinch to zoom & drag to pan smoothly
  * - 90-degree Rotate Left / Rotate Right & Reset controls
  * - Circle or Square crop framing guide toggle
- * - Exports crisp 720x720 cropped JPEG via FileProvider (falling back cleanly to file:// URI)
+ * - Exports crisp 720x720 cropped JPEG into app cache and returns its local file/FileProvider URI
  */
 @Composable
 fun PhotoCropRotateDialog(
-    sourceUri: Uri,
+    initialBitmap: Bitmap? = null,
+    cacheFilePath: String,
     onCancel: () -> Unit,
     onCropped: (Uri) -> Unit
 ) {
@@ -99,27 +220,43 @@ fun PhotoCropRotateDialog(
     val palette = ClayTheme.colors
     val s = AppLocale.strings
 
-    var sourceBitmap by remember(sourceUri) { mutableStateOf<Bitmap?>(null) }
-    var isLoading by remember(sourceUri) { mutableStateOf(true) }
-    var loadError by remember(sourceUri) { mutableStateOf<String?>(null) }
+    var sourceBitmap by remember(cacheFilePath, initialBitmap) { mutableStateOf(initialBitmap) }
+    var isLoading by remember(cacheFilePath, initialBitmap) { mutableStateOf(initialBitmap == null) }
+    var loadError by remember(cacheFilePath, initialBitmap) { mutableStateOf<String?>(null) }
     var isExporting by remember { mutableStateOf(false) }
 
-    var rotationSteps by remember(sourceUri) { mutableIntStateOf(0) } // 0, 1, 2, 3 (* 90 deg)
-    var scale by remember(sourceUri) { mutableFloatStateOf(1f) }
-    var offsetX by remember(sourceUri) { mutableFloatStateOf(0f) }
-    var offsetY by remember(sourceUri) { mutableFloatStateOf(0f) }
+    var rotationSteps by remember(cacheFilePath) { mutableIntStateOf(0) } // 0, 1, 2, 3 (* 90 deg)
+    var scale by remember(cacheFilePath) { mutableFloatStateOf(1f) }
+    var offsetX by remember(cacheFilePath) { mutableFloatStateOf(0f) }
+    var offsetY by remember(cacheFilePath) { mutableFloatStateOf(0f) }
     var isCircleGuide by remember { mutableStateOf(true) }
     var cropBoxSize by remember { mutableStateOf(IntSize.Zero) }
 
-    LaunchedEffect(sourceUri) {
-        isLoading = true
-        loadError = null
-        val (loaded, errMsg) = withContext(Dispatchers.IO) {
-            loadSampledBitmapSafe(context, sourceUri, maxDim = 1080)
+    LaunchedEffect(cacheFilePath, initialBitmap) {
+        if (initialBitmap != null && !initialBitmap.isRecycled) {
+            sourceBitmap = initialBitmap
+            loadError = null
+            isLoading = false
+        } else {
+            isLoading = true
+            loadError = null
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    Result.success(decodeScaledBitmapFromFile(cacheFilePath, maxDim = 1080))
+                } catch (e: Exception) {
+                    Log.e(PROFILE_PHOTO_TAG, "Failed to decode cached file $cacheFilePath", e)
+                    Result.failure(e)
+                }
+            }
+            result.onSuccess { bmp ->
+                sourceBitmap = bmp
+                loadError = null
+            }.onFailure { err ->
+                sourceBitmap = null
+                loadError = err.localizedMessage ?: err.message ?: err::class.java.simpleName
+            }
+            isLoading = false
         }
-        sourceBitmap = loaded
-        loadError = errMsg
-        isLoading = false
     }
 
     val rotatedBitmap = remember(sourceBitmap, rotationSteps) {
@@ -227,7 +364,7 @@ fun PhotoCropRotateDialog(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = loadError ?: if (s.langCode == "hi") {
+                                    text = loadError?.takeIf { it.isNotBlank() } ?: if (s.langCode == "hi") {
                                         "चयनित फ़ोटो लोड नहीं हो सकी। कृपया दूसरी फ़ोटो चुनें।"
                                     } else {
                                         "Could not open the selected image. Please try another photo."
@@ -388,7 +525,7 @@ fun PhotoCropRotateDialog(
                                     )
                                 }
                                 isExporting = false
-                                onCropped(outputUri ?: sourceUri)
+                                onCropped(outputUri ?: Uri.fromFile(File(cacheFilePath)))
                             }
                         },
                         modifier = Modifier.weight(1.3f),
@@ -400,76 +537,16 @@ fun PhotoCropRotateDialog(
     }
 }
 
-private fun openUriInputStreamSafe(context: Context, uri: Uri): InputStream? {
-    return try {
-        if (uri.scheme.equals("file", ignoreCase = true)) {
-            val path = uri.path ?: return null
-            val f = File(path)
-            if (f.exists() && f.canRead()) FileInputStream(f) else null
-        } else {
-            context.contentResolver.openInputStream(uri)
-        }
-    } catch (_: SecurityException) {
-        null
-    } catch (_: Throwable) {
-        null
-    }
-}
-
-private fun loadSampledBitmapSafe(
-    context: Context,
-    uri: Uri,
-    maxDim: Int
-): Pair<Bitmap?, String?> {
-    return try {
-        val optsBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        openUriInputStreamSafe(context, uri)?.use {
-            BitmapFactory.decodeStream(it, null, optsBounds)
-        } ?: return null to "Unable to access the selected photo."
-
-        val origW = optsBounds.outWidth
-        val origH = optsBounds.outHeight
-        if (origW <= 0 || origH <= 0) {
-            return null to "Unsupported or empty image file."
-        }
-
-        var sample = 1
-        while (origW / sample > maxDim * 2 || origH / sample > maxDim * 2) {
-            sample *= 2
-        }
-
-        val decoded = try {
-            val optsDecode = BitmapFactory.Options().apply { inSampleSize = sample }
-            openUriInputStreamSafe(context, uri)?.use {
-                BitmapFactory.decodeStream(it, null, optsDecode)
-            }
-        } catch (_: OutOfMemoryError) {
-            val fallbackDecode = BitmapFactory.Options().apply {
-                inSampleSize = sample * 2
-                inPreferredConfig = Bitmap.Config.RGB_565
-            }
-            openUriInputStreamSafe(context, uri)?.use {
-                BitmapFactory.decodeStream(it, null, fallbackDecode)
-            }
-        }
-        if (decoded != null) decoded to null else null to "Could not decode image."
-    } catch (_: SecurityException) {
-        null to "Photo permission was denied by the system."
-    } catch (_: OutOfMemoryError) {
-        null to "Photo is too large for memory. Please choose a smaller image."
-    } catch (_: Throwable) {
-        null to "Could not open the selected image."
-    }
-}
-
 private fun rotateBitmapSafe(source: Bitmap, degrees: Float): Bitmap {
     if (source.isRecycled) return source
     val matrix = Matrix().apply { postRotate(degrees) }
     return try {
         Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
-    } catch (_: OutOfMemoryError) {
+    } catch (oom: OutOfMemoryError) {
+        Log.e(PROFILE_PHOTO_TAG, "OOM rotating bitmap", oom)
         source
-    } catch (_: Throwable) {
+    } catch (e: Exception) {
+        Log.e(PROFILE_PHOTO_TAG, "Error rotating bitmap", e)
         source
     }
 }
@@ -521,17 +598,16 @@ private fun exportCroppedBitmapSafe(
         FileOutputStream(file).use { out ->
             outBitmap.compress(Bitmap.CompressFormat.JPEG, 86, out)
         }
-        // Prefer FileProvider URI, gracefully falling back to file:// URI if provider is unavailable
         runCatching {
             FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         }.getOrElse {
             Uri.fromFile(file)
         }
-    } catch (_: OutOfMemoryError) {
+    } catch (e: Exception) {
+        Log.e(PROFILE_PHOTO_TAG, "Failed to export cropped bitmap", e)
         null
-    } catch (_: SecurityException) {
-        null
-    } catch (_: Throwable) {
+    } catch (oom: OutOfMemoryError) {
+        Log.e(PROFILE_PHOTO_TAG, "OOM exporting cropped bitmap", oom)
         null
     } finally {
         runCatching {

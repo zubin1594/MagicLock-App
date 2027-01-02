@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -184,246 +185,6 @@ private fun QuickActionTile(
     }
 }
 
-/**
- * Distributor "Add Dealer" Frosted Glass Form (/auth.php?action=create_dealer)
- * State is auto-filled and locked/read-only to the logged-in Distributor's own State.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun AddDealerSheet(
-    distributorState: String,
-    isLoading: Boolean,
-    onDismiss: () -> Unit,
-    onCreateDealer: (
-        fullName: String,
-        aadhaar: String,
-        email: String,
-        phone: String,
-        pincode: String,
-        district: String,
-        state: String,
-        onDone: (CreateDealerResponse) -> Unit
-    ) -> Unit
-) {
-    val palette = ClayTheme.colors
-    val s = AppLocale.strings
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    val lockedState = distributorState.ifBlank { "Maharashtra" }
-    var fullName by remember { mutableStateOf("") }
-    var aadhaar by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
-    var pincode by remember { mutableStateOf("") }
-    var district by remember { mutableStateOf("") }
-    var createdResult by remember { mutableStateOf<CreateDealerResponse?>(null) }
-
-    val cleanEmail = email.trim()
-    val emailValid = PlatformUtils.isValidEmail(cleanEmail)
-    val aadhaarValid = aadhaar.length == 12 && aadhaar.all { it.isDigit() }
-    val phoneValid = phone.length == 10 && phone.all { it.isDigit() }
-    val pinValid = pincode.length == 6 && pincode.all { it.isDigit() }
-    val formValid = fullName.trim().length >= 2 &&
-        aadhaarValid &&
-        emailValid &&
-        phoneValid &&
-        pinValid &&
-        district.trim().length >= 2 &&
-        lockedState.isNotBlank()
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = FrostedModalDefaults.SheetShape,
-        containerColor = FrostedModalDefaults.surfaceColor(palette.isDark),
-        contentColor = palette.inkPrimary,
-        scrimColor = FrostedModalDefaults.ScrimColor
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = s.addDealerSheetTitle,
-                style = MaterialTheme.typography.headlineMedium,
-                color = palette.inkPrimary,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = s.addDealerSheetSubtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.inkSecondary
-            )
-
-            val created = createdResult
-            if (created != null) {
-                ClayCard(elevation = 8.dp, contentPadding = PaddingValues(18.dp)) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        ClayIconBadge(
-                            icon = Icons.Rounded.CheckCircle,
-                            backgroundColor = FieryOrange,
-                            iconTint = Color.White,
-                            size = 52.dp
-                        )
-                        Text(
-                            text = created.dealer?.fullName?.ifBlank { fullName.trim() } ?: fullName.trim(),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = palette.inkPrimary,
-                            fontWeight = FontWeight.Bold
-                        )
-                        val code = created.dealer?.userCode.orEmpty()
-                        if (code.isNotBlank()) {
-                            Text(
-                                text = code,
-                                style = MonoCodeStyle,
-                                color = palette.accentPrimary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Text(
-                            text = s.dealerCreatedEmailNote,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.inkSecondary
-                        )
-                        ClayPrimaryButton(
-                            text = s.close,
-                            onClick = onDismiss,
-                            modifier = Modifier.fillMaxWidth(),
-                            testTag = "add_dealer_done_close"
-                        )
-                    }
-                }
-            } else {
-                ClayTextField(
-                    value = fullName,
-                    onValueChange = { fullName = it },
-                    label = s.fullNameLabel,
-                    placeholder = "Rajesh Sharma",
-                    testTag = "add_dealer_name_input"
-                )
-                ClayTextField(
-                    value = aadhaar,
-                    onValueChange = { aadhaar = it.filter(Char::isDigit).take(12) },
-                    label = s.aadhaarLabel,
-                    placeholder = s.aadhaarHint,
-                    isError = aadhaar.isNotEmpty() && !aadhaarValid,
-                    supportingText = if (aadhaar.isNotEmpty() && !aadhaarValid) "${aadhaar.length}/12" else null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    testTag = "add_dealer_aadhaar_input"
-                )
-                ClayTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    label = "${s.emailLabel} *",
-                    placeholder = "dealer@example.com",
-                    isError = email.isNotEmpty() && !emailValid,
-                    supportingText = if (email.isNotEmpty() && !emailValid) s.validEmailError else null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                    testTag = "add_dealer_email_input"
-                )
-                ClayTextField(
-                    value = phone,
-                    onValueChange = { phone = it.filter(Char::isDigit).take(10) },
-                    label = s.phone10Label,
-                    placeholder = "9876543210",
-                    isError = phone.isNotEmpty() && !phoneValid,
-                    supportingText = if (phone.isNotEmpty() && !phoneValid) "${phone.length}/10" else null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    testTag = "add_dealer_phone_input"
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    ClayTextField(
-                        value = pincode,
-                        onValueChange = { pincode = it.filter(Char::isDigit).take(6) },
-                        label = s.pincodeLabel,
-                        placeholder = "400001",
-                        isError = pincode.isNotEmpty() && !pinValid,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(0.9f),
-                        testTag = "add_dealer_pincode_input"
-                    )
-                    ClayTextField(
-                        value = district,
-                        onValueChange = { district = it },
-                        label = s.districtLabel,
-                        placeholder = "Mumbai",
-                        modifier = Modifier.weight(1.1f),
-                        testTag = "add_dealer_district_input"
-                    )
-                }
-
-                // State locked strictly to the logged-in Distributor's own State
-                ClayTextField(
-                    value = lockedState,
-                    onValueChange = {},
-                    label = s.stateLockedLabel,
-                    enabled = false,
-                    readOnly = true,
-                    supportingText = s.stateLockedHint,
-                    trailingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Lock,
-                            contentDescription = s.stateLockedLabel,
-                            tint = palette.accentPrimary
-                        )
-                    },
-                    testTag = "add_dealer_state_locked_input"
-                )
-
-                Text(
-                    text = s.dealerCreatedEmailNote,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.inkMuted
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    ClaySecondaryButton(
-                        text = s.cancel,
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(0.85f),
-                        testTag = "add_dealer_cancel_button"
-                    )
-                    ClayPrimaryButton(
-                        text = s.createDealerSubmit,
-                        icon = Icons.Rounded.PersonAdd,
-                        isLoading = isLoading,
-                        enabled = !isLoading && formValid,
-                        onClick = {
-                            onCreateDealer(
-                                fullName.trim(),
-                                aadhaar,
-                                cleanEmail,
-                                phone,
-                                pincode,
-                                district.trim(),
-                                lockedState
-                            ) { res ->
-                                createdResult = res
-                            }
-                        },
-                        modifier = Modifier.weight(1.45f),
-                        testTag = "add_dealer_submit_button"
-                    )
-                }
-            }
-        }
-    }
-}
 
 /**
  * Dealer & Distributor Insurance Renewal Sheet with compulsory Customer Email,
@@ -449,6 +210,9 @@ fun RenewPolicySheet(
 
     val cleanEmail = customerEmail.trim()
     val isEmailValid = PlatformUtils.isValidEmail(cleanEmail)
+    val selectedEligibility = remember(selectedOrder) {
+        selectedOrder?.let { com.example.ui.state.InsuranceEligibilityChecker.evaluate(it) }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -485,6 +249,9 @@ fun RenewPolicySheet(
                 Text(s.selectOrderLabel, style = MaterialTheme.typography.labelLarge, color = palette.inkSecondary)
                 orders.take(8).forEach { order ->
                     val isSel = selectedOrder?.id == order.id
+                    val elig = remember(order.id, order.orderDate, order.startDate, order.endDate) {
+                        com.example.ui.state.InsuranceEligibilityChecker.evaluate(order)
+                    }
                     ClayCard(
                         elevation = if (isSel) 10.dp else 4.dp,
                         contentPadding = PaddingValues(14.dp),
@@ -502,11 +269,20 @@ fun RenewPolicySheet(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(order.customerName, style = MaterialTheme.typography.titleSmall, color = palette.inkPrimary, fontWeight = FontWeight.Bold)
                                 Text("#${PlatformUtils.shortNumericOrderId(order.orderNumber, order.id)} · ${order.productName}", style = MaterialTheme.typography.bodySmall, color = palette.inkSecondary)
                                 if (order.policyNumber.isNotBlank()) {
                                     Text(order.policyNumber, style = MonoCodeStyle, color = palette.accentPrimary)
+                                }
+                                if (!elig.isEligible) {
+                                    val validSuffix = elig.validUntilDisplay.takeIf { it.isNotBlank() }?.let { " · Valid until $it" }.orEmpty()
+                                    Text(
+                                        text = if (isHi) "पहले से सक्रिय (1 वर्ष)$validSuffix" else "Already Active (1 Yr)$validSuffix",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
                                 }
                             }
                             if (isSel) {
@@ -521,43 +297,101 @@ fun RenewPolicySheet(
                     }
                 }
 
-                ClayTextField(
-                    value = customerEmail,
-                    onValueChange = { customerEmail = it },
-                    label = s.customerEmailForPdfLabel,
-                    placeholder = "customer@example.com",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                    isError = customerEmail.isNotEmpty() && !isEmailValid,
-                    supportingText = if (customerEmail.isNotEmpty() && !isEmailValid) {
-                        s.validEmailError
-                    } else {
-                        s.requiredRenewalEmailHint
-                    },
-                    testTag = "renew_email_input"
-                )
-
-                // Strictly non-editable / read-only Fixed Charge ₹149 card
-                FixedInsuranceChargeCard(testTag = "dealer_fixed_charge_card")
-
-                val valid = selectedOrder != null && isEmailValid
-
-                ClayPrimaryButton(
-                    text = if (isHi) {
-                        "भुगतान जारी रखें (₹$FIXED_INSURANCE_RENEWAL_AMOUNT_INR)"
-                    } else {
-                        "Continue to Pay (₹$FIXED_INSURANCE_RENEWAL_AMOUNT_INR)"
-                    },
-                    icon = Icons.Rounded.Lock,
-                    isLoading = isLoading,
-                    enabled = !isLoading && valid,
-                    onClick = {
-                        selectedOrder?.let { ord ->
-                            onContinueToPay(ord, cleanEmail)
+                if (selectedEligibility != null && !selectedEligibility.isEligible) {
+                    ClayCard(
+                        elevation = 4.dp,
+                        highlighted = true,
+                        contentPadding = PaddingValues(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("renew_already_active_banner")
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = if (isHi) "बीमा पहले से सक्रिय है" else "Already Active Insurance",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = palette.accentPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (isHi) {
+                                    "इस ग्राहक की बीमा पॉलिसी पहले से 1 वर्ष के लिए सक्रिय है। बिक्री की तारीख से 1 वर्ष पूरा होने के बाद ही नवीनीकरण किया जा सकता है।"
+                                } else {
+                                    "This customer's insurance policy is already active for 1 year. Renewal can only be punched once 1 year is completed from the sale date."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.inkSecondary
+                            )
+                            val dateLine = buildString {
+                                if (selectedEligibility.validUntilDisplay.isNotBlank()) {
+                                    append(if (isHi) "मान्य तिथि: ${selectedEligibility.validUntilDisplay}" else "Valid Until: ${selectedEligibility.validUntilDisplay}")
+                                }
+                                if (selectedEligibility.eligibleDateDisplay.isNotBlank() &&
+                                    selectedEligibility.eligibleDateDisplay != selectedEligibility.validUntilDisplay
+                                ) {
+                                    if (isNotEmpty()) append("  ·  ")
+                                    append(if (isHi) "नवीनीकरण पात्र: ${selectedEligibility.eligibleDateDisplay}" else "Eligible On: ${selectedEligibility.eligibleDateDisplay}")
+                                }
+                            }
+                            if (dateLine.isNotBlank()) {
+                                Text(
+                                    text = dateLine,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.inkPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    testTag = "dealer_renew_pay_149_button"
-                )
+                    }
+                } else {
+                    ClayTextField(
+                        value = customerEmail,
+                        onValueChange = { customerEmail = it },
+                        label = s.customerEmailForPdfLabel,
+                        placeholder = "customer@example.com",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        isError = customerEmail.isNotEmpty() && !isEmailValid,
+                        supportingText = if (customerEmail.isNotEmpty() && !isEmailValid) {
+                            s.validEmailError
+                        } else {
+                            s.requiredRenewalEmailHint
+                        },
+                        testTag = "renew_email_input"
+                    )
+
+                    // Strictly non-editable / read-only Fixed Charge ₹149 card
+                    FixedInsuranceChargeCard(testTag = "dealer_fixed_charge_card")
+                }
+
+                val isEligibleToRenew = selectedEligibility?.isEligible != false
+                val valid = selectedOrder != null && isEmailValid && isEligibleToRenew
+
+                if (isEligibleToRenew) {
+                    ClayPrimaryButton(
+                        text = if (isHi) {
+                            "भुगतान जारी रखें (₹$FIXED_INSURANCE_RENEWAL_AMOUNT_INR)"
+                        } else {
+                            "Continue to Pay (₹$FIXED_INSURANCE_RENEWAL_AMOUNT_INR)"
+                        },
+                        icon = Icons.Rounded.Lock,
+                        isLoading = isLoading,
+                        enabled = !isLoading && valid,
+                        onClick = {
+                            selectedOrder?.let { ord ->
+                                onContinueToPay(ord, cleanEmail)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "dealer_renew_pay_149_button"
+                    )
+                } else {
+                    ClaySecondaryButton(
+                        text = if (isHi) "ठीक है" else "OK",
+                        onClick = onDismiss,
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "dealer_renew_already_active_close_button"
+                    )
+                }
             }
         }
     }

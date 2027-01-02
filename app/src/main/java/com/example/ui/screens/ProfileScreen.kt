@@ -122,8 +122,13 @@ import com.example.ui.components.ClayStatusPill
 import com.example.ui.components.ClayTextField
 import com.example.ui.components.ClayTopHeader
 import com.example.ui.components.ClayFilterChip
+import com.example.ui.components.FacebookBrandLogo
 import com.example.ui.components.FrostedModalDefaults
 import com.example.ui.components.FrostedModalDialog
+import com.example.ui.components.InstagramBrandLogo
+import com.example.ui.components.SocialChannelLogoButton
+import com.example.ui.components.WhatsAppBrandLogo
+import com.example.ui.components.YouTubeBrandLogo
 import com.example.ui.i18n.AppLocale
 import com.example.ui.state.MainUiState
 import com.example.ui.theme.BrandBrightTeal
@@ -648,42 +653,38 @@ fun ProfileScreen(
                     Spacer(Modifier.height(12.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        ClaySecondaryButton(
-                            text = "Instagram",
-                            icon = Icons.Rounded.Public,
-                            contentColor = InstagramRose,
+                        SocialChannelLogoButton(
+                            label = "Instagram",
+                            logo = { InstagramBrandLogo(size = 24.dp) },
                             onClick = { PlatformUtils.openUrl(context, ApiConfig.COMPANY_INSTAGRAM) },
                             modifier = Modifier.weight(1f),
                             testTag = "profile_instagram"
                         )
-                        ClaySecondaryButton(
-                            text = "Facebook",
-                            icon = Icons.Rounded.ThumbUp,
-                            contentColor = FacebookBlue,
+                        SocialChannelLogoButton(
+                            label = "Facebook",
+                            logo = { FacebookBrandLogo(size = 24.dp) },
                             onClick = { PlatformUtils.openUrl(context, ApiConfig.COMPANY_FACEBOOK) },
                             modifier = Modifier.weight(1f),
                             testTag = "profile_facebook"
                         )
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        ClaySecondaryButton(
-                            text = "YouTube",
-                            icon = Icons.Rounded.PlayCircle,
-                            contentColor = YouTubeRed,
+                        SocialChannelLogoButton(
+                            label = "YouTube",
+                            logo = { YouTubeBrandLogo(size = 24.dp) },
                             onClick = { PlatformUtils.openUrl(context, ApiConfig.COMPANY_YOUTUBE) },
                             modifier = Modifier.weight(1f),
                             testTag = "profile_youtube"
                         )
-                        ClaySecondaryButton(
-                            text = s.whatsapp,
-                            icon = Icons.Rounded.Chat,
-                            contentColor = palette.accentPrimary,
+                        SocialChannelLogoButton(
+                            label = s.whatsapp,
+                            logo = { WhatsAppBrandLogo(size = 24.dp) },
                             onClick = { PlatformUtils.openWhatsAppChat(context, ApiConfig.COMPANY_WHATSAPP) },
                             modifier = Modifier.weight(1f),
                             testTag = "profile_whatsapp"

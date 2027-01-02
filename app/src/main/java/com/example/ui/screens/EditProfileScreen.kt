@@ -53,7 +53,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import android.net.Uri
+import android.util.Log
+import android.widget.Toast
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import com.example.data.api.UserProfile
 import com.example.ui.components.ClayCard
 import com.example.ui.components.ClayCircleIconButton
@@ -63,12 +66,17 @@ import com.example.ui.components.ClayPrimaryButton
 import com.example.ui.components.ClaySecondaryButton
 import com.example.ui.components.ClayTextField
 import com.example.ui.components.PhotoCropRotateDialog
+import com.example.ui.components.PickedProfilePhoto
+import com.example.ui.components.copyAndDecodePickedPhoto
 import com.example.ui.i18n.AppLocale
 import com.example.ui.theme.BrandBrightTeal
 import com.example.ui.theme.BrandDeepTeal
 import com.example.ui.theme.BrandMutedTeal
 import com.example.ui.theme.ClayTheme
 import com.example.util.BLOOD_GROUPS
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Dedicated standalone Full-Screen Edit Profile Page (NO ModalBottomSheet).
@@ -93,6 +101,8 @@ fun EditProfileScreen(
 ) {
     BackHandler(onBack = onBack)
 
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val palette = ClayTheme.colors
     val s = AppLocale.strings
     val navPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -103,12 +113,27 @@ fun EditProfileScreen(
     var bloodGroup by remember(user.id) { mutableStateOf(user.safeBloodGroup) }
     var address by remember(user.id) { mutableStateOf(user.address) }
     var pickedPhotoUri by remember(user.id, currentAvatarUri) { mutableStateOf(currentAvatarUri) }
-    var pendingCropUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingCropPhoto by remember { mutableStateOf<PickedProfilePhoto?>(null) }
 
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        if (uri != null) pendingCropUri = uri
+        if (uri != null) {
+            scope.launch {
+                val decodedResult = withContext(Dispatchers.IO) {
+                    copyAndDecodePickedPhoto(context, uri, maxDim = 1080)
+                }
+                decodedResult.onSuccess { pickedPhoto ->
+                    pendingCropPhoto = pickedPhoto
+                }.onFailure { err ->
+                    Log.e("ProfilePhoto", "Failed to load", err)
+                    val detail = err.localizedMessage?.takeIf { it.isNotBlank() }
+                        ?: err.message?.takeIf { it.isNotBlank() }
+                        ?: err::class.java.simpleName
+                    Toast.makeText(context, "Photo error: $detail", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     val isHi = s.langCode == "hi"
@@ -381,14 +406,15 @@ fun EditProfileScreen(
         }
     }
 
-    val cropSource = pendingCropUri
-    if (cropSource != null) {
+    val cropPhoto = pendingCropPhoto
+    if (cropPhoto != null) {
         PhotoCropRotateDialog(
-            sourceUri = cropSource,
-            onCancel = { pendingCropUri = null },
+            initialBitmap = cropPhoto.bitmap,
+            cacheFilePath = cropPhoto.cacheFilePath,
+            onCancel = { pendingCropPhoto = null },
             onCropped = { croppedUri ->
                 pickedPhotoUri = croppedUri.toString()
-                pendingCropUri = null
+                pendingCropPhoto = null
             }
         )
     }

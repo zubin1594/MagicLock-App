@@ -33,6 +33,10 @@ import com.example.data.local.SessionStore
 import com.example.data.local.StoredSession
 import com.example.data.repo.BackendAiRepository
 import com.example.data.repo.MagicLockRepository
+import android.content.Context
+import com.example.util.FollowupNotificationScheduler
+import com.example.util.LeadPriority
+import com.example.util.LeadTimeUtils
 import com.example.util.PlatformUtils
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -239,8 +243,43 @@ data class MainUiState(
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val sessionStore = SessionStore(application.applicationContext)
-    private val _uiState = MutableStateFlow(MainUiState())
+    private val leadMetaPrefs = application.applicationContext.getSharedPreferences("magic_lock_lead_meta", Context.MODE_PRIVATE)
+    private val _uiState = MutableStateFlow(
+        MainUiState(
+            session = StoredSession(isDarkMode = sessionStore.getSavedDarkModeSync(true))
+        )
+    )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
+
+    private fun saveLocalLeadMeta(leadId: Int, priority: String?, nextFollowupAt: String?) {
+        val editor = leadMetaPrefs.edit()
+        if (!priority.isNullOrBlank()) {
+            editor.putString("priority_$leadId", LeadPriority.normalize(priority))
+        }
+        if (nextFollowupAt != null) {
+            val clean = nextFollowupAt.trim()
+            if (clean.isBlank()) {
+                editor.remove("followup_$leadId")
+            } else {
+                editor.putString("followup_$leadId", clean)
+            }
+        }
+        editor.apply()
+    }
+
+    private fun applyLocalLeadOverride(item: B2bLeadItem): B2bLeadItem {
+        val localPriority = leadMetaPrefs.getString("priority_${item.id}", null)
+        val localFollowup = leadMetaPrefs.getString("followup_${item.id}", null)
+        val effectivePriority = item.priority?.takeIf { it.isNotBlank() } ?: localPriority
+        val effectiveFollowup = item.nextFollowupAt?.takeIf { it.isNotBlank() } ?: localFollowup
+        return item.copy(
+            priority = effectivePriority,
+            nextFollowupAt = effectiveFollowup
+        )
+    }
+
+    private fun applyLocalLeadOverrides(list: List<B2bLeadItem>): List<B2bLeadItem> =
+        list.map { applyLocalLeadOverride(it) }
 
     private fun isHindi(): Boolean = _uiState.value.session.appLanguage.equals("hi", ignoreCase = true)
     private fun tr(en: String, hi: String): String = if (isHindi()) hi else en
@@ -348,6 +387,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleDarkMode(enabled: Boolean) {
+        sessionStore.setDarkModeSync(enabled)
         _uiState.update { it.copy(session = it.session.copy(isDarkMode = enabled)) }
         viewModelScope.launch {
             sessionStore.setDarkMode(enabled)
@@ -742,7 +782,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val b2bLeadsRes = repository.getMyB2bLeads()
                 val broadcastsRes = repository.getBroadcasts()
                 _uiState.update { state ->
-                    val freshB2b = b2bLeadsRes.getOrDefault(state.b2bLeads)
+                    val freshB2b = applyLocalLeadOverrides(b2bLeadsRes.getOrDefault(state.b2bLeads))
                     val freshCrm = if (b2bLeadsRes.isSuccess) {
                         freshB2b.map { it.toCrmLeadItem() }
                     } else {
@@ -776,6 +816,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     productsRes.exceptionOrNull()?.message
                 ).firstOrNull()
                 _uiState.update { state ->
+                    val freshB2b = applyLocalLeadOverrides(b2bLeadsRes.getOrDefault(state.b2bLeads))
                     state.copy(
                         isRefreshing = false,
                         dataError = firstError,
@@ -783,7 +824,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         orders = ordersRes.getOrDefault(state.orders),
                         dealers = dealersRes.getOrDefault(state.dealers),
                         dealerLocations = locationsRes.getOrDefault(state.dealerLocations),
-                        b2bLeads = b2bLeadsRes.getOrDefault(state.b2bLeads),
+                        b2bLeads = freshB2b,
+                        leads = freshB2b.map { it.toCrmLeadItem() },
                         broadcasts = broadcastsRes.getOrDefault(state.broadcasts)
                     )
                 }
@@ -799,7 +841,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingB2bLeads = true, dataError = null) }
             val res = repository.getMyB2bLeads()
-            res.onSuccess { list ->
+            res.onSuccess { rawList ->
+                val list = applyLocalLeadOverrides(rawList)
                 _uiState.update {
                     it.copy(
                         isLoadingB2bLeads = false,
@@ -824,92 +867,97 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         status: String,
         dealAmount: Double,
         notes: String,
+        nextFollowupAt: String = "",
+        priority: String = LeadPriority.LOW,
         onDone: () -> Unit
     ) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
-            val res = repository.updateB2bLeadStatus(leadId, status, dealAmount, notes.trim())
-            res.onSuccess { updated ->
-                _uiState.update { state ->
-                    val nextList = if (updated != null) {
-                        state.b2bLeads.map { if (it.id == leadId) updated else it }
-                    } else {
-                        state.b2bLeads.map { item ->
-                            if (item.id == leadId) {
-                                item.copy(
-                                    status = status,
-                                    dealAmount = dealAmount,
-                                    amount = dealAmount,
-                                    notes = notes.trim()
-                                )
-                            } else item
-                        }
-                    }
-                    state.copy(
-                        isLoading = false,
-                        b2bLeads = nextList,
-                        leads = nextList.map { it.toCrmLeadItem() },
-                        toastMessage = tr("Lead status updated", "लीड स्टेटस अपडेट हो गया")
-                    )
-                }
-                onDone()
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        toastMessage = err.message ?: tr("Could not update lead", "लीड अपडेट नहीं हो सकी")
-                    )
-                }
-            }
-        }
+        updateLeadDetails(
+            leadId = leadId,
+            status = status,
+            nextFollowupAt = nextFollowupAt,
+            notes = notes,
+            dealAmount = dealAmount,
+            priority = priority,
+            onDone = onDone
+        )
     }
+
+    private var isCreatingDealer = false
 
     fun createDealer(
         fullName: String,
         aadhaarNumber: String,
         email: String,
         phone: String,
+        password: String,
         pincode: String,
         district: String,
         state: String,
-        onDone: (CreateDealerResponse) -> Unit
+        onDone: (CreateDealerResponse) -> Unit,
+        onError: (String) -> Unit = {}
     ) {
+        if (isCreatingDealer) return
+        val cleanPassword = password
+        if (cleanPassword.length < 6) {
+            val msg = tr("Password must be at least 6 characters.", "पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।")
+            _uiState.update { it.copy(toastMessage = msg) }
+            onError(msg)
+            return
+        }
+        isCreatingDealer = true
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
-            val res = repository.createDealer(
-                CreateDealerRequest(
-                    fullName = fullName.trim(),
-                    aadhaar = aadhaarNumber.trim(),
-                    email = email.trim(),
-                    phone = phone.trim(),
-                    pinCode = pincode.trim(),
-                    pincode = pincode.trim(),
-                    district = district.trim(),
-                    city = district.trim(),
-                    state = state.trim()
+            try {
+                _uiState.update { it.copy(isLoading = true) }
+                val res = repository.createDealer(
+                    CreateDealerRequest(
+                        fullName = fullName.trim(),
+                        aadhaar = aadhaarNumber.trim(),
+                        email = email.trim(),
+                        phone = phone.trim(),
+                        password = cleanPassword,
+                        pinCode = pincode.trim(),
+                        pincode = pincode.trim(),
+                        district = district.trim(),
+                        city = district.trim(),
+                        state = state.trim(),
+                        parentId = _uiState.value.user?.id,
+                        sendWelcomeEmail = true
+                    )
                 )
-            )
-            res.onSuccess { created ->
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        toastMessage = created.message.orEmpty().ifBlank {
-                            tr(
-                                "Dealer added & welcome email sent to ${email.trim()}",
-                                "डीलर जुड़ गया और ${email.trim()} पर वेलकम ईमेल भेजा गया"
-                            )
+                res.onSuccess { created ->
+                    val newDealer = created.createdUser
+                    _uiState.update { state ->
+                        val updatedDealers = if (newDealer != null && state.dealers.none { it.id == newDealer.id && newDealer.id > 0 }) {
+                            listOf(newDealer) + state.dealers
+                        } else {
+                            state.dealers
                         }
-                    )
+                        state.copy(
+                            isLoading = false,
+                            dealers = updatedDealers,
+                            toastMessage = created.message.orEmpty().ifBlank {
+                                tr(
+                                    "Dealer added & welcome email sent to ${email.trim()}",
+                                    "डीलर जुड़ गया और ${email.trim()} पर वेलकम ईमेल भेजा गया"
+                                )
+                            }
+                        )
+                    }
+                    refreshAllData(syncGps = false)
+                    onDone(created)
+                }.onFailure { err ->
+                    val msg = err.message?.takeIf { it.isNotBlank() }
+                        ?: tr("Unable to add dealer. Please verify details.", "डीलर नहीं जोड़ा जा सका। कृपया विवरण जांचें।")
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            toastMessage = msg
+                        )
+                    }
+                    onError(msg)
                 }
-                refreshAllData(syncGps = false)
-                onDone(created)
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        toastMessage = err.message ?: tr("Unable to add dealer. Please verify details.", "डीलर नहीं जोड़ा जा सका। कृपया विवरण जांचें।")
-                    )
-                }
+            } finally {
+                isCreatingDealer = false
             }
         }
     }
@@ -1342,10 +1390,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Razorpay Insurance Renewal Checkout & Server-Side Verification (/razorpay.php)
     // -------------------------------------------------------------------------
 
+    fun showAlreadyActiveInsuranceDialog(order: OrderItem) {
+        val eligibility = InsuranceEligibilityChecker.evaluate(order)
+        _uiState.update {
+            it.copy(
+                isLoading = false,
+                razorpayState = RazorpayUiState.AlreadyActiveInsurance(
+                    origin = RazorpayFlowOrigin.DEALER,
+                    customerName = order.customerName,
+                    policyNumber = order.policyNumber,
+                    validUntil = eligibility.validUntilDisplay,
+                    eligibleDate = eligibility.eligibleDateDisplay
+                )
+            )
+        }
+    }
+
     fun startDealerInsuranceRenewalPayment(
         order: OrderItem,
         customerEmail: String
     ) {
+        // Enforce 1 full year (365 days) eligibility check before invoking any payment API
+        val eligibility = InsuranceEligibilityChecker.evaluate(order)
+        if (!eligibility.isEligible) {
+            showAlreadyActiveInsuranceDialog(order)
+            return
+        }
+
         val cleanEmail = customerEmail.trim()
         if (!PlatformUtils.isValidEmail(cleanEmail)) {
             _uiState.update {
@@ -1389,7 +1460,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 orderId = savedRenewal?.orderId ?: order.id,
                 renewalId = resolvedRenewalId,
                 policyNumber = resolvedPolicy,
-                endDate = savedRenewal?.endDate.orEmpty(),
+                orderDate = order.orderDate,
+                endDate = savedRenewal?.endDate?.takeIf { it.isNotBlank() } ?: order.endDate,
                 pdfUrl = savedRenewal?.pdfUrl?.takeIf { it.isNotBlank() } ?: order.pdfUrl,
                 pdfToken = savedRenewal?.pdfToken?.takeIf { it.isNotBlank() } ?: order.pdfToken,
                 customerName = order.customerName.ifBlank { _uiState.value.user?.fullName.orEmpty() },
@@ -1524,16 +1596,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }.onFailure { err ->
             val exactMessage = err.message?.takeIf { it.isNotBlank() }
                 ?: err::class.java.simpleName
-            _uiState.update {
-                it.copy(
-                    isLoading = false,
-                    razorpayState = RazorpayUiState.Error(
-                        origin = ctx.origin,
-                        message = exactMessage,
-                        canRetry = true,
-                        statusBadge = "PENDING"
+            if (InsuranceEligibilityChecker.isAlreadyActiveServerError(exactMessage)) {
+                val matchedOrder = ctx.orderId?.let { id -> _uiState.value.orders.firstOrNull { it.id == id } }
+                val eligibility = matchedOrder?.let { InsuranceEligibilityChecker.evaluate(it) }
+                val validUntil = eligibility?.validUntilDisplay?.takeIf { it.isNotBlank() }
+                    ?: InsuranceEligibilityChecker.formatIsoToDisplay(ctx.endDate)
+                val eligibleDate = eligibility?.eligibleDateDisplay?.takeIf { it.isNotBlank() }
+                    ?: validUntil
+                pendingRazorpayContext = null
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        razorpayState = RazorpayUiState.AlreadyActiveInsurance(
+                            origin = ctx.origin,
+                            customerName = ctx.customerName,
+                            policyNumber = ctx.policyNumber,
+                            validUntil = validUntil,
+                            eligibleDate = eligibleDate
+                        )
                     )
-                )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        razorpayState = RazorpayUiState.Error(
+                            origin = ctx.origin,
+                            message = exactMessage,
+                            canRetry = true,
+                            statusBadge = "PENDING"
+                        )
+                    )
+                }
             }
         }
     }
@@ -1746,7 +1840,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _uiState.update { it.copy(isRefreshing = true, dataError = null) }
             val res = repository.getMyB2bLeads()
-            res.onSuccess { b2bList ->
+            res.onSuccess { rawList ->
+                val b2bList = applyLocalLeadOverrides(rawList)
                 val crmList = b2bList.map { it.toCrmLeadItem() }
                 _uiState.update {
                     it.copy(
@@ -1767,7 +1862,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun logLeadInteraction(leadId: Int, interactionType: String) {
-        val timestamp = PlatformUtils.nowIsoTimestamp()
+        val timestamp = LeadTimeUtils.nowIstStorageTimestamp()
+        val displayIst = LeadTimeUtils.nowIstDisplay()
         val existingLead = _uiState.value.leads.firstOrNull { it.id == leadId }
         val existingStatus = existingLead?.status ?: "New"
         val existingDeal = existingLead?.dealAmount ?: 0.0
@@ -1775,14 +1871,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val res = repository.logLeadInteraction(
                 leadId = leadId,
                 interactionType = interactionType,
-                timestamp = timestamp,
+                timestamp = displayIst,
                 currentStatus = existingStatus,
                 currentDealAmount = existingDeal
             )
             res.onSuccess { updatedB2b ->
+                val mergedUpdated = updatedB2b?.let { applyLocalLeadOverride(it) }
                 _uiState.update { state ->
-                    val nextB2b = if (updatedB2b != null) {
-                        state.b2bLeads.map { if (it.id == leadId) updatedB2b else it }
+                    val nextB2b = if (mergedUpdated != null) {
+                        state.b2bLeads.map { if (it.id == leadId) mergedUpdated else it }
                     } else {
                         state.b2bLeads.map { item ->
                             if (item.id == leadId && item.normalizedStatus == "New") {
@@ -1793,7 +1890,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val newList = state.leads.map { lead ->
                         if (lead.id != leadId) lead
                         else {
-                            val nextStatus = updatedB2b?.normalizedStatus
+                            val nextStatus = mergedUpdated?.normalizedStatus
                                 ?: if (lead.status.equals("New", true) || lead.status.equals("Unattended", true)) "Contacted" else lead.status
                             if (interactionType == "call_attempted") {
                                 lead.copy(
@@ -1816,9 +1913,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         b2bLeads = nextB2b,
                         leads = newList,
                         toastMessage = if (interactionType == "call_attempted") {
-                            tr("Call logged at ${PlatformUtils.nowDisplayTime()}", "${PlatformUtils.nowDisplayTime()} पर कॉल दर्ज हुई")
+                            tr("Call logged at $displayIst", "$displayIst पर कॉल दर्ज हुई")
                         } else {
-                            tr("WhatsApp interaction logged", "व्हाट्सएप संपर्क दर्ज हुआ")
+                            tr("WhatsApp interaction logged ($displayIst)", "व्हाट्सएप संपर्क दर्ज हुआ ($displayIst)")
                         }
                     )
                 }
@@ -1836,30 +1933,69 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         nextFollowupAt: String,
         notes: String,
         dealAmount: Double = 0.0,
+        priority: String = LeadPriority.LOW,
         onDone: () -> Unit
     ) {
+        val cleanPriority = LeadPriority.normalize(priority)
+        val cleanFollowup = nextFollowupAt.trim()
+        val cleanNotes = notes.trim()
+        // Save local metadata right away so priority/follow-up persist reliably across refreshes
+        saveLocalLeadMeta(leadId, cleanPriority, cleanFollowup)
+
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             val res = repository.updateLead(
                 leadId = leadId,
                 status = status,
-                nextFollowupAt = nextFollowupAt.trim(),
-                notes = notes.trim(),
-                dealAmount = dealAmount
+                nextFollowupAt = cleanFollowup,
+                notes = cleanNotes,
+                dealAmount = dealAmount,
+                priority = cleanPriority
             )
             res.onSuccess { updatedB2b ->
+                val targetLeadBefore = _uiState.value.b2bLeads.firstOrNull { it.id == leadId }
+                val leadName = updatedB2b?.displayName ?: targetLeadBefore?.displayName ?: "CRM Lead"
+                val leadPhone = updatedB2b?.displayPhone?.ifBlank { targetLeadBefore?.displayPhone.orEmpty() }
+                    ?: targetLeadBefore?.displayPhone.orEmpty()
+                val leadLocation = listOf(
+                    updatedB2b?.city.orEmpty().ifBlank { targetLeadBefore?.city.orEmpty() },
+                    updatedB2b?.displayState.orEmpty().ifBlank { targetLeadBefore?.displayState.orEmpty() }
+                ).filter { it.isNotBlank() }.distinct().joinToString(", ")
+
+                // Schedule or cancel local follow-up notification
+                val ctx = getApplication<Application>().applicationContext
+                val reminderScheduled = if (cleanFollowup.isNotBlank() && status != "Closed Won" && status != "Lost") {
+                    FollowupNotificationScheduler.scheduleFollowupReminder(
+                        context = ctx,
+                        leadId = leadId,
+                        leadName = leadName,
+                        leadPhone = leadPhone,
+                        leadLocation = leadLocation,
+                        followupRaw = cleanFollowup
+                    )
+                } else {
+                    FollowupNotificationScheduler.cancelFollowupReminder(ctx, leadId)
+                    false
+                }
+
                 _uiState.update { state ->
                     val nextB2b = if (updatedB2b != null) {
-                        state.b2bLeads.map { if (it.id == leadId) updatedB2b else it }
+                        val merged = updatedB2b.copy(
+                            priority = cleanPriority,
+                            nextFollowupAt = cleanFollowup.ifBlank { null },
+                            notes = cleanNotes.ifBlank { updatedB2b.notes }
+                        )
+                        state.b2bLeads.map { if (it.id == leadId) merged else it }
                     } else {
                         state.b2bLeads.map { item ->
                             if (item.id == leadId) {
                                 item.copy(
                                     status = status,
+                                    priority = cleanPriority,
                                     dealAmount = dealAmount,
                                     amount = dealAmount,
-                                    notes = notes.trim(),
-                                    nextFollowupAt = nextFollowupAt.trim().takeIf { it.isNotBlank() }
+                                    notes = cleanNotes,
+                                    nextFollowupAt = cleanFollowup.takeIf { it.isNotBlank() }
                                 )
                             } else item
                         }
@@ -1867,26 +2003,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val updatedList = state.leads.map { lead ->
                         if (lead.id == leadId) {
                             updatedB2b?.toCrmLeadItem()?.copy(
+                                priority = cleanPriority,
                                 callAttempted = lead.callAttempted,
                                 callCount = lead.callCount,
                                 lastCallAt = lead.lastCallAt,
                                 whatsappSent = lead.whatsappSent,
                                 whatsappCount = lead.whatsappCount,
                                 lastWhatsappAt = lead.lastWhatsappAt,
-                                nextFollowupAt = nextFollowupAt.trim().ifBlank { updatedB2b.nextFollowupAt.orEmpty() }
+                                nextFollowupAt = cleanFollowup,
+                                notes = cleanNotes.ifBlank { updatedB2b.notes.orEmpty() }
                             ) ?: lead.copy(
                                 status = status,
+                                priority = cleanPriority,
                                 dealAmount = dealAmount,
-                                nextFollowupAt = nextFollowupAt.trim(),
-                                notes = notes.trim()
+                                nextFollowupAt = cleanFollowup,
+                                notes = cleanNotes
                             )
                         } else lead
+                    }
+                    val toastMsg = if (reminderScheduled) {
+                        tr(
+                            "Lead updated & reminder set for ${LeadTimeUtils.formatFollowupToIst(cleanFollowup)}",
+                            "लीड अपडेट हुई और रिमाइंडर सेट हुआ (${LeadTimeUtils.formatFollowupToIst(cleanFollowup)})"
+                        )
+                    } else {
+                        tr("Lead updated successfully", "लीड सफलतापूर्वक अपडेट हो गई")
                     }
                     state.copy(
                         isLoading = false,
                         b2bLeads = nextB2b,
                         leads = updatedList,
-                        toastMessage = tr("Lead updated successfully", "लीड सफलतापूर्वक अपडेट हो गई")
+                        toastMessage = toastMsg
                     )
                 }
                 onDone()

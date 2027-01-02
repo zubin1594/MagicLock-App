@@ -5,11 +5,114 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import com.example.data.api.OrderItem
 import com.razorpay.Checkout
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 const val FIXED_INSURANCE_RENEWAL_AMOUNT_INR = 149
 const val FIXED_INSURANCE_RENEWAL_AMOUNT_PAISE = 14900
+const val INSURANCE_RENEWAL_MIN_DAYS = 365L
+
+data class InsuranceRenewalEligibility(
+    val isEligible: Boolean,
+    val daysSinceSale: Long?,
+    val daysRemaining: Long,
+    val validUntilDisplay: String,
+    val eligibleDateDisplay: String
+)
+
+object InsuranceEligibilityChecker {
+    private fun parseIsoDateStartOfDay(raw: String?): Calendar? {
+        val clean = raw?.trim()?.take(10).orEmpty()
+        if (clean.length < 10) return null
+        return runCatching {
+            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+            val parsed: Date = sdf.parse(clean) ?: return@runCatching null
+            Calendar.getInstance().apply {
+                time = parsed
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+        }.getOrNull()
+    }
+
+    private fun formatDisplayDate(cal: Calendar): String {
+        return SimpleDateFormat("dd MMM yyyy", Locale.US).format(cal.time)
+    }
+
+    fun formatIsoToDisplay(raw: String?): String {
+        val cal = parseIsoDateStartOfDay(raw) ?: return raw?.trim().orEmpty()
+        return formatDisplayDate(cal)
+    }
+
+    /**
+     * Checks whether at least 1 full year (365 days) has completed since the original sale/order date.
+     */
+    fun evaluate(order: OrderItem): InsuranceRenewalEligibility {
+        val today = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val saleCal = parseIsoDateStartOfDay(order.orderDate)
+            ?: parseIsoDateStartOfDay(order.startDate)
+        val endCal = parseIsoDateStartOfDay(order.endDate)
+
+        if (saleCal != null) {
+            val diffMillis = today.timeInMillis - saleCal.timeInMillis
+            val daysElapsed = TimeUnit.MILLISECONDS.toDays(diffMillis)
+            val eligibleCal = (saleCal.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, INSURANCE_RENEWAL_MIN_DAYS.toInt())
+            }
+            val validUntilCal = endCal ?: eligibleCal
+            val remaining = (INSURANCE_RENEWAL_MIN_DAYS - daysElapsed).coerceAtLeast(0L)
+            return InsuranceRenewalEligibility(
+                isEligible = daysElapsed >= INSURANCE_RENEWAL_MIN_DAYS,
+                daysSinceSale = daysElapsed,
+                daysRemaining = remaining,
+                validUntilDisplay = formatDisplayDate(validUntilCal),
+                eligibleDateDisplay = formatDisplayDate(eligibleCal)
+            )
+        }
+
+        if (endCal != null) {
+            val remaining = TimeUnit.MILLISECONDS.toDays(endCal.timeInMillis - today.timeInMillis).coerceAtLeast(0L)
+            val validText = formatDisplayDate(endCal)
+            return InsuranceRenewalEligibility(
+                isEligible = today.timeInMillis >= endCal.timeInMillis,
+                daysSinceSale = null,
+                daysRemaining = remaining,
+                validUntilDisplay = validText,
+                eligibleDateDisplay = validText
+            )
+        }
+
+        return InsuranceRenewalEligibility(
+            isEligible = true,
+            daysSinceSale = null,
+            daysRemaining = 0L,
+            validUntilDisplay = "",
+            eligibleDateDisplay = ""
+        )
+    }
+
+    fun isAlreadyActiveServerError(message: String?): Boolean {
+        val lower = message?.lowercase().orEmpty()
+        return lower.contains("409") ||
+            lower.contains("already marked as paid") ||
+            lower.contains("already paid") ||
+            lower.contains("already active") ||
+            lower.contains("not eligible for renewal")
+    }
+}
 
 enum class RazorpayFlowOrigin {
     GUEST,
@@ -34,6 +137,7 @@ data class RazorpayPendingContext(
     val renewalId: String? = null,
     val razorpayOrderId: String = "",
     val policyNumber: String = "",
+    val orderDate: String = "",
     val endDate: String = "",
     val pdfUrl: String = "",
     val pdfToken: String = "",
@@ -64,6 +168,13 @@ sealed class RazorpayUiState {
     data class AwaitingCheckout(val origin: RazorpayFlowOrigin) : RazorpayUiState()
     data class Verifying(val origin: RazorpayFlowOrigin, val paymentId: String) : RazorpayUiState()
     data class Success(val receipt: RazorpayVerifiedReceipt) : RazorpayUiState()
+    data class AlreadyActiveInsurance(
+        val origin: RazorpayFlowOrigin,
+        val customerName: String = "",
+        val policyNumber: String = "",
+        val validUntil: String = "",
+        val eligibleDate: String = ""
+    ) : RazorpayUiState()
     data class Error(
         val origin: RazorpayFlowOrigin,
         val message: String,

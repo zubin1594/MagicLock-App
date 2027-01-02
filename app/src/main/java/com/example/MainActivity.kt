@@ -125,6 +125,7 @@ import com.example.ui.components.ClayHeroShape
 import com.example.ui.components.ClayPillShape
 import com.example.ui.components.ClayPrimaryButton
 import com.example.ui.components.ClaySecondaryButton
+import com.example.ui.components.FirstLaunchPermissionsDialog
 import com.example.ui.components.FrostedModalDefaults
 import com.example.ui.components.FrostedModalDialog
 import com.example.ui.components.MagicLockLogoTile
@@ -132,7 +133,7 @@ import com.example.ui.components.RazorpayPaymentStatusDialog
 import com.example.ui.i18n.AppLocale
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.i18n.appStringsFor
-import com.example.ui.screens.AddDealerSheet
+import com.example.ui.screens.AddDealerScreen
 import com.example.ui.screens.AiAssistantScreen
 import com.example.ui.screens.AlertsCenterScreen
 import com.example.ui.screens.AppLockScreen
@@ -143,6 +144,7 @@ import com.example.ui.screens.DealersNetworkScreen
 import com.example.ui.screens.DownloadsCenterScreen
 import com.example.ui.screens.EditProfileScreen
 import com.example.ui.screens.GuestHomeScreen
+import com.example.ui.screens.LeadDetailScreen
 import com.example.ui.screens.NewOrderScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.QuickAction
@@ -151,6 +153,7 @@ import com.example.ui.screens.RenewPolicySheet
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.SocialOnboardingGateDialog
 import com.example.ui.screens.TelecallerCrmScreen
+import com.example.ui.state.InsuranceEligibilityChecker
 import com.example.ui.state.MainViewModel
 import com.example.ui.state.RazorpayCheckoutLauncher
 import com.example.ui.state.RazorpayFlowOrigin
@@ -161,24 +164,61 @@ import com.example.ui.theme.BrandMutedTeal
 import com.example.ui.theme.ClayTheme
 import com.example.ui.theme.MagicLockTheme
 import com.example.util.CrashLogger
+import com.example.util.FollowupNotificationScheduler
 import com.example.util.SavedCrashReport
 import com.razorpay.PaymentData
 import com.razorpay.PaymentResultWithDataListener
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
 private enum class DealerTab { HOME, DEALERS, REPORTS, PROFILE }
 private enum class TelecallerTab { B2B_LEADS, LEADS, FOLLOWUPS, PROFILE }
 
+private data class FollowupNotificationDeepLink(
+    val openTelecallerCrm: Boolean,
+    val leadId: Int?,
+    val eventId: Long = System.currentTimeMillis()
+)
+
 class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
     private val mainViewModel: MainViewModel by viewModels()
+    private val _notificationDeepLink = MutableStateFlow<FollowupNotificationDeepLink?>(null)
+    private val notificationDeepLink: StateFlow<FollowupNotificationDeepLink?> = _notificationDeepLink.asStateFlow()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         CrashLogger.install(applicationContext)
+        FollowupNotificationScheduler.ensureChannel(applicationContext)
         super.onCreate(savedInstanceState)
+        handleNotificationIntent(intent)
         enableEdgeToEdge()
         setContent {
-            MagicLockAppEntry(viewModel = mainViewModel)
+            val deepLink by notificationDeepLink.collectAsStateWithLifecycle()
+            MagicLockAppEntry(
+                viewModel = mainViewModel,
+                deepLink = deepLink,
+                onConsumeDeepLink = { _notificationDeepLink.value = null }
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNotificationIntent(intent)
+    }
+
+    private fun handleNotificationIntent(intent: Intent?) {
+        if (intent == null) return
+        val openCrm = intent.getBooleanExtra(FollowupNotificationScheduler.EXTRA_OPEN_TELECALLER_CRM, false)
+        val leadId = intent.getIntExtra(FollowupNotificationScheduler.EXTRA_LEAD_ID, 0).takeIf { it > 0 }
+        if (openCrm || leadId != null) {
+            _notificationDeepLink.value = FollowupNotificationDeepLink(
+                openTelecallerCrm = openCrm,
+                leadId = leadId
+            )
         }
     }
 
@@ -196,18 +236,30 @@ class MainActivity : FragmentActivity(), PaymentResultWithDataListener {
 }
 
 @Composable
-private fun MagicLockAppEntry(viewModel: MainViewModel = viewModel()) {
+private fun MagicLockAppEntry(
+    viewModel: MainViewModel = viewModel(),
+    deepLink: FollowupNotificationDeepLink? = null,
+    onConsumeDeepLink: () -> Unit = {}
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val strings = remember(uiState.session.appLanguage) { appStringsFor(uiState.session.appLanguage) }
     CompositionLocalProvider(LocalAppStrings provides strings) {
         MagicLockTheme(darkTheme = uiState.isDarkMode) {
-            MagicLockRootApp(viewModel = viewModel)
+            MagicLockRootApp(
+                viewModel = viewModel,
+                deepLink = deepLink,
+                onConsumeDeepLink = onConsumeDeepLink
+            )
         }
     }
 }
 
 @Composable
-private fun MagicLockRootApp(viewModel: MainViewModel) {
+private fun MagicLockRootApp(
+    viewModel: MainViewModel,
+    deepLink: FollowupNotificationDeepLink? = null,
+    onConsumeDeepLink: () -> Unit = {}
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val palette = ClayTheme.colors
     val s = AppLocale.strings
@@ -218,22 +270,45 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
     var dealerTab by remember { mutableStateOf(DealerTab.HOME) }
     var reportsInitialFilter by remember { mutableStateOf("All") }
     var telecallerTab by remember { mutableStateOf(TelecallerTab.B2B_LEADS) }
+    var activeLeadDetailId by remember { mutableStateOf<Int?>(null) }
     var showAlerts by remember { mutableStateOf(false) }
     var showDownloads by remember { mutableStateOf(false) }
     var showEditProfileScreen by remember { mutableStateOf(false) }
     var showQuickActions by remember { mutableStateOf(false) }
     var showNewOrderScreen by remember { mutableStateOf(false) }
-    var showAddDealerSheet by remember { mutableStateOf(false) }
+    var showAddDealerScreen by remember { mutableStateOf(false) }
     var showB2bLeadsOverlay by remember { mutableStateOf(false) }
     var showAskSurakshaPopup by remember { mutableStateOf(false) }
     var renewTargetOrder by remember { mutableStateOf<OrderItem?>(null) }
     var showRenewSheet by remember { mutableStateOf(false) }
     var pendingCrash by remember { mutableStateOf<SavedCrashReport?>(null) }
+
+    LaunchedEffect(deepLink, uiState.isAuthenticated, uiState.isTelecaller) {
+        val link = deepLink ?: return@LaunchedEffect
+        if (uiState.isAuthenticated) {
+            if (uiState.isTelecaller) {
+                telecallerTab = TelecallerTab.LEADS
+            } else {
+                showB2bLeadsOverlay = true
+            }
+            viewModel.refreshLeads()
+            if (link.leadId != null && link.leadId > 0) {
+                activeLeadDetailId = link.leadId
+            }
+            onConsumeDeepLink()
+        }
+    }
     LaunchedEffect(Unit) {
         pendingCrash = withContext(Dispatchers.IO) {
             CrashLogger.getPendingCrash(context)
         }
     }
+
+    // Play-Policy-compliant First-Launch Runtime Permissions Rationale (Location, Camera, Microphone)
+    val appPrefs = remember(context) {
+        context.getSharedPreferences("magic_lock_prefs", Context.MODE_PRIVATE)
+    }
+    var showFirstLaunchPermissions by remember { mutableStateOf(false) }
 
     // Mandatory ACCESS_FINE_LOCATION gate for authenticated sessions
     var hasFineLocation by remember {
@@ -243,6 +318,40 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                 Manifest.permission.ACCESS_FINE_LOCATION
             ) == PackageManager.PERMISSION_GRANTED
         )
+    }
+
+    val firstLaunchPermissionsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val fineGranted = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+        hasFineLocation = fineGranted
+        if (fineGranted && uiState.isAuthenticated && !uiState.isAppLocked) {
+            viewModel.syncPreciseGpsAutomatically("FirstLaunchPermissionGranted")
+        }
+    }
+
+    LaunchedEffect(uiState.isBootstrapped) {
+        if (uiState.isBootstrapped) {
+            val alreadyPrompted = appPrefs.getBoolean("permissions_requested_once", false)
+            if (!alreadyPrompted) {
+                val missingAny = listOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.CAMERA,
+                    Manifest.permission.RECORD_AUDIO
+                ).any { perm ->
+                    ContextCompat.checkSelfPermission(context, perm) != PackageManager.PERMISSION_GRANTED
+                }
+                if (missingAny) {
+                    showFirstLaunchPermissions = true
+                } else {
+                    appPrefs.edit().putBoolean("permissions_requested_once", true).apply()
+                }
+            }
+        }
     }
 
     val fineLocationLauncher = rememberLauncherForActivityResult(
@@ -401,11 +510,11 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                 val statusPad = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                 val isTelecaller = uiState.isTelecaller
                 val isDistributor = uiState.isDistributorOrAdmin
-                val isFullScreenOverlay = showAlerts || showDownloads || showNewOrderScreen || showEditProfileScreen || showB2bLeadsOverlay
+                val isFullScreenOverlay = showAlerts || showDownloads || showNewOrderScreen || showEditProfileScreen || showB2bLeadsOverlay || showAddDealerScreen || activeLeadDetailId != null
 
                 // Return smoothly to the primary tab on system Back from secondary tabs
                 BackHandler(
-                    enabled = !isFullScreenOverlay && !showAskSurakshaPopup && !showQuickActions && !showAddDealerSheet && !showRenewSheet && (
+                    enabled = !isFullScreenOverlay && !showAskSurakshaPopup && !showQuickActions && !showRenewSheet && (
                         (isTelecaller && telecallerTab != TelecallerTab.B2B_LEADS) ||
                             (!isTelecaller && dealerTab != DealerTab.HOME)
                         )
@@ -452,6 +561,27 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                         ) {
                             val activeUser = uiState.user
                             when {
+                                activeLeadDetailId != null -> {
+                                    val targetId = activeLeadDetailId ?: 0
+                                    LeadDetailScreen(
+                                        b2bLead = uiState.b2bLeads.firstOrNull { it.id == targetId },
+                                        crmLead = uiState.leads.firstOrNull { it.id == targetId },
+                                        isSaving = uiState.isLoading,
+                                        onBack = { activeLeadDetailId = null },
+                                        onLogInteraction = { id, type -> viewModel.logLeadInteraction(id, type) },
+                                        onSave = { id, st, prio, nextFollowup, dealAmt, notes, done ->
+                                            viewModel.updateLeadDetails(
+                                                leadId = id,
+                                                status = st,
+                                                nextFollowupAt = nextFollowup,
+                                                notes = notes,
+                                                dealAmount = dealAmt,
+                                                priority = prio,
+                                                onDone = done
+                                            )
+                                        }
+                                    )
+                                }
                                 showEditProfileScreen && activeUser != null -> {
                                     EditProfileScreen(
                                         user = activeUser,
@@ -462,6 +592,27 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                             viewModel.updateProfileFull(n, e, p, dob, bg, addr, st, uri) {
                                                 showEditProfileScreen = false
                                             }
+                                        }
+                                    )
+                                }
+                                showAddDealerScreen -> {
+                                    AddDealerScreen(
+                                        distributorState = uiState.user?.state.orEmpty(),
+                                        isLoading = uiState.isLoading,
+                                        onBack = { showAddDealerScreen = false },
+                                        onCreateDealer = { fullName, aadhaar, email, phone, password, pin, district, state, onSuccess, onError ->
+                                            viewModel.createDealer(
+                                                fullName = fullName,
+                                                aadhaarNumber = aadhaar,
+                                                email = email,
+                                                phone = phone,
+                                                password = password,
+                                                pincode = pin,
+                                                district = district,
+                                                state = state,
+                                                onDone = onSuccess,
+                                                onError = onError
+                                            )
                                         }
                                     )
                                 }
@@ -515,9 +666,8 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                         uiState = uiState,
                                         onOpenAlerts = { showAlerts = true },
                                         onRefresh = { viewModel.refreshB2bLeads() },
-                                        onUpdateLeadStatus = { id, st, amt, notes, done ->
-                                            viewModel.updateB2bLeadStatus(id, st, amt, notes, done)
-                                        },
+                                        onOpenLeadDetail = { leadId -> activeLeadDetailId = leadId },
+                                        onLogInteraction = { id, type -> viewModel.logLeadInteraction(id, type) },
                                         onBack = { showB2bLeadsOverlay = false }
                                     )
                                 }
@@ -534,29 +684,24 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                             uiState = uiState,
                                             onOpenAlerts = { showAlerts = true },
                                             onRefresh = { viewModel.refreshB2bLeads() },
-                                            onUpdateLeadStatus = { id, st, amt, notes, done ->
-                                                viewModel.updateB2bLeadStatus(id, st, amt, notes, done)
-                                            }
+                                            onOpenLeadDetail = { leadId -> activeLeadDetailId = leadId },
+                                            onLogInteraction = { id, type -> viewModel.logLeadInteraction(id, type) }
                                         )
                                         TelecallerTab.LEADS -> TelecallerCrmScreen(
                                             uiState = uiState,
                                             followUpsOnly = false,
                                             onOpenAlerts = { showAlerts = true },
                                             onRefreshLeads = { viewModel.refreshLeads() },
-                                            onLogInteraction = { id, type -> viewModel.logLeadInteraction(id, type) },
-                                            onUpdateLead = { id, st, next, notes, dealAmt, done ->
-                                                viewModel.updateLeadDetails(id, st, next, notes, dealAmt, done)
-                                            }
+                                            onOpenLeadDetail = { leadId -> activeLeadDetailId = leadId },
+                                            onLogInteraction = { id, type -> viewModel.logLeadInteraction(id, type) }
                                         )
                                         TelecallerTab.FOLLOWUPS -> TelecallerCrmScreen(
                                             uiState = uiState,
                                             followUpsOnly = true,
                                             onOpenAlerts = { showAlerts = true },
                                             onRefreshLeads = { viewModel.refreshLeads() },
-                                            onLogInteraction = { id, type -> viewModel.logLeadInteraction(id, type) },
-                                            onUpdateLead = { id, st, next, notes, dealAmt, done ->
-                                                viewModel.updateLeadDetails(id, st, next, notes, dealAmt, done)
-                                            }
+                                            onOpenLeadDetail = { leadId -> activeLeadDetailId = leadId },
+                                            onLogInteraction = { id, type -> viewModel.logLeadInteraction(id, type) }
                                         )
                                         TelecallerTab.PROFILE -> ProfileScreen(
                                             uiState = uiState,
@@ -598,8 +743,12 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                                 showB2bLeadsOverlay = true
                                             },
                                             onRenewOrder = { order ->
-                                                renewTargetOrder = order
-                                                showRenewSheet = true
+                                                if (!InsuranceEligibilityChecker.evaluate(order).isEligible) {
+                                                    viewModel.showAlreadyActiveInsuranceDialog(order)
+                                                } else {
+                                                    renewTargetOrder = order
+                                                    showRenewSheet = true
+                                                }
                                             },
                                             onSendEmailPdf = { order, pdfUrl ->
                                                 viewModel.sendOrderPdfByEmail(
@@ -618,10 +767,14 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                             uiState = uiState,
                                             onOpenAlerts = { showAlerts = true },
                                             onRefresh = { viewModel.refreshAllData() },
-                                            onOpenAddDealer = { showAddDealerSheet = true },
+                                            onOpenAddDealer = { showAddDealerScreen = true },
                                             onRenewOrder = { order ->
-                                                renewTargetOrder = order
-                                                showRenewSheet = true
+                                                if (!InsuranceEligibilityChecker.evaluate(order).isEligible) {
+                                                    viewModel.showAlreadyActiveInsuranceDialog(order)
+                                                } else {
+                                                    renewTargetOrder = order
+                                                    showRenewSheet = true
+                                                }
                                             },
                                             onSendEmailPdf = { order, pdfUrl ->
                                                 viewModel.sendOrderPdfByEmail(
@@ -641,8 +794,12 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                             initialFilter = reportsInitialFilter,
                                             onOpenAlerts = { showAlerts = true },
                                             onRenewOrder = { order ->
-                                                renewTargetOrder = order
-                                                showRenewSheet = true
+                                                if (!InsuranceEligibilityChecker.evaluate(order).isEligible) {
+                                                    viewModel.showAlreadyActiveInsuranceDialog(order)
+                                                } else {
+                                                    renewTargetOrder = order
+                                                    showRenewSheet = true
+                                                }
                                             },
                                             onToast = { viewModel.showToast(it) }
                                         )
@@ -813,20 +970,9 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
                                     showRenewSheet = true
                                 }
                                 QuickAction.ADD_DEALER -> {
-                                    showAddDealerSheet = true
+                                    showAddDealerScreen = true
                                 }
                             }
-                        }
-                    )
-                }
-
-                if (showAddDealerSheet) {
-                    AddDealerSheet(
-                        distributorState = uiState.user?.state.orEmpty(),
-                        isLoading = uiState.isLoading,
-                        onDismiss = { showAddDealerSheet = false },
-                        onCreateDealer = { fullName, aadhaar, email, phone, pin, district, state, onDone ->
-                            viewModel.createDealer(fullName, aadhaar, email, phone, pin, district, state, onDone)
                         }
                     )
                 }
@@ -932,6 +1078,29 @@ private fun MagicLockRootApp(viewModel: MainViewModel) {
             },
             onToast = { viewModel.showToast(it) }
         )
+
+        // First-launch Runtime Permissions Rationale Dialog (shown once after bootstrap)
+        if (showFirstLaunchPermissions && pendingCrash == null) {
+            FirstLaunchPermissionsDialog(
+                onAllowClick = {
+                    appPrefs.edit().putBoolean("permissions_requested_once", true).apply()
+                    showFirstLaunchPermissions = false
+                    runCatching {
+                        firstLaunchPermissionsLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.CAMERA,
+                                Manifest.permission.RECORD_AUDIO
+                            )
+                        )
+                    }
+                },
+                onNotNowClick = {
+                    appPrefs.edit().putBoolean("permissions_requested_once", true).apply()
+                    showFirstLaunchPermissions = false
+                }
+            )
+        }
     }
 }
 

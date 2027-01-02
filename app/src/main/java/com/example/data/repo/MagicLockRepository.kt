@@ -951,7 +951,8 @@ class MagicLockRepository(
         status: String,
         nextFollowupAt: String,
         notes: String,
-        dealAmount: Double = 0.0
+        dealAmount: Double = 0.0,
+        priority: String? = null
     ): Result<B2bLeadItem?> {
         val combinedNotes = buildString {
             if (notes.isNotBlank()) append(notes.trim())
@@ -965,7 +966,8 @@ class MagicLockRepository(
             status = normalizeB2bStatusForBackend(status),
             dealAmount = dealAmount,
             notes = combinedNotes,
-            nextFollowupAt = nextFollowupAt.trim().takeIf { it.isNotBlank() }
+            nextFollowupAt = nextFollowupAt.trim().takeIf { it.isNotBlank() },
+            priority = priority?.trim()?.takeIf { it.isNotBlank() }
         )
     }
 
@@ -974,7 +976,8 @@ class MagicLockRepository(
         status: String,
         dealAmount: Double,
         notes: String = "",
-        nextFollowupAt: String? = null
+        nextFollowupAt: String? = null,
+        priority: String? = null
     ): Result<B2bLeadItem?> {
         return try {
             val res = api().updateB2bLeadStatus(
@@ -983,7 +986,8 @@ class MagicLockRepository(
                     status = normalizeB2bStatusForBackend(status),
                     dealAmount = dealAmount,
                     notes = notes.trim(),
-                    nextFollowupAt = nextFollowupAt
+                    nextFollowupAt = nextFollowupAt,
+                    priority = priority
                 )
             )
             if (!res.success) {

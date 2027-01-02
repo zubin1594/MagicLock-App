@@ -400,6 +400,158 @@ fun RazorpayPaymentStatusDialog(
             }
         }
 
+        is RazorpayUiState.AlreadyActiveInsurance -> {
+            FrostedModalDialog(
+                onDismissRequest = onDismiss,
+                maxWidth = 420.dp,
+                testTag = "razorpay_already_active_dialog"
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(colorScheme.primaryContainer)
+                            .border(1.dp, colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(18.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.VerifiedUser,
+                            contentDescription = if (isHi) "बीमा पहले से सक्रिय है" else "Already Active Insurance",
+                            tint = colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
+
+                    Text(
+                        text = if (isHi) "बीमा पहले से सक्रिय है" else "Already Active Insurance",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.testTag("already_active_insurance_title")
+                    )
+
+                    Text(
+                        text = if (isHi) {
+                            "इस ग्राहक की बीमा पॉलिसी पहले से 1 वर्ष के लिए सक्रिय है। बिक्री की तारीख से 1 वर्ष पूरा होने के बाद ही नवीनीकरण किया जा सकता है।"
+                        } else {
+                            "This customer's insurance policy is already active for 1 year. Renewal can only be punched once 1 year is completed from the sale date."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.testTag("already_active_insurance_message")
+                    )
+
+                    val hasPolicyMeta = state.customerName.isNotBlank() ||
+                        state.policyNumber.isNotBlank() ||
+                        state.validUntil.isNotBlank() ||
+                        state.eligibleDate.isNotBlank()
+
+                    if (hasPolicyMeta) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                                .border(1.dp, colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (state.customerName.isNotBlank()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = if (isHi) "ग्राहक" else "Customer",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = state.customerName,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colorScheme.onSurface,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            if (state.policyNumber.isNotBlank()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = if (isHi) "पॉलिसी नंबर" else "Policy Number",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = state.policyNumber,
+                                        style = MonoCodeStyle,
+                                        color = colorScheme.primary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            if (state.validUntil.isNotBlank()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = if (isHi) "मान्य तिथि तक" else "Valid Until",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = state.validUntil,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colorScheme.onSurface,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.testTag("already_active_valid_until")
+                                    )
+                                }
+                            }
+                            if (state.eligibleDate.isNotBlank() && state.eligibleDate != state.validUntil) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = if (isHi) "नवीनीकरण पात्र तिथि" else "Renewal Eligible On",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = state.eligibleDate,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colorScheme.primary,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.testTag("already_active_eligible_date")
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(4.dp))
+
+                    ClayPrimaryButton(
+                        text = if (isHi) "ठीक है" else "OK",
+                        onClick = onDismiss,
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "already_active_insurance_ok_button"
+                    )
+                }
+            }
+        }
+
         is RazorpayUiState.Success -> {
             val receipt = state.receipt
             val pdfUrl = ApiConfig.insurancePdfUrl(receipt.pdfUrl, receipt.pdfToken, baseUrl)

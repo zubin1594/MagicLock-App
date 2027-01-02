@@ -126,6 +126,15 @@ class SessionStore(private val context: Context) {
 
     // Synchronous SharedPreferences strictly for one-time social gate persistence keyed by user.id
     private val gatePrefs = context.getSharedPreferences("magic_lock_social_gate_prefs", Context.MODE_PRIVATE)
+    // Synchronous SharedPreferences mirror for instant Light/Dark theme persistence across restarts
+    private val themePrefs = context.getSharedPreferences("magic_lock_theme_prefs", Context.MODE_PRIVATE)
+
+    fun getSavedDarkModeSync(defaultValue: Boolean = true): Boolean =
+        themePrefs.getBoolean("ui_dark_mode", defaultValue)
+
+    fun setDarkModeSync(enabled: Boolean) {
+        themePrefs.edit().putBoolean("ui_dark_mode", enabled).apply()
+    }
 
     private object Keys {
         val TOKEN = stringPreferencesKey("auth_token")
@@ -185,7 +194,7 @@ class SessionStore(private val context: Context) {
             user = user,
             baseUrl = ApiConfig.BASE_URL,
             avatarUri = prefs[Keys.AVATAR_URI],
-            isDarkMode = prefs[Keys.IS_DARK_MODE] ?: true, // Default Pitch Black matching uploaded HTML
+            isDarkMode = prefs[Keys.IS_DARK_MODE] ?: getSavedDarkModeSync(true),
             appLanguage = prefs[Keys.APP_LANGUAGE] ?: "en",
             isBiometricEnabled = prefs[Keys.BIOMETRIC_ENABLED] ?: false,
             isPasscodeEnabled = prefs[Keys.PASSCODE_ENABLED] ?: false,
@@ -293,6 +302,7 @@ class SessionStore(private val context: Context) {
     }
 
     suspend fun setDarkMode(enabled: Boolean) {
+        setDarkModeSync(enabled)
         context.magicLockDataStore.edit { prefs ->
             prefs[Keys.IS_DARK_MODE] = enabled
         }

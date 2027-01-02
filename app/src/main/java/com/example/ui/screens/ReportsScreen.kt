@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,19 +21,24 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PendingActions
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,7 +59,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -72,6 +82,7 @@ import com.example.ui.components.ClayTopHeader
 import com.example.ui.components.FrostedModalDefaults
 import com.example.ui.components.statusPillColors
 import com.example.ui.i18n.AppLocale
+import com.example.ui.state.InsuranceEligibilityChecker
 import com.example.ui.state.MainUiState
 import com.example.ui.theme.AccentCrimson
 import com.example.ui.theme.AccentDeepRed
@@ -115,7 +126,20 @@ fun ReportsScreen(
     var fromDateMillis by remember { mutableStateOf<Long?>(null) }
     var toDateMillis by remember { mutableStateOf<Long?>(null) }
     var activeDatePicker by remember { mutableStateOf<String?>(null) } // "FROM" | "TO" | null
+    var selectedDealerId by remember { mutableStateOf<Int?>(null) } // null = All Dealers
+    var dealerDropdownExpanded by remember { mutableStateOf(false) }
     var showDownloadSheet by remember { mutableStateOf(false) }
+
+    val selectedDealer = remember(selectedDealerId, uiState.subDealers) {
+        selectedDealerId?.let { id -> uiState.subDealers.firstOrNull { it.id == id } }
+    }
+    val selectedDealerLabel = remember(selectedDealer, isHi) {
+        selectedDealer?.fullName?.ifBlank { selectedDealer.userCode }
+            ?: if (isHi) "सभी डीलर" else "All Dealers"
+    }
+    val exportScopeLabel = remember(lockedState, selectedDealer, selectedDealerLabel) {
+        if (selectedDealer != null) "$lockedState · $selectedDealerLabel" else lockedState
+    }
 
     val utcDateFmt = remember {
         SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
@@ -135,8 +159,17 @@ fun ReportsScreen(
         }
     }
 
-    val stateOrders = remember(uiState.scopedOrders, lockedState, fromDateStr, toDateStr) {
-        uiState.scopedOrders.filter { order ->
+    val baseOrders = if (uiState.isDistributorOrAdmin) uiState.orders else uiState.scopedOrders
+
+    val stateOrders = remember(baseOrders, uiState.isDistributorOrAdmin, selectedDealer, lockedState, fromDateStr, toDateStr) {
+        baseOrders.filter { order ->
+            if (uiState.isDistributorOrAdmin && selectedDealer != null) {
+                val matchesById = order.createdBy == selectedDealer.id
+                val matchesByName = order.createdBy <= 0 &&
+                    selectedDealer.fullName.isNotBlank() &&
+                    order.createdByName.equals(selectedDealer.fullName, ignoreCase = true)
+                if (!matchesById && !matchesByName) return@filter false
+            }
             val stateOk = order.customerState.isBlank() || order.customerState.equals(lockedState, ignoreCase = true)
             if (!stateOk) return@filter false
             val orderIso = order.orderDate.trim().take(10)
@@ -279,6 +312,172 @@ fun ReportsScreen(
                         )
                     }
 
+                    // Distributor-only Select Dealer filter dropdown right below Date Range Filter
+                    if (uiState.isDistributorOrAdmin) {
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = if (isHi) "डीलर चुनें" else "Select Dealer",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.inkPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            Surface(
+                                onClick = { dealerDropdownExpanded = true },
+                                shape = ClayInputShape,
+                                color = if (selectedDealer != null) palette.accentSoftBg else MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(
+                                    width = if (selectedDealer != null) 1.5.dp else 1.dp,
+                                    color = if (selectedDealer != null) palette.accentPrimary else palette.rimBorder
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("reports_select_dealer_dropdown")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Groups,
+                                            contentDescription = if (isHi) "डीलर चुनें" else "Select Dealer",
+                                            tint = palette.accentPrimary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = selectedDealerLabel,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = palette.inkPrimary,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            val subtitle = selectedDealer?.let { d ->
+                                                listOf(d.city, d.userCode).filter { it.isNotBlank() }.joinToString(" · ")
+                                            } ?: if (isHi) {
+                                                "${uiState.subDealers.size} उप-डीलर शामिल"
+                                            } else {
+                                                "All ${uiState.subDealers.size} sub-dealers"
+                                            }
+                                            if (subtitle.isNotBlank()) {
+                                                Text(
+                                                    text = subtitle,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = palette.inkSecondary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = if (isHi) "डीलर सूची खोलें" else "Open dealer filter",
+                                        tint = palette.accentPrimary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+
+                            DropdownMenu(
+                                expanded = dealerDropdownExpanded,
+                                onDismissRequest = { dealerDropdownExpanded = false },
+                                modifier = Modifier
+                                    .widthIn(min = 240.dp, max = 360.dp)
+                                    .background(FrostedModalDefaults.surfaceColor(palette.isDark))
+                            ) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(
+                                                text = if (isHi) "सभी डीलर" else "All Dealers",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = if (selectedDealerId == null) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (selectedDealerId == null) palette.accentPrimary else palette.inkPrimary
+                                            )
+                                            Text(
+                                                text = if (isHi) "सभी उप-डीलर ऑर्डर दिखाएं" else "Show all network orders",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = palette.inkSecondary
+                                            )
+                                        }
+                                    },
+                                    trailingIcon = if (selectedDealerId == null) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = palette.accentPrimary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    } else null,
+                                    onClick = {
+                                        selectedDealerId = null
+                                        dealerDropdownExpanded = false
+                                    },
+                                    modifier = Modifier.testTag("reports_dealer_option_all")
+                                )
+
+                                uiState.subDealers.forEach { dealer ->
+                                    val isChosen = selectedDealerId == dealer.id
+                                    DropdownMenuItem(
+                                        text = {
+                                            Column {
+                                                Text(
+                                                    text = dealer.fullName.ifBlank { dealer.userCode.ifBlank { "Dealer #${dealer.id}" } },
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = if (isChosen) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (isChosen) palette.accentPrimary else palette.inkPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                val meta = listOf(dealer.city, dealer.userCode)
+                                                    .filter { it.isNotBlank() }
+                                                    .joinToString(" · ")
+                                                if (meta.isNotBlank()) {
+                                                    Text(
+                                                        text = meta,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = palette.inkSecondary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        trailingIcon = if (isChosen) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = palette.accentPrimary,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        } else null,
+                                        onClick = {
+                                            selectedDealerId = dealer.id
+                                            dealerDropdownExpanded = false
+                                        },
+                                        modifier = Modifier.testTag("reports_dealer_option_${dealer.id}")
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     Spacer(Modifier.height(14.dp))
                     ClayPrimaryButton(
                         text = s.downloadReports,
@@ -417,11 +616,19 @@ fun ReportsScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             if (reportSection == "INSURANCE") {
+                                val eligibility = remember(order.id, order.orderDate, order.startDate, order.endDate) {
+                                    InsuranceEligibilityChecker.evaluate(order)
+                                }
                                 ClaySecondaryButton(
-                                    text = s.renewLabel,
-                                    icon = Icons.Rounded.Shield,
-                                    contentColor = palette.accentPrimary,
-                                    onClick = { onRenewOrder(order) }
+                                    text = if (eligibility.isEligible) {
+                                        s.renewLabel
+                                    } else {
+                                        if (isHi) "सक्रिय (1 वर्ष)" else "Active (1 Yr)"
+                                    },
+                                    icon = if (eligibility.isEligible) Icons.Rounded.Shield else Icons.Rounded.VerifiedUser,
+                                    contentColor = if (eligibility.isEligible) palette.accentPrimary else SuccessGreen,
+                                    onClick = { onRenewOrder(order) },
+                                    testTag = "report_renew_order_${order.id}"
                                 )
                             } else {
                                 ClayStatusPill(
@@ -443,14 +650,15 @@ fun ReportsScreen(
     }
 
     if (showDownloadSheet) {
+        val exportDealers = if (selectedDealer != null) listOf(selectedDealer) else uiState.subDealers
         MultiReportDownloadSheet(
-            stateLabel = lockedState,
+            stateLabel = exportScopeLabel,
             dateRangeLabel = dateRangeLabel,
             allOrders = stateOrders,
             regularOrders = regularPolicies,
             renewedOrders = renewedPolicies,
             pendingOrders = pendingOrders,
-            dealers = uiState.subDealers,
+            dealers = exportDealers,
             isDistributor = uiState.isDistributorOrAdmin,
             onDismiss = { showDownloadSheet = false },
             onToast = onToast

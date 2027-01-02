@@ -443,12 +443,16 @@ data class LeadItem(
     @Json(name = "lead_code") val leadCode: String = "",
     val name: String = "",
     val phone: String = "",
+    @Json(name = "customer_phone") val customerPhone: String = "",
+    val mobile: String = "",
+    @Json(name = "phone_number") val phoneNumber: String = "",
     val city: String = "",
     val state: String = "",
     @Json(name = "ad_campaign") val adCampaign: String = "",
     @Json(name = "ad_set") val adSet: String = "",
     @Json(name = "source_tag") val sourceTag: String = "B2B Lead",
     val status: String = "New",
+    val priority: String = "Low / Normal",
     @Json(name = "deal_amount") val dealAmount: Double = 0.0,
     @Json(name = "call_attempted") val callAttempted: Boolean = false,
     @Json(name = "call_count") val callCount: Int = 0,
@@ -460,7 +464,10 @@ data class LeadItem(
     val notes: String = "",
     @Json(name = "created_at") val createdAt: String = "",
     val timeline: List<LeadTimelineEvent> = emptyList()
-)
+) {
+    val effectivePhone: String
+        get() = phone.ifBlank { customerPhone }.ifBlank { mobile }.ifBlank { phoneNumber }
+}
 
 @JsonClass(generateAdapter = true)
 data class LeadsResponse(
@@ -498,6 +505,7 @@ data class CreateDealerRequest(
     val aadhaar: String,
     val email: String,
     val phone: String,
+    val password: String,
     @Json(name = "pin_code") val pinCode: String,
     val pincode: String = pinCode,
     val district: String,
@@ -533,7 +541,9 @@ data class B2bLeadItem(
     @Json(name = "contact_name") val contactName: String? = null,
     @Json(name = "company_name") val companyName: String? = null,
     val phone: String? = null,
+    @Json(name = "customer_phone") val customerPhone: String? = null,
     val mobile: String? = null,
+    @Json(name = "phone_number") val phoneNumber: String? = null,
     val email: String? = null,
     val city: String? = null,
     val state: String? = null,
@@ -545,6 +555,7 @@ data class B2bLeadItem(
     @Json(name = "budget_slab") val budgetSlab: String? = null,
     val budget: String? = null,
     val status: String? = null,
+    val priority: String? = null,
     @Json(name = "deal_amount") val dealAmount: Double? = null,
     val amount: Double? = null,
     val notes: String? = null,
@@ -561,7 +572,13 @@ data class B2bLeadItem(
         get() = fullName.orEmpty().ifBlank { name.orEmpty() }.ifBlank { contactName.orEmpty() }.ifBlank { "B2B Prospect" }
 
     val displayPhone: String
-        get() = phone.orEmpty().ifBlank { mobile.orEmpty() }
+        get() = phone.orEmpty()
+            .ifBlank { customerPhone.orEmpty() }
+            .ifBlank { mobile.orEmpty() }
+            .ifBlank { phoneNumber.orEmpty() }
+
+    val normalizedPriority: String
+        get() = com.example.util.LeadPriority.normalize(priority)
 
     val displayState: String
         get() = detectedState.orEmpty().ifBlank { state.orEmpty() }.ifBlank { city.orEmpty() }
@@ -613,12 +630,16 @@ data class B2bLeadItem(
         leadCode = displayCode,
         name = displayName,
         phone = displayPhone,
+        customerPhone = customerPhone.orEmpty(),
+        mobile = mobile.orEmpty(),
+        phoneNumber = phoneNumber.orEmpty(),
         city = city.orEmpty().ifBlank { displayState },
         state = displayState,
         adCampaign = adCampaign.orEmpty().ifBlank { displayBudgetSlab },
         adSet = displayRoutingLabel,
         sourceTag = displayRoutingLabel,
         status = normalizedStatus,
+        priority = normalizedPriority,
         dealAmount = displayDealAmount,
         callAttempted = normalizedStatus != "New",
         callCount = if (normalizedStatus != "New") 1 else 0,
@@ -646,7 +667,8 @@ data class UpdateB2bLeadStatusRequest(
     val status: String,
     @Json(name = "deal_amount") val dealAmount: Double = 0.0,
     val notes: String = "",
-    @Json(name = "next_followup_at") val nextFollowupAt: String? = null
+    @Json(name = "next_followup_at") val nextFollowupAt: String? = null,
+    val priority: String? = null
 )
 
 @JsonClass(generateAdapter = true)

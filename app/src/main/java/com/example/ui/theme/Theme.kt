@@ -103,6 +103,9 @@ fun MagicLockTheme(
         DisposableEffect(view, darkTheme) {
             val window = (view.context as? Activity)?.window
             if (window != null) {
+                window.decorView.setBackgroundColor(
+                    if (darkTheme) 0xFF000000.toInt() else 0xFFF4F5F7.toInt()
+                )
                 WindowCompat.getInsetsController(window, view).apply {
                     isAppearanceLightStatusBars = !darkTheme
                     isAppearanceLightNavigationBars = !darkTheme
